@@ -3,6 +3,7 @@ import {
   isFileNodeKind,
   useNodesInSelectedDriveOrFolder,
 } from "@powerhousedao/reactor-browser";
+import { t } from "../../../ui/strings/index.js";
 
 /** Shows the files in the selected drive or folder */
 export function Files() {
@@ -15,7 +16,7 @@ export function Files() {
   return (
     <div>
       <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
-        Documents
+        {t("embedded.documents")}
       </h3>
       <div className="flex flex-wrap gap-4">
         {fileNodes.map((fileNode) => (

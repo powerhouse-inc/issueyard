@@ -3,6 +3,7 @@ import {
   useAllowedDocumentModelModules,
 } from "@powerhousedao/reactor-browser";
 import type { DocumentModelModule } from "document-model";
+import { t } from "../../../ui/strings/index.js";
 
 /**
  * Document creation UI component.
@@ -15,7 +16,7 @@ export function CreateDocument() {
     <div>
       {/* Customize section title here */}
       <h3 className="mb-3 mt-4 text-sm font-bold text-muted-foreground">
-        Create document
+        {t("embedded.createDocument")}
       </h3>
       {/* Customize layout by changing flex-wrap, gap, or grid layout */}
       <div className="flex w-full flex-wrap gap-4">

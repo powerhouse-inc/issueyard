@@ -6,4 +6,9 @@ export const embeddedStrings = {
   "embedded.drive.empty.body":
     "Issueyard creates a workspace's drive itself, with its members and its first project.",
   "embedded.drive.empty.action": "Open Issueyard",
+  "embedded.createDocument": "Create document",
+  "embedded.documents": "Documents",
+  "embedded.folders": "Folders",
+  "embedded.folderEmpty": "This folder is empty",
+  "embedded.folderEmptyHint": "Create your first document or folder below",
 } as const;

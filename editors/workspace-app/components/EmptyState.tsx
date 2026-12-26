@@ -1,4 +1,5 @@
 import { useNodesInSelectedDriveOrFolder } from "@powerhousedao/reactor-browser";
+import { t } from "../../../ui/strings/index.js";
 
 /** Shows a message when the selected drive or folder is empty */
 export function EmptyState() {
@@ -8,8 +9,8 @@ export function EmptyState() {
 
   return (
     <div className="py-12 text-center text-muted-foreground">
-      <p className="text-lg">This folder is empty</p>
-      <p className="mt-2 text-sm">Create your first document or folder below</p>
+      <p className="text-lg">{t("embedded.folderEmpty")}</p>
+      <p className="mt-2 text-sm">{t("embedded.folderEmptyHint")}</p>
     </div>
   );
 }
