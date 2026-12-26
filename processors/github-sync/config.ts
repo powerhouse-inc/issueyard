@@ -1,3 +1,4 @@
+import { hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -84,11 +85,23 @@ export function isDesktop(): boolean {
   return process.env.ISSUEYARD_DESKTOP === "1";
 }
 
+/**
+ * `ISSUEYARD_TOKEN_KEY`, or else a key made from the one Powerhouse's
+ * workflows keep their secrets with, which a shared Switchboard mostly has.
+ * It is good for nothing else, and the workflows' key can't be told from it.
+ */
 export function tokenKey(): Buffer | undefined {
   const raw = process.env.ISSUEYARD_TOKEN_KEY;
-  if (!raw) return undefined;
-  const key = Buffer.from(raw, "base64");
-  return key.length === 32 ? key : undefined;
+  if (raw) {
+    const key = Buffer.from(raw, "base64");
+    return key.length === 32 ? key : undefined;
+  }
+  const master = process.env.PH_WORKFLOWS_SECRETS_MASTER_KEY?.trim() ?? "";
+  if (!/^[0-9a-f]{64}$/i.test(master)) return undefined;
+  const label = "issueyard/github-tokens/v1";
+  return Buffer.from(
+    hkdfSync("sha256", Buffer.from(master, "hex"), "", label, 32),
+  );
 }
 
 export function allowedHosts(): string[] {

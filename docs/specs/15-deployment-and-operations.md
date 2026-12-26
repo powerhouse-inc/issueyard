@@ -244,7 +244,7 @@ Every variable the product reads or relies on. "Unset" means the variable must n
 | `ISSUEYARD_ALLOWED_ACCOUNTS` | Ignored; the install's one account | Comma-separated addresses; empty admits every authenticated account | P34 |
 | `ISSUEYARD_ALLOWED_ORIGINS` | Ignored; the desktop Connect origin only | Comma-separated origins, required | [14 §2](14-security.md#origin) |
 | `ISSUEYARD_DEV` | Unset | Unset. `1` only in development | Opts out of the hosted start guard, which refuses to start without `PH_REACTOR_DATABASE_URL`, `DATABASE_URL` and `ISSUEYARD_ALLOWED_ORIGINS` |
-| `ISSUEYARD_TOKEN_KEY` | From the keychain, set by the bootstrap plugin | 32 random bytes, base64, from the secret store | Encrypts the token store |
+| `ISSUEYARD_TOKEN_KEY` | From the keychain, set by the bootstrap plugin | 32 random bytes, base64, from the secret store. Unset, a key is derived from `PH_WORKFLOWS_SECRETS_MASTER_KEY`, which a Switchboard that runs workflows has | Encrypts the token store |
 | `ISSUEYARD_MIN_CLIENT_VERSION` | Unset (`MIN_CLIENT_VERSION` in `packages/agent-client/src/version.ts`) | Unset, or another version during a rollout | [Upgrades and version skew](#upgrades-and-version-skew) |
 | `ISSUEYARD_GITHUB_CLIENT_ID`, `ISSUEYARD_GITHUB_APP_SLUG` | Unset (the config values) | The team's own app, if it has one | [08](08-github-sync.md) |
 | `ISSUEYARD_GITHUB_APP_ID`, `ISSUEYARD_GITHUB_PRIVATE_KEY`, `ISSUEYARD_GITHUB_WEBHOOK_SECRET` | Never set | The team's own app | [14 §6](14-security.md#6-secrets) |

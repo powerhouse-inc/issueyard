@@ -112,6 +112,12 @@
       "type": "var",
       "description": "The address of a Connect that runs Issueyard as its own app, such as https://issues.example.org. Invitation links and links from GitHub start with it. Not needed when Issueyard is opened as a drive in Connect.",
       "required": false
+    },
+    {
+      "name": "ISSUEYARD_ALLOWED_ACCOUNTS",
+      "type": "var",
+      "description": "The addresses, separated by commas, that may create workspaces of their own on this Switchboard. Empty lets everybody who signs in. A drive that is opened as a workspace goes by the drive's own access instead.",
+      "required": false
     }
   ]
 }
