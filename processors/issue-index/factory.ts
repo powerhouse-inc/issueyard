@@ -94,7 +94,8 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
         ?.then((db) => queryLatency.flush(db))
         .catch(() => undefined);
     }, 60_000);
-    flushing.unref();
+    // A browser's timers have no unref.
+    flushing.unref?.();
     // Scope "document" carries DELETE_DOCUMENT and PURGE_DOCUMENT.
     const filter: ProcessorFilter = {
       branch: ["main"],

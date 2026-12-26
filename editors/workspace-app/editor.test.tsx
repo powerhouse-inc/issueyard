@@ -66,7 +66,6 @@ beforeEach(() => {
   world.origin = "https://switchboard.example";
   world.files = [WORKSPACE];
   forgetOpenedDrives();
-  localStorage.clear();
 });
 afterEach(cleanup);
 
@@ -78,11 +77,6 @@ describe("opening a drive", () => {
     await screen.findByText(APP);
     expect(openDrive).toHaveBeenCalledExactlyOnceWith({ driveId: "d1" });
     expect(router.state.location.pathname).toBe("/d/web-team");
-    await waitFor(() =>
-      expect(localStorage.getItem("issueyard:home")).toBe(
-        "https://switchboard.example",
-      ),
-    );
   });
 
   it("waits for a new workspace to arrive with the drive's sync", async () => {
@@ -112,13 +106,6 @@ describe("opening a drive", () => {
     );
     expect(world.auth.login).toHaveBeenCalled();
     expect(openDrive).not.toHaveBeenCalled();
-  });
-
-  it("says when a drive is only in this browser", async () => {
-    world.origin = undefined;
-    world.files = [];
-    open(null);
-    await screen.findByText(t("embedded.drive.browserOnly.title"));
   });
 
   it("tells a reader that the drive isn't set up", async () => {

@@ -1,5 +1,6 @@
 import {
   DriveCollectionId,
+  getPHStore,
   useDefaultDrivesUrl,
   useSwitchboardUrl,
   useSyncList,
@@ -31,6 +32,13 @@ export function useDriveSwitchboard(driveId: string): string | undefined {
     );
     const url = (remote?.channel as { config?: { url?: unknown } } | undefined)
       ?.config?.url;
-    return originOf(url) ?? originOf(switchboardUrl) ?? originOf(drivesUrl);
+    // Without a reactor of its own, this Connect holds no drive itself.
+    const ownReactor = !!getPHStore()?.reactorClientModule;
+    return (
+      originOf(url) ??
+      (ownReactor
+        ? undefined
+        : (originOf(switchboardUrl) ?? originOf(drivesUrl)))
+    );
   }, [remotes, driveId, switchboardUrl, drivesUrl]);
 }

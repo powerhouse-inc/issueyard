@@ -11,7 +11,9 @@ import {
 
 /** `ISSUEYARD_MIN_CLIENT_VERSION`, else `MIN_CLIENT_VERSION`. */
 export const minimumClientVersion = (): string =>
-  process.env.ISSUEYARD_MIN_CLIENT_VERSION || MIN_CLIENT_VERSION;
+  (typeof process === "undefined"
+    ? undefined
+    : process.env.ISSUEYARD_MIN_CLIENT_VERSION) || MIN_CLIENT_VERSION;
 
 const MINIMUM_VARIABLE = "ISSUEYARD_MIN_CLIENT_VERSION";
 

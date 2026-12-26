@@ -258,7 +258,8 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     sweepTimer ??= setInterval(() => {
       void service.sweep();
     }, REDISPATCH_AFTER_MS);
-    sweepTimer.unref();
+    // A browser's timers have no unref.
+    sweepTimer.unref?.();
     return [
       {
         processor,

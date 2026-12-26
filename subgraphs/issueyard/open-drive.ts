@@ -5,7 +5,7 @@
  * write joins as a member. It adds documents to a drive the user made, so it
  * never changes the drive's protection and never deletes the drive.
  */
-import type { PHDocument } from "document-model";
+import type { Action, PHDocument } from "document-model";
 import { Account } from "../../document-models/account/index.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import { Workspace } from "../../document-models/workspace/index.js";
@@ -29,6 +29,7 @@ import {
   type Role,
   type WorkspaceState,
 } from "./admin.js";
+import { DRIVE_ICON } from "./drive-icon.js";
 import { fail, forbidden } from "./errors.js";
 import { syncOwnedNow } from "./roster-sync.js";
 import { serialized } from "./serialized.js";
@@ -177,6 +178,27 @@ async function setUp(
   return { workspaceId, driveId, slug, role: "OWNER" };
 }
 
+/** Gives the drive our icon when it has none. The drive opens without it too. */
+async function giveIcon(context: AdminContext, driveId: string) {
+  try {
+    const drive = await context.botRead.get(driveId);
+    const { icon } =
+      (drive.state as { global?: { icon?: string | null } }).global ?? {};
+    if (icon?.trim()) return;
+    const model = await context.botRead.getDocumentModelModule(
+      drive.header.documentType,
+    );
+    const { setDriveIcon } = model.actions as Record<
+      string,
+      ((input: object) => Action) | undefined
+    >;
+    if (setDriveIcon)
+      await run(context, driveId, [setDriveIcon({ icon: DRIVE_ICON })]);
+  } catch (error) {
+    console.warn(`Couldn't give drive ${driveId} its icon: ${String(error)}`);
+  }
+}
+
 async function join(
   context: AdminContext,
   driveId: string,
@@ -220,6 +242,7 @@ export async function openDrive(
     clients: { ...caller.clients, read: caller.botRead },
   };
   return serialized(`open-drive:${driveId}`, async () => {
+    if (canWrite) await giveIcon(context, driveId);
     const found = await workspaceIn(context, driveId);
     if (!found?.state) {
       if (!canWrite) forbidden("MEMBER");

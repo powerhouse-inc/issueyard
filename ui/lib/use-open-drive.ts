@@ -1,43 +1,30 @@
-import {
-  ambientRenownTokenProvider,
-  useRenownAuthAsync,
-} from "@powerhousedao/reactor-browser";
-import { useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { useDriveSwitchboard } from "./drive-switchboard.js";
-import { chooseHome } from "./home-store.js";
-import { graphqlIndexApi } from "./index-api.js";
-import { IndexApiContext } from "./use-index-api.js";
+import { useRenownAuthAsync } from "@powerhousedao/reactor-browser";
+import { useCallback, useEffect, useState } from "react";
+import type { IndexApi } from "./index-api.js";
 
 export type DriveOpening =
   | { step: "opening" }
   | { step: "signed-out"; signIn: () => void }
-  /** The drive exists only in this browser, where nothing can run a workspace. */
-  | { step: "browser-only" }
   | { step: "failed"; error: unknown; retry: () => void }
   | { step: "open" };
 
-/** The drives opened since the page loaded: each asks its Switchboard once. */
+/** The drives opened since the page loaded: each is set up once. */
 const opened = new Set<string>();
 
 /** Forgets which drives were opened, for tests. */
 export const forgetOpenedDrives = () => opened.clear();
 
 /**
- * Opens a drive as a workspace (18 `openDrive`): its Switchboard sets the
- * drive up on the first visit, and adds whoever may write to it as a member.
+ * Opens a drive as a workspace (18 `openDrive`): its Switchboard, or this
+ * browser for a drive that is only here, sets it up on the first visit, and
+ * adds whoever may write to it as a member.
  */
-export function useOpenDrive(driveId: string): DriveOpening {
+export function useOpenDrive(
+  driveId: string,
+  /** The drive's index, or undefined while it starts. */
+  api: IndexApi | undefined,
+): DriveOpening {
   const auth = useRenownAuthAsync();
-  const provided = useContext(IndexApiContext);
-  const origin = useDriveSwitchboard(driveId);
-  const api = useMemo(
-    () =>
-      provided ??
-      (origin
-        ? graphqlIndexApi({ origin, token: ambientRenownTokenProvider })
-        : undefined),
-    [provided, origin],
-  );
   const [result, setResult] = useState<
     { driveId: string; error?: unknown } | undefined
   >(() => (opened.has(driveId) ? { driveId } : undefined));
@@ -48,8 +35,6 @@ export function useOpenDrive(driveId: string): DriveOpening {
     api.openDrive({ driveId }).then(
       () => {
         opened.add(driveId);
-        // The screens under `/issueyard` ask this Switchboard from now on.
-        if (origin) chooseHome(origin);
         if (current) setResult({ driveId });
       },
       (error: unknown) => {
@@ -59,10 +44,9 @@ export function useOpenDrive(driveId: string): DriveOpening {
     return () => {
       current = false;
     };
-  }, [api, origin, signedIn, driveId, result]);
+  }, [api, signedIn, driveId, result]);
   const retry = useCallback(() => setResult(undefined), []);
 
-  if (!api) return { step: "browser-only" };
   if (auth.state === "resolving") return { step: "opening" };
   if (!signedIn) return { step: "signed-out", signIn: () => void auth.login() };
   if (result?.driveId !== driveId) return { step: "opening" };

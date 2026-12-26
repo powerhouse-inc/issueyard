@@ -363,3 +363,32 @@
   text-decoration: underline;
   text-decoration-color: var(--primary);
 }
+
+/* The app as a drive's editor (editors/workspace-app/): what ui/style.css sets
+   for our whole Connect, here only for the app and the menus, dialogs and
+   toasts it opens, which render straight into <body>. */
+@layer base {
+  :where(
+    .iy-app *,
+    [data-slot$="-content"],
+    [data-slot$="-content"] *,
+    [data-sonner-toast]
+  ) {
+    &,
+    &::before,
+    &::after {
+      border-color: var(--border);
+    }
+  }
+}
+.iy-app {
+  color-scheme: light;
+}
+.dark .iy-app {
+  color-scheme: dark;
+}
+.iy-app * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent)
+    transparent;
+}

@@ -3,11 +3,20 @@
 // paths are the same in both: in the editor they follow the `#`.
 
 let embedded = false;
+let server: string | undefined;
 
-/** The drive editor calls this before it renders the app. */
-export function embedApp(value = true): void {
-  embedded = value;
+/**
+ * The drive editor calls this before it renders the app, with the origin of
+ * the Switchboard that holds the drive, or undefined for a drive that exists
+ * only in this browser.
+ */
+export function embedApp(origin: string | undefined): void {
+  embedded = true;
+  server = origin;
 }
+
+/** The Switchboard of the drive the app is shown in. */
+export const embeddedServer = (): string | undefined => server;
 
 /** True in a Connect that isn't ours, which keeps its own layout, home, settings and sign-in. */
 export const isEmbedded = (): boolean => embedded;

@@ -2,6 +2,8 @@
 // on the first visit, on a Switchboard as a hosted environment runs it: the
 // enforcement flags off, document permissions and default protection on, and
 // a Switchboard that isn't signed in to Renown.
+import type { Action } from "document-model";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CLIENT_VERSION,
@@ -177,6 +179,36 @@ describe("openDrive", () => {
         (type) => type === "issueyard/project",
       ),
     ).toHaveLength(2);
+  }, 60_000);
+
+  it("gives the drive Issueyard's icon, and leaves one somebody chose", async () => {
+    const icon = async (id: string) =>
+      (
+        (await switchboard.client.read.get(id)).state as unknown as {
+          global: { icon?: string | null };
+        }
+      ).global.icon;
+    const plain = await newDrive(alice, "Plain");
+    await ok(open(plain, alice));
+    const mark = readFileSync(`${REPO_ROOT}/ui/assets/brand/mark-96.webp`);
+    expect(await icon(plain)).toBe(
+      `data:image/webp;base64,${mark.toString("base64")}`,
+    );
+
+    const chosen = await newDrive(alice, "Chosen");
+    const model = await switchboard.client.read.getDocumentModelModule(
+      "powerhouse/document-drive",
+    );
+    const { setDriveIcon } = model.actions as unknown as Record<
+      string,
+      (input: object) => Action
+    >;
+    const set = await switchboard.client.write.execute(chosen, "main", [
+      setDriveIcon({ icon: "https://example.com/icon.png" }),
+    ]);
+    await set.readable;
+    await ok(open(chosen, alice));
+    expect(await icon(chosen)).toBe("https://example.com/icon.png");
   }, 60_000);
 
   it("adds writers as members, gives readers no role and strangers nothing", async () => {

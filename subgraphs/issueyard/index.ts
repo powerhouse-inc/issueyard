@@ -24,6 +24,7 @@ import {
   onRosterOperation,
 } from "../../processors/shared/index.js";
 import * as admin from "./admin.js";
+import * as agentAdmin from "./agents.js";
 import {
   ownedWorkspaceOf,
   readRosterOperations,
@@ -40,6 +41,7 @@ import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
 import { openDrive } from "./open-drive.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
+import { lookupRenownProfile } from "./renown-read-model.js";
 import { noteGitHubActivity } from "../../processors/github-sync/index.js";
 import * as plans from "./plans.js";
 import * as reads from "./reads.js";
@@ -543,7 +545,7 @@ export class IssueyardSubgraph extends Subgraph {
         args: { workspaceId },
         type: ph.list(ph.ref(AgentInfo, required), required),
         resolve: async ({ args, request, subgraph }) => {
-          const agents = await admin.workspaceAgents(
+          const agents = await agentAdmin.workspaceAgents(
             subgraph.adminContext(request),
             args.workspaceId,
           );
@@ -563,7 +565,7 @@ export class IssueyardSubgraph extends Subgraph {
         type: ph.list(ph.ref(AgentInfo, required), required),
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
-          const agents = await admin.approveAgent(
+          const agents = await agentAdmin.approveAgent(
             context,
             args.input,
             (address, appKey) => delegationHeld(address, appKey),
@@ -579,7 +581,7 @@ export class IssueyardSubgraph extends Subgraph {
         type: ph.ref(AgentInfo, required),
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
-          const agent = await admin.grantAgent(
+          const agent = await agentAdmin.grantAgent(
             context,
             args,
             (address, appKey) => delegationHeld(address, appKey),
@@ -593,7 +595,7 @@ export class IssueyardSubgraph extends Subgraph {
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
           await requireOwnedWorkspace(context, args.workspaceId);
-          const agent = await admin.revokeAgent(context, args);
+          const agent = await agentAdmin.revokeAgent(context, args);
           // Refuse the key's cached credential at once on this Switchboard (10 "Expiry and revocation").
           subgraph.credentials.invalidateCredential(
             agent.onBehalfOf,
@@ -692,6 +694,7 @@ export class IssueyardSubgraph extends Subgraph {
         .filter(Boolean),
       now: () => new Date(),
       ids: admin.randomIds,
+      lookupProfile: lookupRenownProfile,
     };
   }
 

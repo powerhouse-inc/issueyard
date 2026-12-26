@@ -1,16 +1,33 @@
 /**
- * The drive editor is the Issueyard app. A drive on a Switchboard names it as
- * its preferred editor, and Connect shows the app in the drive's page. The
- * drive is one workspace with any number of projects.
+ * The drive editor is the Issueyard app. A drive names it as its preferred
+ * editor, and Connect shows the app in the drive's page. The drive is one
+ * workspace with any number of projects, on a Switchboard or only in this
+ * browser.
  */
-import { useSetPHAppConfig } from "@powerhousedao/reactor-browser";
+import {
+  ambientRenownTokenProvider,
+  useRelationalDb,
+  useSetPHAppConfig,
+  useUser,
+} from "@powerhousedao/reactor-browser";
+import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { RouterProvider } from "@tanstack/react-router";
 import type { EditorProps } from "document-model";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Failure } from "../../ui/components/failure.js";
 import { Button } from "../../ui/components/ui/button.js";
-import { IndexApiError } from "../../ui/lib/index-api.js";
+import { useDriveSwitchboard } from "../../ui/lib/drive-switchboard.js";
+import {
+  graphqlIndexApi,
+  IndexApiError,
+  type IndexApi,
+} from "../../ui/lib/index-api.js";
+import { localIndexApi } from "../../ui/lib/local-index-api.js";
 import { embedApp } from "../../ui/lib/mount.js";
+import {
+  IndexApiContext,
+  IndexApiProvider,
+} from "../../ui/lib/use-index-api.js";
 import { useOpenDrive } from "../../ui/lib/use-open-drive.js";
 import {
   filesOfType,
@@ -31,10 +48,49 @@ export default function Editor(props: EditorProps) {
   return <Drive key={id} driveId={id} slug={slug || id} />;
 }
 
-/** Opens the drive's workspace, set up on the first visit, and shows the app. */
+/** The app over the drive's index: its Switchboard's, or this browser's own. */
 export function Drive(props: { driveId: string; slug: string }) {
+  const provided = useContext(IndexApiContext);
+  const server = useDriveSwitchboard(props.driveId);
+  if (provided) return <OpenedDrive {...props} api={provided} />;
+  return server ? (
+    <OnServer {...props} server={server} />
+  ) : (
+    <InBrowser {...props} />
+  );
+}
+
+type DriveProps = { driveId: string; slug: string };
+
+function OnServer(props: DriveProps & { server: string }) {
+  const { server } = props;
+  const api = useMemo(
+    () =>
+      graphqlIndexApi({ origin: server, token: ambientRenownTokenProvider }),
+    [server],
+  );
+  return <OpenedDrive {...props} api={api} />;
+}
+
+function InBrowser(props: DriveProps) {
+  const { db } = useRelationalDb();
+  const address = useUser()?.address;
+  const api = useMemo(
+    () =>
+      db && address
+        ? localIndexApi({ db: db as unknown as IRelationalDb, address })
+        : undefined,
+    [db, address],
+  );
+  return <OpenedDrive {...props} api={api} />;
+}
+
+/** Opens the drive's workspace, set up on the first visit, and shows the app. */
+function OpenedDrive(
+  props: DriveProps & { api: IndexApi | undefined; server?: string },
+) {
   const files = useDriveFiles(props.driveId);
-  const opening = useOpenDrive(props.driveId);
+  const opening = useOpenDrive(props.driveId, props.api);
   const isWorkspace =
     files !== undefined && filesOfType(files, WORKSPACE_TYPE).length > 0;
 
@@ -49,17 +105,14 @@ export function Drive(props: { driveId: string; slug: string }) {
         }
       />
     );
-  if (opening.step === "browser-only")
-    return (
-      <EmptyState
-        art="empty"
-        title={t("embedded.drive.browserOnly.title")}
-        description={t("embedded.drive.browserOnly.body")}
-      />
-    );
   // A workspace that is already here opens while its Switchboard answers, or
   // when it can't. A new one arrives with the drive's sync.
-  if (isWorkspace) return <App {...props} />;
+  if (isWorkspace && props.api)
+    return (
+      <IndexApiProvider api={props.api}>
+        <App {...props} />
+      </IndexApiProvider>
+    );
   if (opening.step !== "failed") return <ContentSkeleton />;
   const { error, retry } = opening;
   if (error instanceof IndexApiError && error.code === "FORBIDDEN")
@@ -89,9 +142,9 @@ export function Drive(props: { driveId: string; slug: string }) {
   );
 }
 
-function App(props: { driveId: string; slug: string }) {
+function App(props: DriveProps & { server?: string }) {
   const [router] = useState(() => {
-    embedApp();
+    embedApp(props.server);
     return createWorkspaceRouter(props.driveId, props.slug);
   });
   // The router's history patches the browser's; hand it back on the way out.
@@ -99,7 +152,7 @@ function App(props: { driveId: string; slug: string }) {
   // The app positions its sidebar against the window. A transform makes this
   // box the window for it, so it stays beside Connect's own sidebar.
   return (
-    <div className="h-full w-full transform-[translateZ(0)] overflow-hidden">
+    <div className="iy-app h-full w-full transform-[translateZ(0)] overflow-hidden">
       <RouterProvider router={router} />
     </div>
   );

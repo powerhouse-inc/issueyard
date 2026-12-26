@@ -3,7 +3,7 @@
  */
 import { familyOfType } from "../../packages/activity/src/index.js";
 import { invalid, limit, notFound } from "./errors.js";
-import { readable, type IndexReader, type Scope } from "./reads.js";
+import { readable, type IndexReader, type Scope } from "./queries.js";
 
 function charDelta(before: string, after: string) {
   let prefix = 0;
