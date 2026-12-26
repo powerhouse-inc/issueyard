@@ -167,7 +167,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
       if (!stack || !proxy) throw new Error("no stack");
       const token = await owner.bearerToken();
       const claimed = await fetch(
-        `${stack.switchboardUrl}/api/issueyard/bootstrap/claim`,
+        `${stack.switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/claim`,
         {
           method: "POST",
           headers: {
@@ -262,7 +262,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
         expect(err).toContain("Approve the request in Issueyard on 127.0.0.1.");
         expect(err).not.toContain("Pairing code:");
 
-        const routes = `${stack.switchboardUrl}/api/issueyard`;
+        const routes = `${stack.switchboardUrl}/api/@powerhousedao/issueyard`;
         const headers = {
           "content-type": "application/json",
           authorization: `Bearer ${token}`,

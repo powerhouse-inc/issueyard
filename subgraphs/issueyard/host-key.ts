@@ -175,7 +175,7 @@ function errorResponse(status: number, code: string, message: string) {
 }
 
 /**
- * `GET` and `POST /api/issueyard/bootstrap/host-key` (spec 15, step 8).
+ * `GET` and `POST /api/@powerhousedao/issueyard/bootstrap/host-key` (spec 15, step 8).
  * Only the install's owner may call them, from the Connect origin. `GET`
  * reports the delegation; `POST` starts an approval and is idempotent:
  * with a valid delegation it does nothing, and while an approval is under

@@ -143,7 +143,9 @@ describe("the tailnet resolver", () => {
           Web: {
             "alice-mac.tail1234.ts.net:7879": {
               Handlers: {
-                "/api/issueyard": proxy("/api/issueyard"),
+                "/api/@powerhousedao/issueyard": proxy(
+                  "/api/@powerhousedao/issueyard",
+                ),
                 "/attachments": proxy("/attachments"),
               },
             },

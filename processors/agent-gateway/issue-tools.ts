@@ -87,6 +87,7 @@ import {
   type ProjectRecord,
   type IssueRecord,
 } from "./world.js";
+import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
 
 const NUMBER_WAIT_MS = 2_000;
 
@@ -233,7 +234,7 @@ async function workspaceGet(ctx: Ctx): Promise<Perform> {
   return ok({
     name: workspace.name,
     slug: workspace.slug,
-    url: `${(workspace.switchboard.url ?? ctx.deps.origin).replace(/\/$/, "")}/api/issueyard/mcp`,
+    url: `${(workspace.switchboard.url ?? ctx.deps.origin).replace(/\/$/, "")}${PACKAGE_API}/mcp`,
     caller: {
       ...(member ? { memberName: memberLabel(member) } : {}),
       address: agent.onBehalfOf,

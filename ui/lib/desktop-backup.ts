@@ -1,7 +1,9 @@
+import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
+
 /**
  * The desktop backup and restore (15 "Desktop backup"): the shell's half
  * through `window.phDesktop`, and the local Switchboard's half through
- * `/api/issueyard/bootstrap/backup` and `/api/issueyard/bootstrap/restore`.
+ * `/api/@powerhousedao/issueyard/bootstrap/backup` and `/api/@powerhousedao/issueyard/bootstrap/restore`.
  */
 
 /** What the desktop shell's bridge offers the backup. */
@@ -105,7 +107,7 @@ async function call<T>(
   let response: Response;
   try {
     response = await fetchFn(
-      `${switchboardOrigin}/api/issueyard/bootstrap/${route}`,
+      `${switchboardOrigin}${PACKAGE_API}/bootstrap/${route}`,
       { ...init, headers },
     );
   } catch (error) {

@@ -7,7 +7,7 @@ export const TAILNET = Symbol.for("issueyard.tailnet");
 
 /** The paths Issueyard serves through Tailscale Serve for a remote bridge. */
 export const SERVED_PATHS = [
-  "/api/issueyard",
+  "/api/@powerhousedao/issueyard",
   "/attachments",
   "/graphql/issueyard-public",
 ];

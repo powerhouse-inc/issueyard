@@ -123,10 +123,13 @@ async function systemDriveStatus(switchboardUrl: string, token: string) {
 }
 
 function claim(stack: DesktopStack, token: string, origin = stack.connectUrl) {
-  return fetch(`${stack.switchboardUrl}/api/issueyard/bootstrap/claim`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, origin },
-  });
+  return fetch(
+    `${stack.switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/claim`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, origin },
+    },
+  );
 }
 
 /**
@@ -274,7 +277,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
 
       it("serves the claim route, which needs a token", async () => {
         const claim = await fetch(
-          `${running().switchboardUrl}/api/issueyard/bootstrap/claim`,
+          `${running().switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/claim`,
           {
             method: "POST",
             headers: { origin: running().connectUrl },
@@ -600,9 +603,12 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
           expect(host.log()).toMatch(
             /composition: 8 plugin\(s\) in order — issueyard-hosted-guard, issueyard-attachment-guard, switchboard-attachments, switchboard-privacy, issueyard-reactor-writes, issueyard-origin-check, issueyard-agent-revocation, issueyard-protect-drives\n/,
           );
-          const claim = await fetch(`${url}/api/issueyard/bootstrap/claim`, {
-            method: "POST",
-          });
+          const claim = await fetch(
+            `${url}/api/@powerhousedao/issueyard/bootstrap/claim`,
+            {
+              method: "POST",
+            },
+          );
           expect(claim.status).toBe(404);
         } finally {
           await host.stop();

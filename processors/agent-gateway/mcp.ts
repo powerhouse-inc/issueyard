@@ -1,6 +1,6 @@
 /**
  * The MCP route (10 "MCP server"): Streamable HTTP at
- * `/api/issueyard/mcp`, answering each JSON-RPC request with one JSON
+ * `/api/@powerhousedao/issueyard/mcp`, answering each JSON-RPC request with one JSON
  * response. One session serves one workspace for one agent key; a key may
  * work in several workspaces, and the bridge names one in
  * `X-Issueyard-Workspace`.

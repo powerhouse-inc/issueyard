@@ -11,7 +11,7 @@
 /** Paths the check covers: the index subgraph and its stream, and our routes. */
 export const GUARDED = [
   /^\/graphql\/issueyard(\/|$|\?)/,
-  /^\/api\/issueyard\//,
+  /^\/api\/@powerhousedao\/issueyard\//,
   /^\/graphql\/subscriptions(\/|$|\?)/,
 ];
 

@@ -256,7 +256,7 @@ describe.skipIf(!topologyEnabled)("desktop replicas", () => {
       const alice = replica.owner;
       const hosted = await steps.hostedWorkspace(world, "agents");
       const pairing = async (url: string) =>
-        fetch(`${url}/api/issueyard/agents/pairings`, {
+        fetch(`${url}/api/@powerhousedao/issueyard/agents/pairings`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -286,16 +286,19 @@ describe.skipIf(!topologyEnabled)("desktop replicas", () => {
       );
       const replicaPairing = await pairing(replica.url);
       expect(replicaPairing.status).toBe(404);
-      const mcp = await fetch(`${replica.url}/api/issueyard/mcp`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          [CLIENT_VERSION_HEADER]: CLIENT_VERSION,
-          authorization: `Bearer ${await alice.bearerToken()}`,
+      const mcp = await fetch(
+        `${replica.url}/api/@powerhousedao/issueyard/mcp`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            [CLIENT_VERSION_HEADER]: CLIENT_VERSION,
+            authorization: `Bearer ${await alice.bearerToken()}`,
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
         },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-      });
+      );
       expect(mcp.status, await mcp.clone().text()).toBe(404);
     },
   );

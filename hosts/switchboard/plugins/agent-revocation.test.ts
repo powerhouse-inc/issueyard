@@ -58,7 +58,9 @@ describe("the revocation plugin", () => {
     const refused = await get("/graphql", agent);
     expect(refused.status).toBe(401);
     expect(refused.body).toContain("This agent was revoked");
-    expect((await get("/api/issueyard/mcp", agent)).status).toBe(200);
+    expect((await get("/api/@powerhousedao/issueyard/mcp", agent)).status).toBe(
+      200,
+    );
   });
 
   // AC 04-12
@@ -68,7 +70,7 @@ describe("the revocation plugin", () => {
     for (const path of [
       "/graphql",
       "/graphql/issueyard",
-      "/api/issueyard/mcp",
+      "/api/@powerhousedao/issueyard/mcp",
     ]) {
       const refused = await get(path, laptop);
       expect(refused.status, path).toBe(401);

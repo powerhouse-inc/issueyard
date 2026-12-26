@@ -16,7 +16,11 @@ describe("the approval link of a pairing the bridge started", () => {
 
   it("opens the desktop app for a local server", () => {
     expect(
-      approveLink("http://127.0.0.1:7879/api/issueyard", started, "Agent"),
+      approveLink(
+        "http://127.0.0.1:7879/api/@powerhousedao/issueyard",
+        started,
+        "Agent",
+      ),
     ).toBe(
       "issueyard://pair?server=http%3A%2F%2F127.0.0.1%3A7879&code=ABCDEFGHJK&label=Agent",
     );

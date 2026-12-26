@@ -142,13 +142,16 @@ async function claimDesktop(
     240_000,
   );
   const token = await owner.bearerToken();
-  const claimed = await fetch(`${url}/api/issueyard/bootstrap/claim`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      origin: DESKTOP_CONNECT_ORIGIN,
+  const claimed = await fetch(
+    `${url}/api/@powerhousedao/issueyard/bootstrap/claim`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        origin: DESKTOP_CONNECT_ORIGIN,
+      },
     },
-  });
+  );
   if (claimed.status !== 200) {
     throw new Error(`${name} claim answered ${claimed.status}`);
   }

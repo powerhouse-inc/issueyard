@@ -154,7 +154,7 @@ export type HostKeyBody = {
   error?: { code: string };
 };
 
-/** `/api/issueyard/bootstrap/host-key`: `status` is GET, `start` and `restart` are POST. */
+/** `/api/@powerhousedao/issueyard/bootstrap/host-key`: `status` is GET, `start` and `restart` are POST. */
 export async function hostKeyRoute(
   switchboardUrl: string,
   token: string | undefined,
@@ -165,7 +165,7 @@ export async function hostKeyRoute(
   if (token) headers.authorization = `Bearer ${token}`;
   if (origin) headers.origin = origin;
   const response = await fetch(
-    `${switchboardUrl}/api/issueyard/bootstrap/host-key${action === "restart" ? "?restart=1" : ""}`,
+    `${switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/host-key${action === "restart" ? "?restart=1" : ""}`,
     { method: action === "status" ? "GET" : "POST", headers },
   );
   return {

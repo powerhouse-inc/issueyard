@@ -113,7 +113,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
         try {
           const token = await owner.bearerToken();
           const claimed = await fetch(
-            `${stack.switchboardUrl}/api/issueyard/bootstrap/claim`,
+            `${stack.switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/claim`,
             {
               method: "POST",
               headers: {
@@ -156,7 +156,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
             `,
           );
           const pairings = await fetch(
-            `${stack.switchboardUrl}/api/issueyard/agents/pairings`,
+            `${stack.switchboardUrl}/api/@powerhousedao/issueyard/agents/pairings`,
             {
               method: "POST",
               headers: {

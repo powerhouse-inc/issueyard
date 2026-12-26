@@ -32,5 +32,5 @@ it("lists every model version of the bundle in the package's documentModels", ()
   const listed = documentModels.map((module) => key(module));
   expect(inBundle.length).toBeGreaterThan(8);
   expect(new Set(listed).size).toBe(listed.length);
-  expect([...listed].sort()).toEqual([...new Set(inBundle)].sort());
+  expect(new Set(listed)).toEqual(new Set(inBundle));
 });

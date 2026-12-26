@@ -9,6 +9,7 @@ import {
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { clientVersionHeaders, updateRequiredFor } from "./client-gate.js";
 import { switchboardOrigin } from "./use-index-api.js";
+import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
 
 export type LocalAccount = {
   source: "gh-cli" | "env";
@@ -284,7 +285,7 @@ function transport(options: HttpOptions) {
     let response: Response;
     try {
       response = await fetchFn(
-        `${options.origin}/api/issueyard/github/${path}${search ? `?${search}` : ""}`,
+        `${options.origin}${PACKAGE_API}/github/${path}${search ? `?${search}` : ""}`,
         {
           method,
           headers: await headers(),

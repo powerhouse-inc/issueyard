@@ -36,15 +36,18 @@ test(
     });
     const expired = Date.now() + KEY_SECONDS * 1000;
     const route = async <T>(name: string, body?: object): Promise<T> => {
-      const response = await fetch(`${url}/api/issueyard/agents/${name}`, {
-        method: body ? "POST" : "GET",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${await owner.bearerToken()}`,
-          [CLIENT_VERSION_HEADER]: CLIENT_VERSION,
+      const response = await fetch(
+        `${url}/api/@powerhousedao/issueyard/agents/${name}`,
+        {
+          method: body ? "POST" : "GET",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${await owner.bearerToken()}`,
+            [CLIENT_VERSION_HEADER]: CLIENT_VERSION,
+          },
+          ...(body ? { body: JSON.stringify(body) } : {}),
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      );
       expect(response.ok, name).toBe(true);
       return (await response.json()) as T;
     };

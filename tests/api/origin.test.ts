@@ -80,10 +80,13 @@ describe("Origin check", () => {
     await page.arrayBuffer();
 
     // An issueyard route: refused before routing, not found otherwise.
-    expect((await post("/api/issueyard/bootstrap/claim", EVIL)).status).toBe(
-      403,
-    );
-    expect((await post("/api/issueyard/bootstrap/claim")).status).not.toBe(403);
+    expect(
+      (await post("/api/@powerhousedao/issueyard/bootstrap/claim", EVIL))
+        .status,
+    ).toBe(403);
+    expect(
+      (await post("/api/@powerhousedao/issueyard/bootstrap/claim")).status,
+    ).not.toBe(403);
 
     // The public subgraph and the reactor subgraph aren't covered.
     expect((await post("/graphql/issueyard-public", EVIL)).status).not.toBe(

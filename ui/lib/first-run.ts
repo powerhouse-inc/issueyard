@@ -1,6 +1,7 @@
 // The desktop first run (04 "First run", 15 "Desktop bootstrap"): where the
 // local Switchboard is, whether Renown can be reached, and the install claim.
 import { isEmbedded } from "./mount.js";
+import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -58,7 +59,7 @@ export type ClaimResult =
   | { kind: "taken"; owner: string | undefined }
   | { kind: "failed"; reason: string };
 
-/** `POST /api/issueyard/bootstrap/claim` with the user's bearer token. */
+/** `POST /api/@powerhousedao/issueyard/bootstrap/claim` with the user's bearer token. */
 export async function claimInstall(
   switchboardOrigin: string,
   token: string,
@@ -67,7 +68,7 @@ export async function claimInstall(
   let response: Response;
   try {
     response = await fetchFn(
-      `${switchboardOrigin}/api/issueyard/bootstrap/claim`,
+      `${switchboardOrigin}${PACKAGE_API}/bootstrap/claim`,
       { method: "POST", headers: { authorization: `Bearer ${token}` } },
     );
   } catch (error) {
@@ -133,7 +134,7 @@ export type HostKeyResult =
   | { kind: "failed"; reason: string };
 
 /**
- * `/api/issueyard/bootstrap/host-key` with the user's bearer token:
+ * `/api/@powerhousedao/issueyard/bootstrap/host-key` with the user's bearer token:
  * `status` reads the delegation of the Switchboard's own key, `start`
  * starts an approval unless one is under way or done, `restart` replaces an
  * abandoned one (15 "Desktop bootstrap", step 8).
@@ -144,7 +145,7 @@ export async function hostKey(
   action: "status" | "start" | "restart",
   fetchFn: typeof fetch = fetch,
 ): Promise<HostKeyResult> {
-  const url = `${switchboardOrigin}/api/issueyard/bootstrap/host-key${action === "restart" ? "?restart=1" : ""}`;
+  const url = `${switchboardOrigin}${PACKAGE_API}/bootstrap/host-key${action === "restart" ? "?restart=1" : ""}`;
   let response: Response;
   try {
     response = await fetchFn(url, {

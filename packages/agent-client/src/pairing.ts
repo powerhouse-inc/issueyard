@@ -8,6 +8,7 @@ import {
   CLIENT_VERSION_HEADER,
   compareVersions,
 } from "./version.js";
+import { PACKAGE_API } from "./api-path.js";
 
 /** 32 symbols without 0, 1, I and O, so a code reads back cleanly (14 §5). */
 export const PAIRING_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -29,7 +30,7 @@ export function fingerprintOf(did: string): string {
  * The package's API root on a server URL, which must be `https`,
  * `127.0.0.1`, or a Tailscale name under `.ts.net`, whose traffic the
  * tailnet encrypts (14 §5). A bare `100.x` address is not a tailnet name. A
- * bare origin uses `/api/issueyard`; a URL that already names
+ * bare origin uses `PACKAGE_API`; a URL that already names
  * `/api/<package>` keeps it.
  */
 export function apiBase(serverUrl: string): string {
@@ -43,7 +44,7 @@ export function apiBase(serverUrl: string): string {
       `${serverUrl} is neither https, 127.0.0.1 nor a Tailscale name (*.ts.net). Pair only with a server you reach that way.`,
     );
   const path = url.pathname.replace(/\/$/, "");
-  return `${url.origin}${path.startsWith("/api/") ? path : "/api/issueyard"}`;
+  return `${url.origin}${path.startsWith("/api/") ? path : PACKAGE_API}`;
 }
 
 export type PairPoll =

@@ -4,10 +4,11 @@ import { ShortValue } from "../../../components/short-value.js";
 import { Button } from "../../../components/ui/button.js";
 import { linkDomain } from "../../../lib/short-names.js";
 import { around, t } from "../../../strings/index.js";
+import { PACKAGE_API } from "../../../../packages/agent-client/src/api-path.js";
 
 /** One command for PowerShell, cmd and a POSIX shell alike. */
 export const setupCommand = (serving: string, client: string) =>
-  `node -e "fetch('${serving}/api/issueyard/bridge/setup.mjs?client=${client}').then(r=>r.text()).then(s=>import('data:text/javascript,'+encodeURIComponent(s)))"`;
+  `node -e "fetch('${serving}${PACKAGE_API}/bridge/setup.mjs?client=${client}').then(r=>r.text()).then(s=>import('data:text/javascript,'+encodeURIComponent(s)))"`;
 
 /** A setup command to copy. It shows only on request: people paste it, they don't read it. */
 export function PairCommand(props: { command: string }) {

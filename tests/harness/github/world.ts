@@ -692,7 +692,9 @@ export class World {
   ): Promise<{ status: number; body: unknown }> {
     const spec = ROUTES.find((r) => r.method === method && r.path === path);
     if (!spec) throw new Error(`No route ${method} ${path}`);
-    const url = new URL(`https://switchboard.test/api/issueyard/${path}`);
+    const url = new URL(
+      `https://switchboard.test/api/@powerhousedao/issueyard/${path}`,
+    );
     for (const [key, value] of Object.entries(input.query ?? {}))
       url.searchParams.set(key, value);
     const request = new Request(url, {

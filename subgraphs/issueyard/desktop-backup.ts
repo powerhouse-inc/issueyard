@@ -55,7 +55,7 @@ export type BackupOutcome =
     }
   | { ok: false; at: string; destination: string; reason: string };
 
-/** What `GET /api/issueyard/bootstrap/backup` answers. */
+/** What `GET /api/@powerhousedao/issueyard/bootstrap/backup` answers. */
 export type BackupState = {
   /** The user data dir, the folder that holds `.ph`. */
   dataDir: string;
@@ -180,7 +180,7 @@ function logLine(event: string, fields: Record<string, unknown>) {
 }
 
 /**
- * `GET` and `POST /api/issueyard/bootstrap/backup` (spec 15 "Desktop
+ * `GET` and `POST /api/@powerhousedao/issueyard/bootstrap/backup` (spec 15 "Desktop
  * backup"). Only the install's owner may call them, from the Connect origin.
  * `GET` answers the data folder, the last backup and a pending request.
  * `POST {destination}` checks the folder and writes the request; the shell's

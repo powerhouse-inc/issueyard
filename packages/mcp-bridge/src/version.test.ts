@@ -71,7 +71,9 @@ describe("a bridge stamped with a release version", () => {
     });
     expect(opened).toMatchObject({ pairingId: "p1" });
     const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe("https://example.test/api/issueyard/agents/pair");
+    expect(url).toBe(
+      "https://example.test/api/@powerhousedao/issueyard/agents/pair",
+    );
     expect(headerOf(init)).toBe(STAMPED);
     expect(JSON.parse(init?.body as string)).toMatchObject({
       clientVersion: STAMPED,

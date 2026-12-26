@@ -4,6 +4,7 @@
  * `--install <client>`. Nothing but the checked host and client goes into
  * the script.
  */
+import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
 import { join } from "node:path";
 
 export const SETUP_CLIENTS = ["claude", "codex", "cursor"] as const;
@@ -42,7 +43,7 @@ const origin = ${JSON.stringify(origin)};
 const client = ${JSON.stringify(client)};
 const dir = join(homedir(), ".config", "issueyard", "bin");
 const file = join(dir, "issueyard-mcp.mjs");
-const response = await fetch(origin + "/api/issueyard/bridge/issueyard-mcp.mjs");
+const response = await fetch(origin + "${PACKAGE_API}/bridge/issueyard-mcp.mjs");
 if (!response.ok) {
   console.error("Can't download issueyard-mcp from " + origin + ": " + response.status);
   process.exit(1);

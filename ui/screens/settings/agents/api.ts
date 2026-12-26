@@ -13,6 +13,7 @@ import {
 } from "../../../lib/host-key.js";
 import { IndexApiError, refuseWhenOutdated } from "../../../lib/index-api.js";
 import { t } from "../../../strings/index.js";
+import { PACKAGE_API } from "../../../../packages/agent-client/src/api-path.js";
 
 export type PairingStatus =
   | "waiting"
@@ -156,7 +157,7 @@ export function httpAgentsApi(options: {
   const openWindow =
     options.openWindow ??
     ((url: string) => void window.open(url, "_blank", "noopener"));
-  const routes = `${options.origin}/api/issueyard`;
+  const routes = `${options.origin}${PACKAGE_API}`;
   const headers = async () => {
     const token = await options.token();
     return {

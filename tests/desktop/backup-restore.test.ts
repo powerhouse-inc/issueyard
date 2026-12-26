@@ -95,10 +95,13 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
       const headers = new Headers(init.headers);
       headers.set("authorization", `Bearer ${await owner.bearerToken()}`);
       headers.set("origin", stack.connectUrl);
-      return fetch(`${stack.switchboardUrl}/api/issueyard/bootstrap/${route}`, {
-        ...init,
-        headers,
-      });
+      return fetch(
+        `${stack.switchboardUrl}/api/@powerhousedao/issueyard/bootstrap/${route}`,
+        {
+          ...init,
+          headers,
+        },
+      );
     }
 
     /** A new workspace with one numbered issue, as the owner. */

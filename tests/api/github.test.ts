@@ -33,7 +33,7 @@ let dave: TestIdentity;
 /** Every request and response body the test exchanged, for the token check. */
 const traffic: string[] = [];
 
-/** The harness loads the package as `issueyard-test-package`; production serves `/api/issueyard/`. */
+/** The harness loads the package as `issueyard-test-package`; production serves `/api/@powerhousedao/issueyard/`. */
 /** A route's JSON answer, loosely: each test reads the fields it expects. */
 type Answer = Record<string, string> & {
   repositories?: { lastSyncedAt: string | null }[];

@@ -49,7 +49,7 @@ async function body(response: Response) {
   };
 }
 
-describe("POST /api/issueyard/bootstrap/claim", () => {
+describe("POST /api/@powerhousedao/issueyard/bootstrap/claim", () => {
   it("refuses a request without a caller", async () => {
     const result = await body(handleClaim(ORIGIN, undefined, deps()));
     expect(result.status).toBe(401);

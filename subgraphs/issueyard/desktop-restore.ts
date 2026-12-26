@@ -95,7 +95,7 @@ export type ListedBackup = {
   refusal: { code: RefusalCode; reason: string } | null;
 };
 
-/** What `GET /api/issueyard/bootstrap/restore` answers. */
+/** What `GET /api/@powerhousedao/issueyard/bootstrap/restore` answers. */
 export type RestoreStatus = RestoreState & { backups: ListedBackup[] };
 
 export type RestoreRouteDeps = {
@@ -366,7 +366,7 @@ function logLine(event: string, fields: Record<string, unknown>) {
 }
 
 /**
- * `GET` and `POST /api/issueyard/bootstrap/restore` (spec 15 "Desktop
+ * `GET` and `POST /api/@powerhousedao/issueyard/bootstrap/restore` (spec 15 "Desktop
  * backup"). Only the install's owner may call them, from the Connect origin.
  * `GET` answers the last restore, a pending request and the backups it
  * finds. `POST {source,

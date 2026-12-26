@@ -89,7 +89,7 @@ function errorResponse(
 }
 
 /**
- * `POST /api/issueyard/bootstrap/claim` (spec 15, step 6). The route is
+ * `POST /api/@powerhousedao/issueyard/bootstrap/claim` (spec 15, step 6). The route is
  * registered with `auth: "renown"`, so the Switchboard has verified the
  * bearer token before this runs and `caller` is `ctx.user`.
  *
