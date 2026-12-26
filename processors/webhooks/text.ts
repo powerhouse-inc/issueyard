@@ -19,7 +19,7 @@ export function oneLine(text: string, most: number): string {
     .replace(HIDDEN, "")
     .replace(/\s+/g, " ")
     .trim();
-  const letters = [...line];
+  const letters = Array.from(line);
   return letters.length <= most
     ? line
     : `${letters
@@ -50,10 +50,10 @@ const quiet = (text: string) =>
 
 /** How a chat writes what a message is made of. */
 export type Dialect = {
-  words(text: string): string;
-  strong(text: string): string;
-  link(label: string, url: string | null): string;
-  quote(text: string): string;
+  words: (text: string) => string;
+  strong: (text: string) => string;
+  link: (label: string, url: string | null) => string;
+  quote: (text: string) => string;
 };
 
 /** Characters that would end an address in a link. */
