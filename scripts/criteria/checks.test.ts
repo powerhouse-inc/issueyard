@@ -167,7 +167,7 @@ describe("import boundaries", () => {
     });
     expect(checkImportBoundaries(root).failures).toEqual([
       expect.stringMatching(
-        /^editors\/workspace-app\/editor\.tsx:1: .*may import only ui\//,
+        /^editors\/workspace-app\/editor\.tsx:1: .*may import ui\//,
       ),
       expect.stringMatching(/^hosts\/desktop\/host\.js:3: imports "node:fs"/),
       expect.stringMatching(/^hosts\/desktop\/host\.js:4: reads process/),

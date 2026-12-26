@@ -13,10 +13,7 @@ import { t } from "../../ui/strings/index.js";
 import { Drive } from "./editor.js";
 
 const world = vi.hoisted(() => ({
-  auth: { state: "authenticated", login: vi.fn() } as {
-    state: string;
-    login: ReturnType<typeof vi.fn>;
-  },
+  auth: { state: "authenticated", login: vi.fn() },
   origin: "https://switchboard.example" as string | undefined,
   files: [] as object[] | undefined,
 }));

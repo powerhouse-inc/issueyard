@@ -40,11 +40,7 @@
     "skipLibCheck": true
   },
   // **/* skips dot folders, so of .ph only the route tree is checked: it types ui/routes/.
-  "include": [
-    "**/*",
-    "./powerhouse.manifest.json",
-    ".ph/ui/routes.gen.ts"
-  ],
+  "include": ["**/*", "./powerhouse.manifest.json", ".ph/ui/routes.gen.ts"],
   // hosts/desktop/tauri-shell: the generated desktop shell, whose dist-stack/
   // stages a copy of the project.
   "exclude": [

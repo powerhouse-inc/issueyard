@@ -17,9 +17,9 @@ import * as admin from "../../subgraphs/issueyard/admin.js";
 import { openDrive } from "../../subgraphs/issueyard/open-drive.js";
 import * as plans from "../../subgraphs/issueyard/plans.js";
 import * as queries from "../../subgraphs/issueyard/queries.js";
-import { CLIENT_VERSION } from "./client-gate.js";
-import { IndexApiError, type IndexApi } from "./index-api.js";
-import type { IndexGraphql } from "./index-graphql.js";
+import { CLIENT_VERSION } from "../../ui/lib/client-gate.js";
+import { IndexApiError, type IndexApi } from "../../ui/lib/index-api.js";
+import type { IndexGraphql } from "../../ui/lib/index-graphql.js";
 import { localIndexGraphql } from "./local-index-graphql.js";
 
 type Mutable = { -readonly [K in keyof IndexApi]?: IndexApi[K] };
@@ -79,30 +79,22 @@ export function localIndex(options: {
       }),
     openDrive: ({ driveId, displayName }) =>
       openDrive(context(), driveId, true, displayName),
-    createProject: (input) =>
-      admin.createProject(context(), input) as Promise<never>,
-    setProjectKey: (input) =>
-      admin.setProjectKey(context(), input) as Promise<never>,
-    setHandle: (input) => admin.setHandle(context(), input) as Promise<never>,
-    setMemberName: (input) =>
-      admin.setMemberName(context(), input) as Promise<never>,
+    createProject: (input) => admin.createProject(context(), input),
+    setProjectKey: (input) => admin.setProjectKey(context(), input),
+    setHandle: (input) => admin.setHandle(context(), input),
+    setMemberName: (input) => admin.setMemberName(context(), input),
     deleteWorkspaceDocument: (input) =>
-      admin.deleteWorkspaceDocument(context(), input) as Promise<never>,
+      admin.deleteWorkspaceDocument(context(), input),
     issueGroups: ({ query, firstPerGroup = 0 }) =>
       inScope(query.workspaceId, (s) =>
         queries.issueGroups(index, s, query as never, firstPerGroup),
       ),
     listIssues: ({ query, ...page }) =>
       inScope(query.workspaceId, (s) =>
-        queries.listIssues(
-          index,
-          s,
-          query as never,
-          {
-            first: 50,
-            ...page,
-          } as never,
-        ),
+        queries.listIssues(index, s, query as never, {
+          first: 50,
+          ...page,
+        }),
       ),
     listIssueIds: ({ query, limit = 5000 }) =>
       inScope(query.workspaceId, (s) =>
@@ -131,7 +123,7 @@ export function localIndex(options: {
         queries.searchIssues(
           index,
           s,
-          { includeArchived: false, first: 20, ...search } as never,
+          { includeArchived: false, first: 20, ...search },
           fullTextAvailable() ? "full-text" : "degraded",
         ),
       ),
@@ -145,11 +137,11 @@ export function localIndex(options: {
           withBody: false,
           first: 20,
           ...rest,
-        } as never),
+        }),
       ),
     planActivity: ({ workspaceId, ...rest }) =>
       inScope(workspaceId, (s) =>
-        plans.planActivity(index, s, { first: 50, ...rest } as never),
+        plans.planActivity(index, s, { first: 50, ...rest }),
       ),
     watchChanges: ({ workspaceId }, onBatch) => {
       let stopped = false;

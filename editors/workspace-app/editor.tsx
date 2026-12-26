@@ -23,7 +23,7 @@ import {
   type IndexApi,
 } from "../../ui/lib/index-api.js";
 import { IndexGraphqlProvider } from "../../ui/lib/index-graphql.js";
-import { localIndex } from "../../ui/lib/local-index-api.js";
+import { localIndex } from "./local-index-api.js";
 import { embedApp } from "../../ui/lib/mount.js";
 import {
   IndexApiContext,
@@ -77,10 +77,7 @@ function InBrowser(props: DriveProps) {
   const { db } = useRelationalDb();
   const address = useUser()?.address;
   const local = useMemo(
-    () =>
-      db && address
-        ? localIndex({ db: db as unknown as IRelationalDb, address })
-        : undefined,
+    () => (db && address ? localIndex({ db: db, address }) : undefined),
     [db, address],
   );
   const opened = <OpenedDrive {...props} api={local?.api} />;
@@ -149,12 +146,19 @@ function OpenedDrive(
 }
 
 function App(props: DriveProps & { server?: string }) {
-  const [router] = useState(() => {
-    embedApp(props.server);
-    return createWorkspaceRouter(props.driveId, props.slug);
-  });
-  // The router's history patches the browser's; hand it back on the way out.
-  useEffect(() => () => router.history.destroy(), [router]);
+  const { driveId, slug, server } = props;
+  const [router, setRouter] =
+    useState<ReturnType<typeof createWorkspaceRouter>>();
+  // The router listens to the browser's history from here until the drive is
+  // left, so it is made in the effect that also ends it.
+  useEffect(() => {
+    embedApp(server);
+    const made = createWorkspaceRouter(driveId, slug);
+    // oxlint-disable-next-line react/set-state-in-effect -- the router is the external system
+    setRouter(made);
+    return () => made.history.destroy();
+  }, [driveId, slug, server]);
+  if (!router) return <ContentSkeleton />;
   // The app positions its sidebar against the window. A transform makes this
   // box the window for it, so it stays beside Connect's own sidebar.
   return (

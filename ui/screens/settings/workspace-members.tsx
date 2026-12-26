@@ -1,3 +1,4 @@
+import { isBrowserDrive, isEmbedded } from "../../lib/mount.js";
 import {
   Copy,
   Info,
@@ -117,10 +118,16 @@ export function WorkspaceMembers(props: {
           {t("members.trustedBanner")}
         </p>
       )}
-      {desktopOwned(props.workspace) && (
+      {(isEmbedded() || desktopOwned(props.workspace)) && (
         <p className="flex h-9 items-center gap-2 rounded-md bg-muted px-4 text-xs">
           <Info aria-hidden className="size-3.5 text-muted-foreground" />
-          {t("settings.workspace.members.moveToInvite")}
+          {t(
+            isBrowserDrive()
+              ? "embedded.members.browser"
+              : isEmbedded()
+                ? "embedded.members.drive"
+                : "settings.workspace.members.moveToInvite",
+          )}
         </p>
       )}
       <SettingsGroup

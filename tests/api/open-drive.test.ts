@@ -118,8 +118,8 @@ const createProject = (workspaceId: string, key: string) =>
 const documentTypes = async (driveId: string) => {
   const page = await switchboard.client.read.drives.listNodes(driveId);
   return page.results
-    .map((node) => (node as { documentType?: string }).documentType)
-    .sort();
+    .map((node) => (node as { documentType?: string }).documentType ?? "")
+    .sort((a, b) => a.localeCompare(b));
 };
 
 beforeAll(async () => {

@@ -15,8 +15,8 @@ import { cycleEntries } from "../../subgraphs/issueyard/cycles.js";
 import { initiativeEntries } from "../../subgraphs/issueyard/initiatives.js";
 import type * as queries from "../../subgraphs/issueyard/queries.js";
 import { widgetEntries } from "../../subgraphs/issueyard/widgets.js";
-import { IndexApiError } from "./index-api.js";
-import type { IndexGraphql } from "./index-graphql.js";
+import { IndexApiError } from "../../ui/lib/index-api.js";
+import type { IndexGraphql } from "../../ui/lib/index-graphql.js";
 
 type Entry = {
   resolve?: (call: {

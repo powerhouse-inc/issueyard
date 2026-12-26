@@ -191,7 +191,7 @@ const cursorOf = (hash: string, tuple: SortTuple) =>
 function readCursor(after: string, hash: string): SortTuple {
   let cursor: { h?: unknown; k?: unknown } | null;
   try {
-    cursor = decodeCursor(after) as typeof cursor;
+    cursor = decodeCursor(after);
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }

@@ -383,12 +383,7 @@ export class IssueyardSubgraph extends Subgraph {
               () => false,
             );
           const { header } = await context.botRead.get(drive.fetchIdentifier);
-          return openDrive(
-            context,
-            header.id,
-            canWrite,
-            args.displayName,
-          ) as Promise<never>;
+          return openDrive(context, header.id, canWrite, args.displayName);
         },
       }),
       schema.mutation("createProject", {

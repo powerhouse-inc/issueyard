@@ -51,7 +51,7 @@ const inBrowser =
       },
       address: null,
     };
-    const factory = await build({ ...module, host } as IProcessorHostModule);
+    const factory = await build({ ...module, host });
     return async (drive, app) =>
       hasRemote(drive.id) ? [] : factory(drive, app);
   };

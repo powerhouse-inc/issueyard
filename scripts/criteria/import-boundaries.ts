@@ -154,8 +154,15 @@ export function refusal(
       if (top === "editors" && (!inFolder || own(2))) return null;
       if (top === "document-models" && source[1] !== "workspace-app")
         return null;
+      // It runs the index and the subgraph's functions for a drive that exists
+      // only in the browser.
+      if (
+        source[1] === "workspace-app" &&
+        (top === "processors" || top === "subgraphs")
+      )
+        return null;
       return source[1] === "workspace-app"
-        ? "editors/workspace-app/ may import only ui/"
+        ? "editors/workspace-app/ may import ui/, processors/ and subgraphs/"
         : "editors/ may import ui/ and document-models/";
     case "ui":
       // The shell's version line reads the root package's version.

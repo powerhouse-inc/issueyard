@@ -49,7 +49,7 @@ export function useOpenDrive(
   const retry = useCallback(() => setResult(undefined), []);
 
   if (auth.state === "resolving") return { step: "opening" };
-  if (!signedIn) return { step: "signed-out", signIn: () => void auth.login() };
+  if (!signedIn) return { step: "signed-out", signIn: () => auth.login() };
   if (result?.driveId !== driveId) return { step: "opening" };
   if (result.error !== undefined)
     return { step: "failed", error: result.error, retry };

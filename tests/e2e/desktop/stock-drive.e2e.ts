@@ -87,35 +87,87 @@ async function hostedDrive(owner: TestIdentity, name: string) {
   return id;
 }
 
-async function addDrive(page: Page, id: string) {
-  await page.goto("/?modal=add-drive");
-  await page.getByText("Add Drive", { exact: true }).click();
-  await page.getByRole("textbox").first().fill(`${SWITCHBOARD}/d/${id}`);
-  await page
-    .getByRole("button", { name: /add (new )?drive/i })
-    .last()
-    .click();
-}
-
-test("a drive on a hosted Switchboard opens as a workspace with several projects", async ({
-  page,
-  renown,
-}) => {
-  test.setTimeout(180_000);
-  const owner = await renown.identity("owner", "user");
-  const id = await hostedDrive(owner, "Web Team");
+async function signIn(page: Page) {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: /renown|log ?in|sign in/i })
-    .first()
-    .click();
+  // Connect draws its account button before it answers clicks.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Open Account" }).click();
+    await page
+      .getByRole("button", { name: "Connect", exact: true })
+      .click({ timeout: 2_000 });
+  }).toPass();
   await page.getByRole("button", { name: "Sign in as owner" }).click();
   await page.waitForURL((url) => url.port === String(CONNECT_PORT));
+}
 
-  await addDrive(page, id);
-  await page.waitForURL(/\/d\//);
-  await expect(page.getByText(t("project.first.title"))).toBeVisible({
-    timeout: 30_000,
-  });
-  await page.screenshot({ path: ".ph/screens/stock-drive/first-open.png" });
-});
+/** Creates a project in the drive's workspace and an issue in it. */
+async function firstIssue(page: Page, title: string) {
+  await page
+    .getByRole("button", { name: t("project.first.action") })
+    .last()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").first().fill("Website");
+  await dialog
+    .getByRole("button", { name: t("project.create.submit") })
+    .click();
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: t("header.newIssue") })
+    .first()
+    .click();
+  await dialog.getByRole("textbox").first().fill(title);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByText(title).first()).toBeVisible();
+  await expect(page.getByText("WEBS-1").first()).toBeVisible();
+}
+
+// Its own stack and Connect's dev server: too long for CI's two minutes.
+test(
+  "a drive on a Switchboard opens as the app, with its icon",
+  { tag: "@slow" },
+  async ({ page, renown }) => {
+    const owner = await renown.identity("owner", "user");
+    const id = await hostedDrive(owner, "Web Team");
+    await signIn(page);
+    await page.goto("/?modal=add-drive");
+    await page.getByText("Add Drive", { exact: true }).click();
+    await page.locator("input:visible").first().fill(`${SWITCHBOARD}/d/${id}`);
+    await page
+      .getByRole("button", { name: "Add drive", exact: true })
+      .last()
+      .click();
+    await page.getByRole("button", { name: "Add new drive" }).click();
+    await page.waitForURL(/\/d\//);
+    await expect(page.getByText(t("project.first.title"))).toBeVisible();
+    await firstIssue(page, "On the server");
+    // Connect draws the drive with the icon `openDrive` gave it.
+    await expect(
+      page.locator('img[src^="data:image/webp"]').first(),
+    ).toBeVisible();
+  },
+);
+
+test(
+  "a drive that exists only in the browser holds projects and numbered issues",
+  { tag: "@slow" },
+  async ({ page }) => {
+    await signIn(page);
+    await page.goto("/?modal=add-drive");
+    await page.locator("input[name=name]").fill("Local");
+    await page.getByRole("button", { name: "Create new drive" }).click();
+    await page.waitForURL(/\/d\//);
+    await expect(page.getByText(t("project.first.title"))).toBeVisible();
+    await firstIssue(page, "Only here");
+    await page.reload();
+    await expect(page.getByText("Only here").first()).toBeVisible();
+    // A link to another page of the same drive, as somebody pastes it.
+    await page.evaluate(() => {
+      const [slug] = location.hash.slice(2).split("/");
+      location.hash = `/${slug}/dashboards`;
+    });
+    await expect(
+      page.getByText(t("dashboards.type.activity_feed")).first(),
+    ).toBeVisible();
+  },
+);

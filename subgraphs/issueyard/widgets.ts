@@ -665,7 +665,7 @@ function familyCondition(family: string): Expression<SqlBool> {
 function readActivityCursor(after: string, hash: string) {
   let value: { h?: unknown; at?: unknown; id?: unknown };
   try {
-    value = decodeCursor(after) as typeof value;
+    value = decodeCursor(after);
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }

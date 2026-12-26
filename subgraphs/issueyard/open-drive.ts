@@ -143,7 +143,7 @@ async function setUp(
           appKey: context.host.key,
           url: context.url,
         },
-        rosters: rosters as RosterIds,
+        rosters: rosters,
         settings: { defaultProjectId: null, autoWatch: true },
         at: stamp,
       }),

@@ -1,4 +1,4 @@
-import { isBrowserDrive } from "../../lib/mount.js";
+import { isBrowserDrive, isEmbedded } from "../../lib/mount.js";
 import { useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -42,6 +42,8 @@ export type SettingsSection = {
   label: MessageKey;
   icon?: ComponentType<{ className?: string }>;
   shown?: (viewer: Viewer) => boolean;
+  /** Left out of the drive editor: drive access takes its place there. */
+  ownConnect?: boolean;
   /** Left out of a drive that exists only in this browser. */
   needsServer?: boolean;
 };
@@ -56,7 +58,7 @@ export const WORKSPACE_SECTIONS: SettingsSection[] = [
   { section: "members", label: "settings.members", icon: Users },
   {
     section: "invites",
-    needsServer: true,
+    ownConnect: true,
     label: "settings.invites",
     icon: Ticket,
     shown: ({ role }) => atLeast(role, "admin"),
@@ -102,7 +104,7 @@ export const ACCOUNT_SECTIONS: SettingsSection[] = [
     section: "devices",
     label: "settings.devices",
     icon: MonitorSmartphone,
-    needsServer: true,
+    ownConnect: true,
   },
 ];
 export const DEVICE_SECTIONS: SettingsSection[] = [
@@ -219,7 +221,11 @@ export function SettingsNav() {
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu>
         {sections
-          .filter((each) => !(each.needsServer && isBrowserDrive()))
+          .filter(
+            (each) =>
+              !(each.needsServer && isBrowserDrive()) &&
+              !(each.ownConnect && isEmbedded()),
+          )
           .filter((each) => each.shown?.(viewer) ?? true)
           .map(({ section, label, icon: Icon }) => (
             <SidebarMenuItem key={section}>
