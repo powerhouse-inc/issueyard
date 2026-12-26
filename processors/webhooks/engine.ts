@@ -271,7 +271,8 @@ export class WebhookEngine {
         : { kind: "GITHUB", login: login ?? null };
     };
     if (type === "APPLY_REMOTE") return github(null);
-    if (type === "INIT_ISSUE") return github(state.createdBy?.githubLogin);
+    if (type === "INIT_ISSUE" && input.source === "GITHUB")
+      return github(state.createdBy?.githubLogin);
     if (type === "IMPORT_REMOTE_COMMENT")
       return github(
         newComment(type, input, state.comments)?.github?.authorLogin,
