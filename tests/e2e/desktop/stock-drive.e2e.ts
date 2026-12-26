@@ -51,14 +51,19 @@ const test = base.extend<object, { renown: RenownDouble }>({
 
 async function signIn(page: Page) {
   await page.goto("/");
-  // Connect draws its account button before it answers clicks.
+  // Connect draws its account button before it answers clicks, and drops a
+  // click on "Connect" that comes before it has loaded Renown.
+  const answer = page.getByRole("button", { name: "Sign in as owner" });
   await expect(async () => {
-    await page.getByRole("button", { name: "Open Account" }).click();
+    await page
+      .getByRole("button", { name: "Open Account" })
+      .click({ timeout: 2_000 });
     await page
       .getByRole("button", { name: "Connect", exact: true })
       .click({ timeout: 2_000 });
+    await expect(answer).toBeVisible({ timeout: 3_000 });
   }).toPass();
-  await page.getByRole("button", { name: "Sign in as owner" }).click();
+  await answer.click();
   await page.waitForURL((url) => url.port === String(CONNECT_PORT));
   // Leaving before Connect has read the answer in the URL drops the sign-in.
   await page.waitForFunction(

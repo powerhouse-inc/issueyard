@@ -1,9 +1,8 @@
 // 18 `openDrive` where roles are enforced (04 "Roles as rosters"): a drive
 // somebody made in Connect gets its policies when it is set up. People edit
 // offline, and what their role doesn't allow is denied once it syncs.
-// DEFAULT_PROTECTION is off: with it on, a Switchboard refuses the
-// CREATE_DOCUMENT of every document that arrives by sync (6.3.9), so no
-// member can create an issue. The last test pins that.
+// With DEFAULT_PROTECTION on, members can create issues since 6.3.12: an older
+// Switchboard refuses the CREATE_DOCUMENT of a document that arrives by sync.
 import { generateId, type Action } from "document-model";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -55,6 +54,11 @@ const OFF = {
 describe.each([
   { by: "the documents' policies", policies: true, defaultProtection: false },
   { by: "the permission tables", policies: false, defaultProtection: false },
+  {
+    by: "the permission tables, with documents protected by default",
+    policies: false,
+    defaultProtection: true,
+  },
 ])(
   "openDrive with roles enforced by $by",
   ({ policies, defaultProtection }) => {
