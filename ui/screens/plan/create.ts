@@ -1,4 +1,5 @@
 import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
+import { attachPolicy } from "../../lib/document-policy.js";
 import { getFullReactorClient } from "../../lib/reactor.js";
 import { Plan } from "document-models/plan";
 import { planPolicy } from "../../../document-models/plan/policy.js";
@@ -22,7 +23,7 @@ export async function createPlan(input: {
     input.workspace.rosters,
     input.workspace.switchboard.address ?? "",
   );
-  (draft.state as { auth?: unknown }).auth = policy;
+  await attachPolicy(client, draft, policy);
   draft.header.name = input.title;
   markLocalDriveWrite(input.driveId);
   const added = await client.write.drives.addFile(input.driveId, draft);

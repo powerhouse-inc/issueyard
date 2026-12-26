@@ -6,6 +6,7 @@ import { cyclesStrings } from "./cycles.js";
 import { dashboardStrings } from "./dashboards.js";
 import { devicesStrings } from "./devices.js";
 import { editorStrings } from "./editor.js";
+import { embeddedStrings } from "./embedded.js";
 import { en } from "./en.js";
 import { githubStrings } from "./github.js";
 import { homeStrings } from "./home.js";
@@ -66,6 +67,7 @@ export const messages = {
   ...offlineStrings,
   ...editorStrings,
   ...openInAppStrings,
+  ...embeddedStrings,
 } as const;
 
 export const AREAS = {
@@ -95,6 +97,7 @@ export const AREAS = {
   offline: offlineStrings,
   editor: editorStrings,
   openInApp: openInAppStrings,
+  embedded: embeddedStrings,
 };
 
 export type MessageKey = keyof typeof messages;

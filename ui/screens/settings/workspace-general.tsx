@@ -34,6 +34,7 @@ import {
   SettingsRow,
   useSaveState,
 } from "./layout.js";
+import { paths } from "../../lib/links.js";
 
 const NONE = "none";
 
@@ -49,7 +50,7 @@ export function WorkspaceGeneralRoute() {
       dispatch={dispatch}
       api={useIndexApi()}
       owner={useOwnerIndexApi(workspace)}
-      onGone={() => void navigate({ to: "/" })}
+      onGone={() => void navigate({ to: paths.home() })}
     />
   );
 }

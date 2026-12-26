@@ -8,6 +8,7 @@ import {
   readViewOverlay,
   seedViewOverlay,
 } from "../views/data/use-view-state.js";
+import { paths } from "../../lib/links.js";
 
 export type OpenAsViewTarget = {
   slug: string;
@@ -19,8 +20,8 @@ export type OpenAsViewTarget = {
 /** The route of the scope's fixed All tab. */
 export const allTabPath = (target: OpenAsViewTarget) =>
   target.projectKey
-    ? `/${target.slug}/${encodeURIComponent(target.projectKey)}`
-    : `/${target.slug}/all`;
+    ? `${paths.workspace(target.slug)}/${encodeURIComponent(target.projectKey)}`
+    : `${paths.workspace(target.slug)}/all`;
 
 export async function openAsView(
   target: OpenAsViewTarget,

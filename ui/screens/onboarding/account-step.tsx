@@ -17,7 +17,12 @@ import {
   type Membership,
 } from "../../lib/index-api.js";
 import { quietNameGate, showSavedNameUntilSynced } from "../../lib/account.js";
-import { lastWorkspace, rememberWorkspace, useGo } from "../../lib/links.js";
+import {
+  lastWorkspace,
+  rememberWorkspace,
+  useGo,
+  paths,
+} from "../../lib/links.js";
 import { ownerApi, saveAccountName } from "../../lib/member-names.js";
 import { useIndexApi } from "../../lib/use-index-api.js";
 import {
@@ -67,7 +72,8 @@ export function nextInWorkspace(
   const next = nextPage(search);
   if (!next) return undefined;
   const { pathname } = new URL(next, "http://issueyard.invalid");
-  return pathname === `/${slug}` || pathname.startsWith(`/${slug}/`)
+  return pathname === paths.workspace(slug) ||
+    pathname.startsWith(`${paths.workspace(slug)}/`)
     ? next
     : undefined;
 }
@@ -119,7 +125,7 @@ export function AccountStep(props: {
       rememberWorkspace(membership.slug);
       go(
         nextInWorkspace(window.location.search, membership.slug) ??
-          `/${membership.slug}`,
+          paths.workspace(membership.slug),
       );
     },
     [attach, go],

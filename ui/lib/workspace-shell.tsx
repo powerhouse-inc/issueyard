@@ -17,6 +17,7 @@ import {
 } from "react";
 import { ContentSkeleton } from "../shell/content-skeleton.js";
 import { rememberWorkspace } from "./links.js";
+import { workspaceRouteId } from "./mount.js";
 import { useRecordRecentIssue } from "./recent-issues.js";
 import {
   filesOfType,
@@ -61,7 +62,7 @@ export const useWorkspaceStatus = () => useContext(StatusContext);
 function useWorkspaceRoute() {
   return useRouterState({
     select: (state) => {
-      const match = state.matches.find((m) => m.routeId === "/_app/$workspace");
+      const match = state.matches.find((m) => m.routeId === workspaceRouteId());
       if (!match) return undefined;
       const driveId = (match.loaderData as { driveId?: string } | undefined)
         ?.driveId;

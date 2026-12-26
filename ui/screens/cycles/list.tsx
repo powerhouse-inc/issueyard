@@ -31,6 +31,7 @@ import { CycleDialog } from "./cycle-dialog.js";
 import { percent, utcDay } from "./model.js";
 import { CycleTimeline } from "./timeline.js";
 import { useCycleChanges } from "./use-cycle-changes.js";
+import { routeTo } from "../../lib/links.js";
 
 export type CyclesLayout = "table" | "timeline";
 
@@ -151,7 +152,7 @@ export function CyclesPage(props: {
           atLeast(props.role, "admin") ? (
             <Button asChild variant="outline">
               <Link
-                to="/$workspace/$projectKey/settings/features"
+                to={routeTo("/$workspace/$projectKey/settings/features")}
                 params={{
                   workspace: props.workspaceSlug,
                   projectKey: state.key,
@@ -213,7 +214,7 @@ export function CyclesPage(props: {
           onMove={(id, dates) => writes.update(id, dates)}
           onOpen={(cycleId) =>
             void navigate({
-              to: "/$workspace/$projectKey/cycles/$cycleId",
+              to: routeTo("/$workspace/$projectKey/cycles/$cycleId"),
               params: {
                 workspace: props.workspaceSlug,
                 projectKey: state.key,
@@ -306,7 +307,7 @@ function CycleGroup(props: {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Link
-                  to="/$workspace/$projectKey/cycles/$cycleId"
+                  to={routeTo("/$workspace/$projectKey/cycles/$cycleId")}
                   params={{
                     workspace: props.workspaceSlug,
                     projectKey: props.project.state.global.key,

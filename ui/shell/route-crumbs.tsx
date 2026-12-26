@@ -96,7 +96,7 @@ export const AllIssuesCrumbs: BreadcrumbSource = ({
   const all: Segment = {
     id: "all",
     text: t("screen.allIssues"),
-    href: `/${data.slug}/all`,
+    href: `${paths.workspace(data.slug)}/all`,
   };
   return (
     <Crumbs
@@ -107,7 +107,7 @@ export const AllIssuesCrumbs: BreadcrumbSource = ({
               {
                 id: "view",
                 text: viewName ?? t("screen.savedView"),
-                href: `/${data.slug}/all/view/${encodeURIComponent(params.viewId)}`,
+                href: `${paths.workspace(data.slug)}/all/view/${encodeURIComponent(params.viewId)}`,
               },
             ]
           : [all]
@@ -123,7 +123,11 @@ export const MyIssuesCrumbs: BreadcrumbSource = () => {
   return (
     <Crumbs
       segments={[
-        { id: "my", text: t("screen.myIssues"), href: `/${data.slug}/my` },
+        {
+          id: "my",
+          text: t("screen.myIssues"),
+          href: `${paths.workspace(data.slug)}/my`,
+        },
       ]}
     />
   );

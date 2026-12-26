@@ -8,6 +8,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { AppLink, useGo, useOpenIssue } from "../../lib/links.js";
+import { appPath } from "../../lib/mount.js";
 import {
   useOptionalWorkspace,
   useWorkspace,
@@ -97,7 +98,7 @@ export function NewIssueHost(props: { children: ReactNode }) {
   const fromLink = params.get("newIssue") === "1";
   const slug = data.slug;
   const routeProject = (() => {
-    const segment = location.pathname.split("/")[2];
+    const segment = appPath(location.pathname).split("/")[2];
     if (!segment) return undefined;
     return data.projects.find(
       (p) =>

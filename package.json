@@ -81,6 +81,8 @@
     "tsc:watch": "tsc --watch",
     "check-circular-imports": "npx dpdm -T ./index.ts",
     "generate": "ph-cli generate",
+    "routes": "node scripts/offered-routes.ts",
+    "routes:check": "node scripts/offered-routes.ts --check",
     "connect": "ph-cli run connect",
     "build": "ph-cli build",
     "bridge:build": "node scripts/build-bridge.mjs",

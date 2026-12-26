@@ -33,7 +33,7 @@ import {
 import { Input } from "../../components/ui/input.js";
 import { errorCodeOf } from "../../lib/errors.js";
 import { cn } from "../../lib/utils.js";
-import { AppLink, useGo } from "../../lib/links.js";
+import { AppLink, useGo, paths } from "../../lib/links.js";
 import { useIndexApi } from "../../lib/use-index-api.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { atLeast } from "../../lib/workspace.js";
@@ -85,8 +85,8 @@ export const dashboardPath = (
   id: string,
 ) =>
   projectKey
-    ? `/${slug}/${encodeURIComponent(projectKey)}/dashboards/${id}`
-    : `/${slug}/dashboards/${id}`;
+    ? `${paths.workspace(slug)}/${encodeURIComponent(projectKey)}/dashboards/${id}`
+    : `${paths.workspace(slug)}/dashboards/${id}`;
 
 /** The scope a Dashboards route belongs to, with the project's key and features. */
 export function useDashboardScope(projectKey: string | undefined) {

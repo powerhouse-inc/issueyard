@@ -23,7 +23,13 @@ import { useOpenIssueRow } from "./actions/open-issue.js";
 import { matchingCount, useMatchingRows } from "./actions/select-matching.js";
 import { IssueDialogs, type IssueDialog } from "./actions/issue-dialogs.js";
 import { useRecordRecentIssue } from "../../lib/account.js";
-import { useGo, useOpenIssue, withIssue } from "../../lib/links.js";
+import {
+  useGo,
+  useOpenIssue,
+  withIssue,
+  paths,
+  routeTo,
+} from "../../lib/links.js";
 import { publishPrefillSource } from "../issue/prefill-source.js";
 import { dialogPrefill } from "./data/create-issue.js";
 import { Board } from "./board.js";
@@ -315,7 +321,11 @@ export function ViewScreen(props: ViewScreenProps) {
       const key = issueKey(row, data);
       const ref = row.key ?? row.id;
       if (mode === "tab") {
-        window.open(`/${data.slug}/issue/${ref}`, "_blank", "noopener");
+        window.open(
+          `${paths.workspace(data.slug)}/issue/${ref}`,
+          "_blank",
+          "noopener",
+        );
         return;
       }
       openInMode(
@@ -719,7 +729,7 @@ export function ViewScreen(props: ViewScreenProps) {
                 props.scope.kind === "project"
                   ? () =>
                       void navigate({
-                        to: "/$workspace/all",
+                        to: routeTo("/$workspace/all"),
                         params: { workspace: data.slug },
                       } as never)
                   : undefined

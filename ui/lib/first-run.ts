@@ -1,5 +1,6 @@
 // The desktop first run (04 "First run", 15 "Desktop bootstrap"): where the
 // local Switchboard is, whether Renown can be reached, and the install claim.
+import { isEmbedded } from "./mount.js";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -10,12 +11,13 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
  * Powerhouse writes that URL with `localhost`; every desktop URL uses
  * `127.0.0.1` (14 §2), and the Switchboard binds only that address.
  * Undefined when the drive isn't on loopback: then this Connect is not a
- * desktop and has no install to claim.
+ * desktop and has no install to claim. Undefined too in a Connect that isn't
+ * ours, whose Switchboard has no desktop bootstrap even on loopback.
  */
 export function localSwitchboardOrigin(
   defaultDrivesUrl: string | undefined,
 ): string | undefined {
-  if (!defaultDrivesUrl) return undefined;
+  if (!defaultDrivesUrl || isEmbedded()) return undefined;
   let url: URL;
   try {
     url = new URL(defaultDrivesUrl);

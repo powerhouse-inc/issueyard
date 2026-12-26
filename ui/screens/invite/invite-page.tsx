@@ -20,6 +20,7 @@ import { EmptyState } from "../../shell/empty-state.js";
 import { t, type MessageKey } from "../../strings/index.js";
 import { NameStep } from "../onboarding/name-step.js";
 import { desktopLink, ownerOrigin } from "./owner-url.js";
+import { paths } from "../../lib/links.js";
 
 const ROLE: Record<IndexRole, MessageKey> = {
   OWNER: "role.owner",
@@ -135,7 +136,7 @@ export function InvitePage(props: InvitePageProps) {
         // The owner stays pending; the next start adds the membership (04 "Invitations", step 6).
       }
       await props.attach(owner, membership.driveId).catch(() => undefined);
-      props.go(`/${membership.slug}`);
+      props.go(paths.workspace(membership.slug));
     } catch (error) {
       setStep({ kind: "failed", code: errorCodeOf(error as Error) });
     } finally {
@@ -193,7 +194,7 @@ export function InvitePage(props: InvitePageProps) {
         title={t("invites.page.noAccount.title")}
         description={t("invites.page.noAccount.body")}
         action={
-          <Button onClick={() => props.go("/onboarding")}>
+          <Button onClick={() => props.go(paths.onboarding())}>
             {t("invites.page.noAccount.action")}
           </Button>
         }

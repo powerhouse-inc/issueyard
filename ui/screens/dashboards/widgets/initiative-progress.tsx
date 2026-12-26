@@ -1,4 +1,4 @@
-import { AppLink } from "../../../lib/links.js";
+import { AppLink, paths } from "../../../lib/links.js";
 import { formatDate, t } from "../../../strings/index.js";
 import { useDashboardsApi, type InitiativeProgressRow } from "../api.js";
 import { StateView, WidgetNote } from "../state-view.js";
@@ -66,7 +66,7 @@ export function InitiativeProgressWidget(props: WidgetProps) {
               return (
                 <li key={row.id}>
                   <AppLink
-                    href={`/${context.slug}/initiatives/${row.id}`}
+                    href={`${paths.workspace(context.slug)}/initiatives/${row.id}`}
                     title={row.title}
                     className="grid w-full grid-cols-[minmax(0,1fr)_2.25rem_5.25rem_3.25rem] items-center gap-x-3 rounded-md px-1.5 pt-0.5 pb-1 hover:bg-accent @max-[300px]:grid-cols-[minmax(0,1fr)_2.25rem_5.25rem]"
                   >

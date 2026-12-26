@@ -40,36 +40,42 @@
       "name": "Dashboard"
     }
   ],
-  "apps": [],
+  "apps": [
+    {
+      "id": "workspace-app",
+      "name": "Workspace App",
+      "documentTypes": ["powerhouse/document-drive"]
+    }
+  ],
   "editors": [],
   "processors": [
     {
-      "name": "Issue Index",
-      "id": "issue-index"
+      "id": "issue-index",
+      "name": "Issue Index"
     },
     {
-      "name": "Allocator",
-      "id": "allocator"
+      "id": "allocator",
+      "name": "Allocator"
     },
     {
-      "name": "Automation",
-      "id": "automation"
+      "id": "automation",
+      "name": "Automation"
     },
     {
-      "name": "Agent Gateway",
-      "id": "agent-gateway"
+      "id": "agent-gateway",
+      "name": "Agent Gateway"
     },
     {
-      "name": "GitHub Sync",
-      "id": "github-sync"
+      "id": "github-sync",
+      "name": "GitHub Sync"
     },
     {
-      "name": "Notifier",
-      "id": "notifier"
+      "id": "notifier",
+      "name": "Notifier"
     },
     {
-      "name": "Sharing",
-      "id": "sharing"
+      "id": "sharing",
+      "name": "Sharing"
     }
   ],
   "subgraphs": [

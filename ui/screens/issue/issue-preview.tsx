@@ -26,7 +26,7 @@ import {
   PopoverContent,
 } from "../../components/ui/popover.js";
 import type { Priority } from "../../lib/index-api.js";
-import { AppLink, useGo, withIssue } from "../../lib/links.js";
+import { AppLink, useGo, withIssue, paths } from "../../lib/links.js";
 import { shownStatus } from "../../lib/statuses.js";
 import type { IssueDocument, Status } from "../../lib/workspace.js";
 import { t, type MessageKey } from "../../strings/index.js";
@@ -67,7 +67,7 @@ function issuePreview(
   const status = project ? shownStatus(project, state.statusId) : undefined;
   return {
     key,
-    href: withIssue(`/${context.slug}`, key),
+    href: withIssue(paths.workspace(context.slug), key),
     title: state.title,
     project: project?.name ?? "",
     status,

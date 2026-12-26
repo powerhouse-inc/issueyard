@@ -15,8 +15,9 @@ export default {
     port: config.studio?.port ?? 3000, // referenced — the value stays in powerhouse.config.json
 
     // Our routes, with the _app.tsx shell; the theme is ui/style.css,
-    // beside the folder. hosts/connect/routes/ stays empty, because `ph build`
-    // offers every file in it to other Connects.
+    // beside the folder. hosts/connect/routes/ is not ours to serve: `ph
+    // build` offers every file in it to other Connects, so it holds the same
+    // pages under `/issueyard`, written by scripts/offered-routes.ts.
     routes: "ui/routes",
     // No Connect plugins. Without this key the host would serve Connect's
     // default composition, generic plugin included; leaving the generic

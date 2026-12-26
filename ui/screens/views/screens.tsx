@@ -22,6 +22,7 @@ import {
 } from "./model/filters.js";
 import { fixedBase } from "./model/view-state.js";
 import { ViewScreen, type FixedView } from "./view-screen.js";
+import { routeTo } from "../../lib/links.js";
 
 /**
  * A screen of the open workspace. The `$workspace` route shows these only
@@ -99,14 +100,14 @@ function ProjectViews(props: { projectKey: string; viewId?: string }) {
       activeFixed="all"
       onSelectFixed={() =>
         void navigate({
-          to: "/$workspace/$projectKey",
+          to: routeTo("/$workspace/$projectKey"),
           params: { workspace: data.slug, projectKey: project.key },
         })
       }
       savedViewId={props.viewId ?? null}
       onOpenView={(viewId) =>
         void navigate({
-          to: "/$workspace/$projectKey/view/$viewId",
+          to: routeTo("/$workspace/$projectKey/view/$viewId"),
           params: { workspace: data.slug, projectKey: project.key, viewId },
         })
       }
@@ -146,14 +147,14 @@ function AllIssues(props: { viewId?: string }) {
       activeFixed="all"
       onSelectFixed={() =>
         void navigate({
-          to: "/$workspace/all",
+          to: routeTo("/$workspace/all"),
           params: { workspace: data.slug },
         })
       }
       savedViewId={props.viewId ?? null}
       onOpenView={(viewId) =>
         void navigate({
-          to: "/$workspace/all/view/$viewId",
+          to: routeTo("/$workspace/all/view/$viewId"),
           params: { workspace: data.slug, viewId },
         })
       }
@@ -231,7 +232,7 @@ function MyIssues() {
       savedTabs={false}
       onOpenView={(viewId) =>
         void navigate({
-          to: "/$workspace/all/view/$viewId",
+          to: routeTo("/$workspace/all/view/$viewId"),
           params: { workspace: data.slug, viewId },
         })
       }
@@ -258,14 +259,14 @@ export function WorkspaceHome() {
     const search = (prev: { [key: string]: string | undefined }) => prev;
     if (project)
       void navigate({
-        to: "/$workspace/$projectKey",
+        to: routeTo("/$workspace/$projectKey"),
         params: { workspace: data.slug, projectKey: project.key },
         search,
         replace: true,
       });
     else
       void navigate({
-        to: "/$workspace/my",
+        to: routeTo("/$workspace/my"),
         params: { workspace: data.slug },
         search,
         replace: true,

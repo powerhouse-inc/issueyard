@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { paths, useGo } from "../../lib/links.js";
+import { appPath } from "../../lib/mount.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { atLeast } from "../../lib/workspace.js";
 import { isSingleKeyTarget, onShortcut } from "../../shell/shortcuts.js";
@@ -41,7 +42,7 @@ export function NewInitiativeHost() {
   );
   const canCreate = !!data && atLeast(data.role, "member");
   const routeProject = useMemo(() => {
-    const segment = decodeURIComponent(pathname.split("/")[2] ?? "");
+    const segment = decodeURIComponent(appPath(pathname).split("/")[2] ?? "");
     return projects.find((p) => p.key.toLowerCase() === segment.toLowerCase());
   }, [pathname, projects]);
   const enabled = canCreate && projects.length > 0;

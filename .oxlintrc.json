@@ -40,6 +40,11 @@
     // The connect host's routes: their ids exist only in that host's route
     // tree, which tsc -p ui/routes/tsconfig.json checks them against.
     "ui/routes",
+    // The same route files as a stock Connect gets them, written from
+    // ui/routes/ by scripts/offered-routes.ts; tsc checks them against the
+    // tree of hosts/connect/routes/.
+    "hosts/connect/routes/issueyard",
+    "hosts/connect/routes/_app/issueyard/",
     // shadcn's components, kept as its CLI writes them (12 §2.1).
     "ui/components/ui",
     "ui/hooks",

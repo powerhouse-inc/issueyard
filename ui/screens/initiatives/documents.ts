@@ -3,6 +3,7 @@
 // the workspace drive, born with its policy (04 "Building and adopting a
 // policy").
 import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
+import { attachPolicy } from "../../lib/document-policy.js";
 import { getFullReactorClient } from "../../lib/reactor.js";
 import type { DocumentOf } from "document-model";
 import { InitiativeV1 } from "../../../document-models/index.js";
@@ -40,9 +41,13 @@ export async function createInitiative(input: {
   if (!client) throw new Error("The reactor isn't open.");
   const { initiative } = input;
   const draft = await client.read.newDocument(INITIATIVE_TYPE);
-  (draft.state as { auth?: unknown }).auth = initiativePolicy(
-    input.workspace.rosters,
-    input.workspace.switchboard.address ?? "",
+  await attachPolicy(
+    client,
+    draft,
+    initiativePolicy(
+      input.workspace.rosters,
+      input.workspace.switchboard.address ?? "",
+    ),
   );
   draft.header.name = initiative.title;
   markLocalDriveWrite(input.driveId);

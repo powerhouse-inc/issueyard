@@ -40,6 +40,7 @@ import {
 } from "./api.js";
 import { dayDiff, percent, stateIn, utcDay } from "./model.js";
 import { useCycleChanges } from "./use-cycle-changes.js";
+import { routeTo } from "../../lib/links.js";
 
 export type CycleTab = "issues" | "progress";
 
@@ -78,7 +79,7 @@ export function CycleDetailRoute(props: {
       )}
       onDeleted={() =>
         void navigate({
-          to: "/$workspace/$projectKey/cycles",
+          to: routeTo("/$workspace/$projectKey/cycles"),
           params: {
             workspace: workspace.slug,
             projectKey: project.state.global.key,

@@ -6,6 +6,7 @@ import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
 import { getFullReactorClient, useReactorClient } from "../../lib/reactor.js";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { issuePolicy } from "../../../document-models/issue/policy.js";
+import { attachPolicy } from "../../lib/document-policy.js";
 import type { Action } from "document-model";
 import type { IssueAction, WorkspaceState } from "../../lib/workspace.js";
 import { ISSUE_TYPE, notifyDriveChanged } from "../../lib/workspace.js";
@@ -95,7 +96,7 @@ export function reactorWriter(client: Client): IssueWriter {
         input.workspace.rosters,
         input.workspace.switchboard.address ?? "",
       );
-      (draft.state as { auth?: unknown }).auth = policy;
+      await attachPolicy(client, draft, policy);
       draft.header.name = input.name;
       markLocalDriveWrite(input.driveId);
       const added = await client.write.drives.addFile(

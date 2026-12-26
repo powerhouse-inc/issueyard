@@ -25,6 +25,7 @@ import {
   useSaveState,
 } from "./layout.js";
 import { LeaveWorkspaceGroup } from "./workspace-exit.js";
+import { paths } from "../../lib/links.js";
 
 type Choice = "default" | "always" | "never";
 const toChoice = (value: boolean | null | undefined): Choice =>
@@ -43,7 +44,7 @@ export function WorkspaceProfileRoute() {
       lastOwner={isLastOwner(workspace.state.global.members, roleFor, me)}
       index={useIndexApi()}
       inbox={useInboxApi()}
-      onGone={() => void navigate({ to: "/" })}
+      onGone={() => void navigate({ to: paths.home() })}
     />
   );
 }

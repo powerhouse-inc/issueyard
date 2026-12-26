@@ -28,6 +28,7 @@ import {
   SidebarMenuItem,
 } from "../../components/ui/sidebar.js";
 import { AppLink, paths } from "../../lib/links.js";
+import { appPath } from "../../lib/mount.js";
 import { Avatar, useAccount } from "../../shell/account-menu.js";
 import { t, type MessageKey } from "../../strings/index.js";
 import { useBackupOffered } from "./backup-offered.js";
@@ -116,7 +117,10 @@ export type SettingsLocation =
 
 /** Which settings page a path is, or null outside settings. */
 export function settingsLocation(pathname: string): SettingsLocation | null {
-  const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const parts = appPath(pathname)
+    .split("/")
+    .filter(Boolean)
+    .map(decodeURIComponent);
   if (parts[1]?.toLowerCase() === "settings") {
     return {
       scope: "workspace",

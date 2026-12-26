@@ -48,7 +48,7 @@ import {
 import { at, newId } from "../../lib/dispatch.js";
 import { errorCodeOf, errorSentence } from "../../lib/errors.js";
 import type { Priority, RelationKind } from "../../lib/index-api.js";
-import { AppLink, withIssue } from "../../lib/links.js";
+import { AppLink, withIssue, paths } from "../../lib/links.js";
 import { defaultStatus, isClosed, shownStatus } from "../../lib/statuses.js";
 import type { IssueDocument } from "../../lib/workspace.js";
 import { t, type MessageKey } from "../../strings/index.js";
@@ -119,7 +119,7 @@ function IssueRow(props: {
     >
       {status && <StatusIcon category={status.category} color={status.color} />}
       <AppLink
-        href={withIssue(`/${scope.slug}`, key)}
+        href={withIssue(paths.workspace(scope.slug), key)}
         className="flex min-w-0 flex-1 items-center gap-2"
         title={issue.state.global.title}
       >

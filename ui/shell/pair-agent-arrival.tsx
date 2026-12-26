@@ -8,6 +8,7 @@ import {
   type PairArrival,
 } from "../lib/desktop-agents.js";
 import { lastWorkspace, useGo } from "../lib/links.js";
+import { appPath, workspaceRouteId } from "../lib/mount.js";
 import { appPathFromDeepLink } from "../lib/open-in-app.js";
 
 const MY_AGENTS = /^\/[^/]+\/settings\/my-agents\/?$/;
@@ -26,7 +27,7 @@ export function PairAgentArrival() {
   const slug = useRouterState({
     select: (state) =>
       (
-        state.matches.find((match) => match.routeId === "/_app/$workspace")
+        state.matches.find((match) => match.routeId === workspaceRouteId())
           ?.params as { workspace?: string } | undefined
       )?.workspace,
   });
@@ -39,7 +40,7 @@ export function PairAgentArrival() {
   );
 
   const search = location.search as Record<string, unknown>;
-  const fromQuery = MY_AGENTS.test(location.pathname)
+  const fromQuery = MY_AGENTS.test(appPath(location.pathname))
     ? undefined
     : pairArrivalFromSearch(search);
   const queryKey = fromQuery ? JSON.stringify(fromQuery) : undefined;

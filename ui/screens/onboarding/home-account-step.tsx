@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button.js";
 import { CLIENT_VERSION } from "../../lib/client-gate.js";
 import { chooseHome, chosenHome } from "../../lib/home-store.js";
 import { graphqlIndexApi, type IndexApi } from "../../lib/index-api.js";
+import { paths } from "../../lib/links.js";
 import { EmptyState } from "../../shell/empty-state.js";
 import { t } from "../../strings/index.js";
 import { AccountStep, type AttachDrive } from "./account-step.js";
@@ -121,7 +122,7 @@ function ChooseAnother() {
       variant="outline"
       onClick={() => {
         chooseHome(undefined);
-        location.assign("/onboarding");
+        location.assign(paths.onboarding());
       }}
     >
       {t("onboarding.home.change")}

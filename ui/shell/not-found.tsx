@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "../components/ui/button.js";
 import { t } from "../strings/index.js";
 import { Scenery } from "./art.js";
+import { paths } from "../lib/links.js";
 
 /** Our 404, inside the shell: unknown paths, unknown workspaces and drives.
  * The courtyard, faded at its edges, stands where the icon would. */
@@ -16,7 +17,7 @@ export function NotFound() {
       <p className="text-xs text-muted-foreground">{t("notFound.body")}</p>
       <div className="mt-4">
         <Button asChild size="sm">
-          <Link to="/">{t("notFound.home")}</Link>
+          <Link to={paths.home()}>{t("notFound.home")}</Link>
         </Button>
       </div>
     </div>

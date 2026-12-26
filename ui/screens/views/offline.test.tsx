@@ -130,16 +130,14 @@ describe("lists of a browser-only Connect whose owner is unreachable", () => {
         "IY-1",
       ]),
     );
-    await act(() => view.router.navigate({ to: "/acme/issue/IY-2" }));
+    await act(() => view.router.navigate({ href: "/acme/issue/IY-2" }));
     await waitFor(async () =>
       expect((await readRecentIssues(workspaceId)).map((x) => x.key)).toEqual([
         "IY-2",
         "IY-1",
       ]),
     );
-    await act(() =>
-      view.router.navigate({ to: "/acme/views", search: { issue: "IY-1" } }),
-    );
+    await act(() => view.router.navigate({ href: "/acme/views?issue=IY-1" }));
     await waitFor(async () =>
       expect((await readRecentIssues(workspaceId)).map((x) => x.key)).toEqual([
         "IY-1",

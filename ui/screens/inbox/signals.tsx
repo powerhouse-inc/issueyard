@@ -2,7 +2,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useAccount, useAccountPreferences } from "../../lib/account.js";
-import { useGo } from "../../lib/links.js";
+import { useGo, paths } from "../../lib/links.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
 import {
@@ -146,7 +146,11 @@ async function notify(api: InboxApi, workspaceId: string, live: Live) {
   if (!deviceEnabled() || permission() !== "granted" || !isLeader()) return;
   const target = live.targets.find((x) => x.id === workspaceId);
   if (!target) return;
-  if (document.hasFocus() && live.path === `/${target.slug}/inbox`) return;
+  if (
+    document.hasFocus() &&
+    live.path === `${paths.workspace(target.slug)}/inbox`
+  )
+    return;
   try {
     const page = await api.inbox({
       workspaceId,
@@ -167,7 +171,7 @@ async function notify(api: InboxApi, workspaceId: string, live: Live) {
           workspace: target.name,
         }),
         {},
-        () => live.go(`/${target.slug}/inbox`),
+        () => live.go(`${paths.workspace(target.slug)}/inbox`),
       );
       return;
     }
@@ -183,7 +187,9 @@ async function notify(api: InboxApi, workspaceId: string, live: Live) {
         title,
         { body: excerpt ? `${line}: ${excerpt}` : line, tag: item.id },
         () =>
-          live.go(`/${target.slug}/inbox?item=${encodeURIComponent(item.id)}`),
+          live.go(
+            `${paths.workspace(target.slug)}/inbox?item=${encodeURIComponent(item.id)}`,
+          ),
       );
     }
   } catch {

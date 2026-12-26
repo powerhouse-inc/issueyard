@@ -1,5 +1,5 @@
-import type { ModalFrameProps } from "@powerhousedao/connect/layout";
-import { ModalDialog } from "@powerhousedao/connect/layout";
+import type { ModalFrameProps } from "@powerhousedao/connect-core/router";
+import { ModalDialog } from "@powerhousedao/connect-core/router";
 
 /** Core's modals (login, createDocument, confirmations) in our dialog look:
  * 440 px, popover surface, modal shadow. Core's own content and buttons

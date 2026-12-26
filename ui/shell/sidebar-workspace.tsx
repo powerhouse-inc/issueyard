@@ -55,7 +55,7 @@ import {
   TooltipTrigger,
 } from "../components/ui/tooltip.js";
 import { useProjectListEditor } from "../lib/account.js";
-import { paths, useGo } from "../lib/links.js";
+import { paths, useGo, routeTo } from "../lib/links.js";
 import { cn } from "../lib/utils.js";
 import { atLeast } from "../lib/workspace.js";
 import { InboxCountBadge } from "../screens/inbox/sidebar-badge.js";
@@ -165,8 +165,11 @@ export function WorkspaceNav() {
       <SidebarGroup>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={at(`/${data.slug}/inbox`)}>
-              <Link to="/$workspace/inbox" params={ws}>
+            <SidebarMenuButton
+              asChild
+              isActive={at(`${paths.workspace(data.slug)}/inbox`)}
+            >
+              <Link to={routeTo("/$workspace/inbox")} params={ws}>
                 <Inbox />
                 <span>{t("sidebar.nav.inbox")}</span>
                 <InboxCountBadge workspaceId={data.workspaceId} />
@@ -174,16 +177,22 @@ export function WorkspaceNav() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={at(`/${data.slug}/my`)}>
-              <Link to="/$workspace/my" params={ws}>
+            <SidebarMenuButton
+              asChild
+              isActive={at(`${paths.workspace(data.slug)}/my`)}
+            >
+              <Link to={routeTo("/$workspace/my")} params={ws}>
                 <ListTodo />
                 <span>{t("sidebar.nav.myIssues")}</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={at(`/${data.slug}/all`)}>
-              <Link to="/$workspace/all" params={ws}>
+            <SidebarMenuButton
+              asChild
+              isActive={at(`${paths.workspace(data.slug)}/all`)}
+            >
+              <Link to={routeTo("/$workspace/all")} params={ws}>
                 <Rows3 />
                 <span>{t("sidebar.nav.allIssues")}</span>
               </Link>
@@ -192,7 +201,7 @@ export function WorkspaceNav() {
           <SidebarFavorites scope={{ kind: "WORKSPACE" }} slug={data.slug} />
           <SidebarMenuItem>
             <SidebarMenuButton asChild>
-              <Link to="/$workspace/dashboards" params={ws}>
+              <Link to={routeTo("/$workspace/dashboards")} params={ws}>
                 <Gauge />
                 <span>{t("sidebar.nav.dashboards")}</span>
               </Link>
@@ -202,9 +211,11 @@ export function WorkspaceNav() {
             <SidebarMenuItem>
               <SidebarMenuButton
                 asChild
-                isActive={pathname.startsWith(`/${data.slug}/initiatives`)}
+                isActive={pathname.startsWith(
+                  `${paths.workspace(data.slug)}/initiatives`,
+                )}
               >
-                <Link to="/$workspace/initiatives" params={ws}>
+                <Link to={routeTo("/$workspace/initiatives")} params={ws}>
                   <Target />
                   <span>{t("sidebar.nav.initiatives")}</span>
                 </Link>
@@ -267,7 +278,7 @@ export function WorkspaceNav() {
                 key={project.id}
                 project={project}
                 slug={data.slug}
-                active={at(`/${data.slug}/${project.key}`)}
+                active={at(`${paths.workspace(data.slug)}/${project.key}`)}
                 open={expanded.includes(project.id)}
                 onToggle={() => toggle(project.id)}
                 starred={lists.starred.includes(project.id)}
@@ -352,7 +363,7 @@ function ProjectRow(props: {
         ref={setNodeRef}
         {...listeners}
       >
-        <Link to="/$workspace/$projectKey" params={params}>
+        <Link to={routeTo("/$workspace/$projectKey")} params={params}>
           <ProjectTile project={project} />
           <span className="truncate">{project.name}</span>
         </Link>
@@ -398,7 +409,7 @@ function ProjectRow(props: {
         <SidebarMenuSub>
           <SidebarMenuSubItem>
             <SidebarMenuSubButton asChild isActive={props.active}>
-              <Link to="/$workspace/$projectKey" params={params}>
+              <Link to={routeTo("/$workspace/$projectKey")} params={params}>
                 {t("sidebar.board")}
               </Link>
             </SidebarMenuSubButton>
@@ -413,7 +424,10 @@ function ProjectRow(props: {
           />
           <SidebarMenuSubItem>
             <SidebarMenuSubButton asChild>
-              <Link to="/$workspace/$projectKey/dashboards" params={params}>
+              <Link
+                to={routeTo("/$workspace/$projectKey/dashboards")}
+                params={params}
+              >
                 <Gauge />
                 {t("sidebar.dashboards")}
               </Link>
@@ -422,7 +436,10 @@ function ProjectRow(props: {
           {project.features.cycles && (
             <SidebarMenuSubItem>
               <SidebarMenuSubButton asChild>
-                <Link to="/$workspace/$projectKey/cycles" params={params}>
+                <Link
+                  to={routeTo("/$workspace/$projectKey/cycles")}
+                  params={params}
+                >
                   <RefreshCw />
                   {t("sidebar.cycles")}
                 </Link>
@@ -432,7 +449,10 @@ function ProjectRow(props: {
           {project.features.initiatives && (
             <SidebarMenuSubItem>
               <SidebarMenuSubButton asChild>
-                <Link to="/$workspace/$projectKey/initiatives" params={params}>
+                <Link
+                  to={routeTo("/$workspace/$projectKey/initiatives")}
+                  params={params}
+                >
                   <Target />
                   {t("sidebar.initiatives")}
                 </Link>

@@ -16,6 +16,7 @@ import {
   type PHStore,
 } from "@powerhousedao/reactor-browser";
 import { useSyncExternalStore } from "react";
+import { isEmbedded } from "./mount.js";
 
 type Renown = {
   user?: unknown;
@@ -37,7 +38,8 @@ export function letFirstRunOwnSignIn(
   given?: PHStore,
   relist: () => Promise<void> = relistAppDrives,
 ): void {
-  if (installed || typeof window === "undefined") return;
+  // A Connect that isn't ours keeps its own sign-in gate.
+  if (installed || typeof window === "undefined" || isEmbedded()) return;
   installed = true;
   const store = given ?? ensurePHStore();
   let dropped = false;

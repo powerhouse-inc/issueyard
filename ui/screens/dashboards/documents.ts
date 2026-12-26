@@ -2,6 +2,7 @@
 // workspace drive as saved views are, created born with the dashboard policy,
 // and the favorites and last tab kept in the account.
 import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
+import { attachPolicy } from "../../lib/document-policy.js";
 import { getFullReactorClient, useReactorClient } from "../../lib/reactor.js";
 import type { PHDocument } from "document-model";
 import {
@@ -150,9 +151,13 @@ export function dashboardWriter(client: Client): DashboardWriter {
   return {
     async create(input) {
       const draft = await client.read.newDocument(DASHBOARD_TYPE);
-      (draft.state as { auth?: unknown }).auth = dashboardPolicy(
-        input.workspace.rosters,
-        input.workspace.switchboard.address ?? "",
+      await attachPolicy(
+        client,
+        draft,
+        dashboardPolicy(
+          input.workspace.rosters,
+          input.workspace.switchboard.address ?? "",
+        ),
       );
       draft.header.name = input.name;
       markLocalDriveWrite(input.driveId);

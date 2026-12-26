@@ -17,6 +17,7 @@ import { useAllDashboards } from "../screens/dashboards/documents.js";
 import { useFavoriteViews } from "../screens/views/data/saved-views.js";
 import { useViewsWorkspace } from "../screens/views/data/use-workspace.js";
 import { ViewIconGlyph } from "../screens/views/view-tabs.js";
+import { paths } from "../lib/links.js";
 
 export type FavoritesScope =
   | { kind: "WORKSPACE" }
@@ -97,8 +98,8 @@ export function SidebarFavorites(props: {
             position: favorite.position,
             name: view.name,
             href: projectKey
-              ? `/${slug}/${projectKey}/view/${view.id}`
-              : `/${slug}/all/view/${view.id}`,
+              ? `${paths.workspace(slug)}/${projectKey}/view/${view.id}`
+              : `${paths.workspace(slug)}/all/view/${view.id}`,
             icon: <ViewIconGlyph icon={view.icon} />,
           },
         ];
@@ -116,8 +117,8 @@ export function SidebarFavorites(props: {
             position: favorite.position,
             name: dashboard.name,
             href: projectKey
-              ? `/${slug}/${projectKey}/dashboards/${dashboard.id}`
-              : `/${slug}/dashboards/${dashboard.id}`,
+              ? `${paths.workspace(slug)}/${projectKey}/dashboards/${dashboard.id}`
+              : `${paths.workspace(slug)}/dashboards/${dashboard.id}`,
             icon: <ViewIconGlyph icon={dashboard.icon ?? "layers"} />,
           },
         ];
@@ -129,7 +130,7 @@ export function SidebarFavorites(props: {
           id: favorite.id,
           position: favorite.position,
           name: title,
-          href: `/${slug}/initiatives/${favorite.id}`,
+          href: `${paths.workspace(slug)}/initiatives/${favorite.id}`,
           icon: <Target />,
         },
       ];

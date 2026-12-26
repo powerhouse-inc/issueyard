@@ -2,6 +2,7 @@ import { useDrives } from "@powerhousedao/reactor-browser";
 import { Link } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowLeft,
   ChevronsUpDown,
   Gauge,
   Inbox,
@@ -35,6 +36,8 @@ import { WorkspaceNav } from "./sidebar-workspace.js";
 import { SidebarUpdateButton } from "./sidebar-update.js";
 import { needsAttention, syncLabel, useSyncStatus } from "./sync-status.js";
 import { WorkspaceSwitcher } from "./workspace-switcher.js";
+import { routeTo } from "../lib/links.js";
+import { isEmbedded } from "../lib/mount.js";
 
 const mainItems: [MessageKey, LucideIcon][] = [
   ["sidebar.nav.inbox", Inbox],
@@ -129,11 +132,23 @@ function Footer() {
   const attention = needsAttention(sync);
   return (
     <SidebarMenu>
+      {/* In a Connect that isn't ours the shell covers its sidebar, so this
+        is the way back to its home and its other drives. */}
+      {isEmbedded() && (
+        <SidebarMenuItem>
+          <SidebarMenuButton asChild>
+            <Link to="/">
+              <ArrowLeft />
+              <span>{t("embedded.connect")}</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      )}
       <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
         {workspace ? (
           <SidebarMenuButton asChild isActive={inSettings}>
             <Link
-              to="/$workspace/settings"
+              to={routeTo("/$workspace/settings")}
               params={{ workspace: workspace.slug }}
             >
               <Settings />

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { pairArrivalFromSearch } from "../../../../lib/desktop-agents.js";
-import { useGo } from "../../../../lib/links.js";
+import { paths, useGo } from "../../../../lib/links.js";
 import { useOptionalWorkspace } from "../../../../lib/workspace-context.js";
 import { MyAgentsRoute } from "../../../../screens/settings/agents/route.js";
 import { ScreenPlaceholder } from "../../../../shell/screen-placeholder.js";
@@ -29,7 +29,7 @@ function SettingsPage() {
   const go = useGo();
   const handled = useCallback(
     () =>
-      go(`/${encodeURIComponent(workspace)}/settings/my-agents`, {
+      go(paths.workspaceSettings(workspace, "my-agents"), {
         replace: true,
       }),
     [go, workspace],
