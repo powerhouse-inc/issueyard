@@ -483,6 +483,18 @@ Every write is signed by the key of the machine it came from, so it shows as the
 - `REVOKE_AGENT` sets `revokedAt` in one workspace, and the Switchboard drops the agent's prepared batches there and calls `subgraph.credentials.invalidateCredential(address, chainId, appDid)`. The MCP route answers `denied: revoked` in that workspace. Once no workspace on the Switchboard grants the key any more, the `agent-revocation` host plugin refuses its bearer on every other path, GraphQL and sync included: Renown still holds the delegation, so the Switchboard would admit the key again once its cache is dropped. While another workspace still grants the key, its bearer passes outside the MCP route, so a client that misuses its key could still sync operations into the workspace it was removed from, within its member's role there; **Revoke agent** closes that. Other replicas keep their credential cache until it expires, so the Switchboard checks expiry and revocation itself as well.
 - Past operations keep their attribution and show "· revoked" after the agent's name.
 
+## Bots of other apps
+
+An app on the same Switchboard may let people add bots that look into other apps, as Power Chat does in its channels. Issueyard offers them its tools itself (`subgraphs/issueyard/bots`): when its subgraph is set up, it leaves an offer in `globalThis[Symbol.for("powerhouse.assistants")]`. Neither package imports the other. This is separate from the agents above: such a bot has no key and no pairing, and acts with the rights of the person it belongs to.
+
+- **Reading**: the workspace, its projects, lists, search, one issue in full, plans, and what changed since a day. An answer is given only when the bot's owner and everybody who can read the conversation hold a role in the workspace, by the rosters' operations that the workspace's bot signed. Anybody else among them, and the answer is a refusal.
+- **Restricted projects** are left out everywhere, without a hint that they exist. Their own drives are closed to bots.
+- **Changing**: add one issue or up to 25 on one card, change an issue's fields, rewrite its description, comment, relate two issues. Someone in the chat allows each one first. The owner of the bot and whoever allows it need the role of a member, or of a guest for a comment. Deleting, members, roles, settings, projects, agents and GitHub connections aren't offered.
+- **Signing**: these writes go through the reactor subgraph, which signs them as the Switchboard, so the roles are checked in the offer, when a change is planned and again when it is carried out. An issue names who asked as its author, with the label "through the bot …". A comment says so in its last line.
+- **Issueyard's own host** refuses those writes to everybody outside ADMINS (`reactor-writes`, [14](14-security.md)), so bots there read and don't change. On a stock Switchboard they do both.
+- **GitHub**: what the Switchboard signs isn't sent there. A bot can't change what is synced on a tracked issue, its comments on one are internal, and its new issues aren't published.
+- **Other server**: only the Switchboard whose key the workspace names numbers its issues, so elsewhere bots only read.
+
 ## M4 entry tasks
 
 Before any tool code is written, these are committed to this repository:

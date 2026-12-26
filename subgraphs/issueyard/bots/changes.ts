@@ -1,0 +1,1249 @@
+/**
+ * What a bot may change in Issueyard once a person allows it. Each change is
+ * worked out twice in the same way: for the card that people say yes to, and
+ * again when it is carried out, so that nothing else happens than what they
+ * saw.
+ *
+ * The actions go to the reactor in the name of the bot's owner without a
+ * signature, so the Switchboard signs them as the workspace's own bot. That
+ * one may do everything, so the roles are held to here: `mayChange` for whom
+ * the bot belongs to, `wasAllowed` for whoever said yes.
+ */
+import {
+  deriveDocumentId,
+  headNewDocument,
+  type Action,
+  type PHDocument,
+} from "document-model";
+import { generateKeyBetween } from "fractional-indexing";
+import { createHash } from "node:crypto";
+import { Issue as IssueModel } from "../../../document-models/issue/index.js";
+import { issuePolicy } from "../../../document-models/issue/policy.js";
+import {
+  ASSIGNEE_MAX,
+  datesInOrder,
+  TITLE_MAX,
+  titleOf,
+} from "../../../document-models/issue/v2/rules.js";
+import { ACTOR_LABEL_MAX } from "../../../document-models/shared/rules.js";
+import { postingDenial } from "../../../processors/agent-gateway/posting.js";
+import type {
+  AgentRecord,
+  StatusRecord,
+} from "../../../processors/agent-gateway/world.js";
+import { workspaceMoving } from "../../../processors/shared/index.js";
+import type { Role } from "../admin.js";
+import {
+  Refusal,
+  type Answer,
+  type BotChange,
+  type BotContext,
+  type CardLine,
+  type ChangeContext,
+  type Plan,
+  type Values,
+} from "./agreement.js";
+import {
+  dayIn,
+  labelsIn,
+  list,
+  parameters,
+  PRIORITIES,
+  statusIn,
+  str,
+  strings,
+  text,
+} from "./tools.js";
+import {
+  afresh,
+  askIndex,
+  holds,
+  ISSUE,
+  issueById,
+  issueIn,
+  lyingHere,
+  memberIn,
+  namesFor,
+  needs,
+  operationsOf,
+  PROJECT,
+  projectIn,
+  statusOf,
+  yardOf,
+  type Issue,
+  type Project,
+  type Yard,
+} from "./yard.js";
+
+/** What a change comes to, worked out but not done. */
+type Worked = {
+  title: string;
+  lines: CardLine[];
+  /** The issue that changes; null when issues are added to the drive. */
+  on: Issue | null;
+  /** What it goes by, besides what the lines show. */
+  from: unknown;
+  carryOut(ctx: ChangeContext, at: string): Promise<Answer>;
+};
+
+type Kind = Omit<BotChange, "plan" | "run"> & {
+  /** The role it takes in Issueyard. */
+  least: Role;
+  work(args: Values, ctx: BotContext, yard: Yard): Promise<Worked>;
+};
+
+/** All that carrying it out needs, as JSON. */
+type Todo = {
+  args: Values;
+  basis: string;
+  /** When it was planned; a new document's id is made from it too. */
+  at: string;
+  on: string | null;
+};
+
+const MOST_TITLE = 120;
+const MOST_IN_A_LINE = 2_000;
+const MOST_PIECES = 10;
+export const MOST_ISSUES = 25;
+/** An issue takes 20,000 letters; the rest is for who asked. */
+const MOST_COMMENT = 19_500;
+const NUMBER_WAIT_MS = 6_000;
+
+const hash = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** An id that is the same however often one change is carried out. */
+export function idFrom(changeId: string, name: string): string {
+  const hex = hash([changeId, name]);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+// ---- Who may ----
+
+const NOT_OURS =
+  "This workspace is run by another Switchboard: only that one numbers its issues. A bot can look into it here, but not change anything.";
+
+type ServerInfo = { appKey: string; trustedTeamMode: boolean };
+
+const serverOf = async (ctx: BotContext) =>
+  (
+    (await askIndex(
+      ctx,
+      "query IssueyardServer { serverInfo { appKey trustedTeamMode } }",
+      {},
+    )) as { serverInfo: ServerInfo }
+  ).serverInfo;
+
+async function mayChange(ctx: BotContext, yard: Yard, least: Role) {
+  const { workspace, owner } = yard;
+  if ((await serverOf(ctx)).appKey !== workspace.switchboard.appKey)
+    throw new Refusal(NOT_OURS);
+  if (workspaceMoving(workspace.id))
+    throw new Refusal(
+      "This workspace is just moving to another Switchboard. Try again when it is there.",
+    );
+  if (!holds(yard, owner, least))
+    throw new Refusal(
+      "Whoever this bot belongs to is a guest in the Issueyard workspace. Guests can read and comment, but not change issues, so the bot can't either.",
+    );
+}
+
+/** The people of this chat who have that name in it. */
+async function called(ctx: BotContext, name: string): Promise<string[]> {
+  const names = await ctx.names(ctx.readers);
+  return ctx.readers.filter(
+    (reader) => names.get(reader) === name || reader === name.toLowerCase(),
+  );
+}
+
+/** The chat lets whoever can write to the drive say yes; Issueyard has guests too. */
+async function wasAllowed(ctx: ChangeContext, yard: Yard, least: Role) {
+  const people = await called(ctx, ctx.by.decided);
+  if (
+    people.length === 0 ||
+    !people.every((person) => holds(yard, person, least))
+  )
+    throw new Refusal(
+      `Nothing was changed: ${ctx.by.decided} may not change this in Issueyard, so somebody else has to allow it.`,
+    );
+}
+
+const plainName = (name: string) =>
+  name.replace(/[\p{C}\s`*_[\]<>@]+/gu, " ").trim();
+const throughBot = ({ by }: ChangeContext) =>
+  `through the bot ${plainName(by.bot)}`;
+const labelled = (words: string) => words.slice(0, ACTOR_LABEL_MAX);
+
+/**
+ * Whom an issue is by: whoever asked, or let it happen, if they could have
+ * added it themselves, and else whoever answers for the bot.
+ */
+async function creatorOf(ctx: ChangeContext, yard: Yard) {
+  for (const name of [ctx.by.asker, ctx.by.decided]) {
+    const people = await called(ctx, name);
+    if (people.length === 1 && holds(yard, people[0], "MEMBER"))
+      return {
+        address: people[0],
+        label: labelled(
+          name === ctx.by.asker
+            ? throughBot(ctx)
+            : `${throughBot(ctx)}, asked by ${plainName(ctx.by.asker)}`,
+        ),
+      };
+  }
+  return {
+    address: yard.owner,
+    label: labelled(`${throughBot(ctx)}, asked by ${plainName(ctx.by.asker)}`),
+  };
+}
+
+// ---- Cards ----
+
+const quoted = (words: string, most: number) =>
+  `“${words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words}”`;
+const cardTitle = (before: string, title: string, after = "") =>
+  `${before}${quoted(title, MOST_TITLE - before.length - after.length - 2)}${after}`;
+
+/** A long text over several lines: a card shows all of it or isn't made. */
+function pieces(label: string, words: string): CardLine[] {
+  const lines: CardLine[] = [];
+  for (let from = 0; from < words.length;) {
+    const isSplit = /[\uD800-\uDBFF]/.test(
+      words[from + MOST_IN_A_LINE - 1] ?? "",
+    );
+    const to = from + MOST_IN_A_LINE - (isSplit ? 1 : 0);
+    lines.push({
+      label: lines.length === 0 ? label : `${label} (${lines.length + 1})`,
+      after: words.slice(from, to),
+    });
+    from = to;
+  }
+  if (lines.length > MOST_PIECES)
+    throw new Refusal(
+      `“${label}” can have up to ${(MOST_PIECES * MOST_IN_A_LINE).toLocaleString("en")} letters here.`,
+    );
+  return lines;
+}
+
+const priorityIn = (value: unknown) => {
+  const priority = str(value).toLowerCase() || "none";
+  if (!PRIORITIES.includes(priority))
+    throw new Refusal(`A priority is one of: ${PRIORITIES.join(", ")}.`);
+  return priority.toUpperCase() as
+    | "URGENT"
+    | "HIGH"
+    | "MEDIUM"
+    | "LOW"
+    | "NONE";
+};
+
+function titleIn(value: unknown): string {
+  const title = titleOf(str(value).replace(/\s*[\r\n]+\s*/g, " "));
+  if (title === null)
+    throw new Refusal(`An issue needs a title of up to ${TITLE_MAX} letters.`);
+  return title;
+}
+
+const membersIn = async (ctx: BotContext, yard: Yard, refs: string[]) => {
+  const members = [];
+  for (const ref of refs) members.push(await memberIn(ctx, yard, ref));
+  return [...new Map(members.map((one) => [one.address, one])).values()];
+};
+
+const notArchived = (project: Project) => {
+  if (project.archivedAt)
+    throw new Refusal(
+      `The project ${project.key} is archived, so nothing in it changes.`,
+    );
+};
+
+/** An issue that may be changed, with what GitHub keeps from bots. */
+async function changeable(ctx: BotContext, yard: Yard, ref: unknown) {
+  const issue = await issueIn(ctx, yard, str(ref));
+  notArchived(issue.project);
+  if (issue.state.archivedAt)
+    throw new Refusal(
+      `${issue.key} is archived. Somebody has to restore it in Issueyard first; comments still work.`,
+    );
+  return issue;
+}
+
+/**
+ * The Switchboard doesn't send what it signed itself to GitHub, so a change to
+ * what is synced would only be here. The rules are the ones for an agent that
+ * may not post.
+ */
+function notOnGitHub(issue: Issue, fields: string[], status?: StatusRecord) {
+  const denial = postingDenial({
+    tool: "iy_issue_update",
+    agent: {
+      access: "ISSUES",
+      mayPostToGitHub: false,
+      revokedAt: null,
+    } as unknown as AgentRecord,
+    issue,
+    project: issue.project,
+    fields,
+    status,
+  });
+  if (denial)
+    throw new Refusal(
+      `${issue.key} is synced with GitHub, where a bot can't write. Its title, description, labels and assignees, and whether it is closed, are changed in Issueyard or on GitHub.`,
+    );
+}
+
+// ---- Carrying it out ----
+
+type Job = {
+  status: string;
+  error: unknown;
+  result: { actions?: { kind: string; message?: string }[] } | null;
+};
+
+const ONLY_ADMINS =
+  "Nothing was changed: this Switchboard takes changes for others only from its administrators, so a bot can look things up here, but not change them.";
+
+/**
+ * A mutation of the reactor's. Issueyard's own host closes them to all but the
+ * Switchboard's ADMINS (hosts/switchboard/plugins/reactor-writes.js).
+ */
+async function mutate(ctx: ChangeContext, mutation: string, values: Values) {
+  try {
+    return await ctx.change(null, mutation, values);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message.includes("write through the reactor subgraph")
+    )
+      throw new Refusal(ONLY_ADMINS);
+    throw error;
+  }
+}
+
+/**
+ * Sends one document's actions. The reactor reports no error for an action it
+ * didn't take, so each is looked at.
+ */
+async function send(
+  ctx: ChangeContext,
+  id: string,
+  name: string,
+  actions: Action[],
+): Promise<void> {
+  const start = Date.now();
+  const { executeBatch } = (await mutate(
+    ctx,
+    `mutation IssueyardChange($jobs: [ExecutionJobInput!]!) {
+      executeBatch(jobs: $jobs) { jobs { key job { status result error } } }
+    }`,
+    {
+      jobs: [
+        {
+          key: "change",
+          documentIdOrSlug: id,
+          scope: "global",
+          branch: "main",
+          dependsOn: [],
+          actions: actions.map(({ type, input }, index) => ({
+            type,
+            input,
+            id: idFrom(ctx.changeId, `${name}/${index}`),
+            scope: "global",
+            // The reactor applies them in the order of their times.
+            timestampUtcMs: new Date(start + index).toISOString(),
+          })),
+        },
+      ],
+    },
+  )) as { executeBatch: { jobs: { job: Job }[] } };
+  const [{ job }] = executeBatch.jobs;
+  const taken = job.result?.actions ?? [];
+  if (
+    job.status === "READ_READY" &&
+    taken.length === actions.length &&
+    taken.every(({ kind }) => kind === "applied")
+  )
+    return;
+  const why = taken.find(({ kind }) => kind !== "applied")?.message;
+  throw new Refusal(
+    why
+      ? `Issueyard didn't take it: ${why.slice(0, 200)}`
+      : "Issueyard's server didn't take it. Look there before you ask again.",
+  );
+}
+
+/** The first place of a status, as in the app; several added at once go one above the other. */
+async function topKey(
+  ctx: BotContext,
+  yard: Yard,
+  project: Project,
+  statusId: string,
+  tops = new Map<string, string>(),
+): Promise<string> {
+  const column = `${project.id} ${statusId}`;
+  const first =
+    tops.get(column) ??
+    ((
+      await askIndex(
+        ctx,
+        `query IssueyardTop($workspaceId: PHID!, $projectId: PHID!, $statusId: OID!) {
+          firstSortKey(workspaceId: $workspaceId, projectId: $projectId, statusId: $statusId)
+        }`,
+        {
+          workspaceId: yard.workspace.id,
+          projectId: project.id,
+          statusId,
+        },
+      )
+    ).firstSortKey as string | null);
+  let key: string;
+  try {
+    key = generateKeyBetween(null, first);
+  } catch {
+    key = generateKeyBetween(null, null);
+  }
+  tops.set(column, key);
+  return key;
+}
+
+/** An empty issue as the app makes one, with an id that a repeat has too. */
+async function newIssue(
+  ctx: ChangeContext,
+  yard: Yard,
+  name: string,
+  title: string,
+  at: string,
+): Promise<PHDocument> {
+  const [{ createDefaults }, { trustedTeamMode }] = await Promise.all([
+    ctx.ask(
+      null,
+      `query IssueyardDefaults($driveId: String!) {
+        createDefaults(parentIdOrSlug: $driveId, documentType: "${ISSUE}") {
+          signaturePolicy protocolVersions
+        }
+      }`,
+      { driveId: ctx.driveId },
+    ) as Promise<{
+      createDefaults: {
+        signaturePolicy: "legacy" | "v2-required";
+        protocolVersions: Record<string, number>;
+      };
+    }>,
+    serverOf(ctx),
+  ]);
+  const { signaturePolicy, protocolVersions } = createDefaults;
+  const nonce = idFrom(ctx.changeId, name);
+  const document = headNewDocument(
+    IssueModel as unknown as Parameters<typeof headNewDocument>[0],
+    { name: title, id: nonce },
+    signaturePolicy,
+    protocolVersions,
+  ) as PHDocument;
+  // Where the reactor enforces no policies, the app gives an issue none.
+  if (!trustedTeamMode) {
+    const { rosters, switchboard } = yard.workspace;
+    (document.state as { auth?: unknown }).auth = issuePolicy(
+      rosters,
+      switchboard.address ?? "",
+    );
+  }
+  const { header } = document;
+  const id =
+    signaturePolicy === "legacy"
+      ? nonce
+      : deriveDocumentId({
+          documentType: ISSUE,
+          createdAtUtcIso: at,
+          nonce,
+          protocolVersions: header.protocolVersions ?? {},
+        });
+  return {
+    ...document,
+    header: {
+      ...header,
+      id,
+      createdAtUtcIso: at,
+      lastModifiedAtUtcIso: at,
+      ...(signaturePolicy === "legacy"
+        ? {}
+        : { sig: { ...header.sig, nonce } }),
+    },
+  };
+}
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** The issues as they are once their numbers are there, or after a while. */
+async function numbered(
+  ctx: BotContext,
+  yard: Yard,
+  ids: readonly string[],
+): Promise<Issue[]> {
+  const until = Date.now() + NUMBER_WAIT_MS;
+  for (;;) {
+    const now = afresh(ctx);
+    const issues = (
+      await Promise.all(ids.map((id) => issueById(now, yard, id)))
+    ).filter((issue) => issue !== undefined);
+    const isDone =
+      issues.length === ids.length &&
+      issues.every(({ state }) => state.number != null);
+    if (isDone || Date.now() > until || ctx.signal.aborted) return issues;
+    await pause(250);
+  }
+}
+
+const named = ({ id, key, state }: Issue) => ({
+  id,
+  title: `${key} ${state.title}`,
+});
+
+// ---- Adding issues ----
+
+type NewIssue = {
+  project: Project;
+  title: string;
+  description: string;
+  status: StatusRecord;
+  priority: ReturnType<typeof priorityIn>;
+  assignees: string[];
+  labels: Project["labels"];
+  startDate: string | null;
+  dueDate: string | null;
+  parent: Issue | null;
+};
+
+function projectFor(yard: Yard, ref: unknown): Project {
+  if (str(ref)) return projectIn(yard, str(ref));
+  const open = yard.projects.filter(({ archivedAt }) => !archivedAt);
+  const usual = open.find(
+    ({ id }) => id === yard.workspace.settings.defaultProjectId,
+  );
+  if (usual) return usual;
+  if (open.length === 1) return open[0];
+  throw new Refusal(
+    open.length === 0
+      ? "There is no project in Issueyard yet that an issue could go into."
+      : `Say which project it goes into: ${open.map(({ key, name }) => `${key} (${name})`).join(", ")}.`,
+  );
+}
+
+async function newIssueFrom(
+  args: Values,
+  ctx: BotContext,
+  yard: Yard,
+): Promise<NewIssue> {
+  const project = projectFor(yard, args.project);
+  notArchived(project);
+  const parent = str(args.parent)
+    ? await issueIn(ctx, yard, str(args.parent))
+    : null;
+  if (parent && !project.features.subIssues)
+    throw new Refusal(`${project.key} has no sub-issues.`);
+  if (parent && (parent.project.id !== project.id || parent.state.archivedAt))
+    throw new Refusal(
+      `${parent.key} can't have this as a sub-issue: it has to be in ${project.key} too, and not archived.`,
+    );
+  const assignees = await membersIn(ctx, yard, strings(args.assignees));
+  if (assignees.length > ASSIGNEE_MAX)
+    throw new Refusal(`An issue can have up to ${ASSIGNEE_MAX} assignees.`);
+  const startDate = dayIn(args.start_date, "start_date");
+  const dueDate = dayIn(args.due_date, "due_date");
+  if (!datesInOrder(startDate, dueDate))
+    throw new Refusal("An issue can't be due before it starts.");
+  return {
+    project,
+    title: titleIn(args.title),
+    description: str(args.description),
+    status: statusIn(project, str(args.status) || "unstarted"),
+    priority: priorityIn(args.priority),
+    assignees: assignees.map(({ address }) => address),
+    labels: [...new Set(labelsIn(project, strings(args.labels)))],
+    startDate,
+    dueDate,
+    parent,
+  };
+}
+
+/** Which of its fields a card names, in the words of the app. */
+function fieldsOf(issue: NewIssue, name: (address: string) => string) {
+  const { labels, parent } = issue;
+  return [
+    ["Status", issue.status.name],
+    ["Priority", issue.priority.toLowerCase()],
+    ["Assigned to", issue.assignees.map(name).join(", ")],
+    ["Labels", labels.map((label) => label.name).join(", ")],
+    ["Start", issue.startDate ?? ""],
+    ["Due", issue.dueDate ?? ""],
+    ["Sub-issue of", parent ? `${parent.key} ${parent.state.title}` : ""],
+  ].filter(([, value]) => value !== "");
+}
+
+const publishes = ({ repositories }: Project) =>
+  repositories.some(
+    (one) =>
+      one.isDefault && one.syncMode === "TWO_WAY" && one.publishNewIssues,
+  );
+const NOT_PUBLISHED = "Not published there; a member can do that in Issueyard";
+
+const basisOf = (issue: NewIssue) => [
+  issue.project.id,
+  issue.status.id,
+  issue.assignees,
+  issue.labels.map(({ id }) => id),
+  issue.parent && [
+    issue.parent.id,
+    issue.parent.state.cycleId,
+    issue.parent.state.initiativeId,
+  ],
+];
+
+async function addAll(
+  ctx: ChangeContext,
+  yard: Yard,
+  issues: readonly NewIssue[],
+  at: string,
+): Promise<Answer> {
+  const createdBy = await creatorOf(ctx, yard);
+  // The first of a list ends up on top, so the last gets its place first.
+  const tops = new Map<string, string>();
+  const keys = new Map<NewIssue, string>();
+  for (const issue of issues.toReversed())
+    keys.set(
+      issue,
+      await topKey(ctx, yard, issue.project, issue.status.id, tops),
+    );
+  const ids: string[] = [];
+  try {
+    for (const [index, issue] of issues.entries())
+      ids.push(await addOne(ctx, yard, issue, index, at, keys, createdBy));
+  } catch (error) {
+    if (ids.length === 0) throw error;
+    const done = await numbered(ctx, yard, ids);
+    throw new Refusal(
+      `Only ${ids.length} of ${issues.length} were added: ${done.map(({ key }) => key).join(", ")}. The others weren't. Look into Issueyard before you ask for them again.`,
+    );
+  }
+  const added = await numbered(ctx, yard, ids);
+  const waiting = added.filter(({ state }) => state.number == null).length;
+  const text = [
+    added.length === 1
+      ? `Added as ${added[0].key}: ${added[0].state.title}.`
+      : `Added ${ids.length} issues: ${added.map(({ key }) => key).join(", ")}.`,
+    ...(waiting > 0
+      ? [
+          `${waiting === 1 ? "The number" : "Some numbers"} will still come: Issueyard gives them a moment later.`,
+        ]
+      : []),
+  ].join(" ");
+  return { text, documents: added.map(named) };
+}
+
+async function addOne(
+  ctx: ChangeContext,
+  yard: Yard,
+  issue: NewIssue,
+  index: number,
+  at: string,
+  keys: ReadonlyMap<NewIssue, string>,
+  createdBy: { address: string; label: string },
+): Promise<string> {
+  const { project, parent } = issue;
+  const name = `issue ${index}`;
+  const document = await newIssue(ctx, yard, name, issue.title, at);
+  const { id } = document.header;
+  if (!(await lyingHere(ctx, [id])).has(id))
+    await mutate(
+      ctx,
+      `mutation IssueyardAdd($document: JSONObject!, $driveId: String!) {
+        createDocument(document: $document, parentIdOrSlug: $driveId) { id }
+      }`,
+      { document, driveId: ctx.driveId },
+    );
+  // Carried out before, up to here or all of it.
+  else if (await issueById(ctx, yard, id)) return id;
+  await send(ctx, id, name, [
+    IssueModel.actions.initIssue({
+      projectId: project.id,
+      title: issue.title,
+      description: issue.description,
+      revisionId: idFrom(ctx.changeId, `${name}/revision`),
+      statusId: issue.status.id,
+      sortKey: keys.get(issue)!,
+      priority: issue.priority,
+      source: "NATIVE",
+      assignees: issue.assignees.map((address) => ({ address })),
+      labelIds: issue.labels.map((label) => label.id),
+      startDate: issue.startDate,
+      dueDate: issue.dueDate,
+      parentId: parent?.id ?? null,
+      // A sub-issue starts in its parent's, as in the app.
+      cycleId: parent?.state.cycleId ?? null,
+      initiativeId: parent?.state.initiativeId ?? null,
+      createdBy,
+      at: new Date().toISOString(),
+    }),
+  ]);
+  return id;
+}
+
+// ---- The changes ----
+
+const NEW_ISSUE = {
+  title: text("One line that says what it is about"),
+  description: text("Markdown; what was said, nothing made up"),
+  status: text("A status of the project; its usual first one if left out"),
+  priority: { type: "string", enum: PRIORITIES },
+  assignees: list("Names of members"),
+  labels: list("Labels of the project"),
+  start_date: text("YYYY-MM-DD"),
+  due_date: text("YYYY-MM-DD"),
+  parent: text("The key of the issue that this is a part of"),
+};
+const WHICH_PROJECT = text("Key or name of the project; ask if it isn't clear");
+const WHICH_ISSUE = text("Its key, such as API-12");
+
+const addIssue: Kind = {
+  name: "issueyard_add_issue",
+  label: "Add an issue",
+  about: "A new issue in a project, with its status, people, labels and dates.",
+  description:
+    "Adds one issue. Search first whether it is there already. Give only what was said.",
+  parameters: parameters({ project: WHICH_PROJECT, ...NEW_ISSUE }, ["title"]),
+  careful: false,
+  least: "MEMBER",
+  work: async (args, ctx, yard) => {
+    const issue = await newIssueFrom(args, ctx, yard);
+    const name = await namesFor(ctx, yard);
+    const { project, title } = issue;
+    return {
+      title: cardTitle("Add ", title, ` to ${project.key}`),
+      lines: [
+        { label: "Project", after: `${project.key} ${project.name}` },
+        { label: "Title", after: title },
+        ...pieces("Description", issue.description),
+        ...fieldsOf(issue, name).map(([label, after]) => ({ label, after })),
+        ...(publishes(project)
+          ? [{ label: "GitHub", after: NOT_PUBLISHED }]
+          : []),
+      ],
+      on: null,
+      from: basisOf(issue),
+      carryOut: (change, at) => addAll(change, yard, [issue], at),
+    };
+  },
+};
+
+const addIssues: Kind = {
+  name: "issueyard_add_issues",
+  label: "Add several issues",
+  about: `Up to ${MOST_ISSUES} new issues at once, such as from a list somebody pasted.`,
+  description: `Adds up to ${MOST_ISSUES} issues at once, on one card. For a list, use this and not one call for each.`,
+  parameters: parameters(
+    {
+      project: WHICH_PROJECT,
+      issues: {
+        type: "array",
+        description: "In the order of the list",
+        items: parameters(NEW_ISSUE, ["title"]),
+      },
+    },
+    ["issues"],
+  ),
+  careful: false,
+  least: "MEMBER",
+  work: async (args, ctx, yard) => {
+    const given = Array.isArray(args.issues) ? (args.issues as Values[]) : [];
+    if (given.length === 0 || given.length > MOST_ISSUES)
+      throw new Refusal(
+        `Between 1 and ${MOST_ISSUES} issues can be added at once.`,
+      );
+    const issues: NewIssue[] = [];
+    for (const one of given)
+      issues.push(
+        await newIssueFrom({ ...one, project: args.project }, ctx, yard),
+      );
+    const name = await namesFor(ctx, yard);
+    const [{ project }] = issues;
+    const lines = issues.map((issue, index) => {
+      const after = [
+        issue.title,
+        fieldsOf(issue, name)
+          .map(([label, value]) => `${label}: ${value}`)
+          .join(" · "),
+        ...(issue.description ? [issue.description] : []),
+      ].join("\n");
+      if (after.length > MOST_IN_A_LINE)
+        throw new Refusal(
+          `${quoted(issue.title, 80)} has too long a description for a list. Add that one by itself.`,
+        );
+      return { label: `Issue ${index + 1}`, after };
+    });
+    return {
+      title:
+        `Add ${issues.length} issues to ${project.key} ${project.name}`.slice(
+          0,
+          MOST_TITLE,
+        ),
+      lines: [
+        { label: "Project", after: `${project.key} ${project.name}` },
+        ...lines,
+        ...(publishes(project)
+          ? [{ label: "GitHub", after: NOT_PUBLISHED }]
+          : []),
+      ],
+      on: null,
+      from: issues.map(basisOf),
+      carryOut: (change, at) => addAll(change, yard, issues, at),
+    };
+  },
+};
+
+const NOTHING_TO_DO = (key: string) =>
+  new Refusal(`${key} is like that already, so there is nothing to change.`);
+
+const isGone = (value: unknown) => /^(none|no|remove)$/i.test(str(value));
+
+const updateIssue: Kind = {
+  name: "issueyard_update_issue",
+  label: "Change an issue",
+  about:
+    "Its status, also to close it, and its title, priority, people, labels and dates.",
+  description:
+    "Changes fields of an issue. To close it, set a completed or canceled status. Give only the fields that change.",
+  parameters: parameters(
+    {
+      issue: WHICH_ISSUE,
+      status: text("A status of its project, or completed, canceled"),
+      title: text(),
+      priority: { type: "string", enum: PRIORITIES },
+      add_assignees: list("Names of members"),
+      remove_assignees: list("Names of members"),
+      add_labels: list("Labels of the project"),
+      remove_labels: list("Labels of the project"),
+      start_date: text("YYYY-MM-DD, or none"),
+      due_date: text("YYYY-MM-DD, or none"),
+    },
+    ["issue"],
+  ),
+  careful: false,
+  least: "MEMBER",
+  work: async (args, ctx, yard) => {
+    const issue = await changeable(ctx, yard, args.issue);
+    const { state, project, key } = issue;
+    const name = await namesFor(ctx, yard);
+    const lines: CardLine[] = [];
+    const fields: string[] = [];
+    const makers: ((at: string, sortKey: string) => Action)[] = [];
+    const differs = (
+      field: string,
+      label: string,
+      before: string,
+      after: string,
+    ) => {
+      fields.push(field);
+      lines.push({ label, before: before || "none", after: after || "none" });
+    };
+    const { actions } = IssueModel;
+
+    const title = str(args.title) ? titleIn(args.title) : state.title;
+    if (title !== state.title) {
+      differs("title", "Title", state.title, title);
+      makers.push((at) => actions.setTitle({ title, at }));
+    }
+    const status = str(args.status)
+      ? statusIn(project, str(args.status))
+      : undefined;
+    const isMoved = status !== undefined && status.id !== state.statusId;
+    if (isMoved) {
+      differs("status", "Status", statusOf(issue)?.name ?? "", status.name);
+      makers.push((at, sortKey) =>
+        actions.setStatus({ statusId: status.id, sortKey, at }),
+      );
+    }
+    const priority = str(args.priority)
+      ? priorityIn(args.priority)
+      : state.priority;
+    if (priority !== state.priority) {
+      differs(
+        "priority",
+        "Priority",
+        state.priority.toLowerCase(),
+        priority.toLowerCase(),
+      );
+      makers.push((at) => actions.setPriority({ priority, at }));
+    }
+
+    const had = state.assignees.flatMap(({ address }) =>
+      address ? [address] : [],
+    );
+    const plus = await membersIn(ctx, yard, strings(args.add_assignees));
+    const minus = await membersIn(ctx, yard, strings(args.remove_assignees));
+    const added = plus
+      .map(({ address }) => address)
+      .filter((address) => !had.includes(address));
+    const removed = minus
+      .map(({ address }) => address)
+      .filter((address) => had.includes(address));
+    if (added.length + removed.length > 0) {
+      const has = [
+        ...had.filter((address) => !removed.includes(address)),
+        ...added,
+      ];
+      const others = state.assignees.length - had.length;
+      if (has.length + others > ASSIGNEE_MAX)
+        throw new Refusal(`An issue can have up to ${ASSIGNEE_MAX} assignees.`);
+      differs(
+        "assignees",
+        "Assigned to",
+        had.map(name).join(", "),
+        has.map(name).join(", "),
+      );
+      for (const address of removed)
+        makers.push((at) => actions.removeAssignee({ address, at }));
+      for (const address of added)
+        makers.push((at) => actions.addAssignee({ address, at }));
+    }
+
+    const plusLabels = labelsIn(project, strings(args.add_labels)).filter(
+      ({ id }) => !state.labelIds.includes(id),
+    );
+    const minusLabels = labelsIn(project, strings(args.remove_labels)).filter(
+      ({ id }) => state.labelIds.includes(id),
+    );
+    if (plusLabels.length + minusLabels.length > 0) {
+      const now = project.labels.filter(({ id }) =>
+        state.labelIds.includes(id),
+      );
+      differs(
+        "labels",
+        "Labels",
+        now.map((one) => one.name).join(", "),
+        [...now.filter((one) => !minusLabels.includes(one)), ...plusLabels]
+          .map((one) => one.name)
+          .join(", "),
+      );
+      for (const { id: labelId } of minusLabels)
+        makers.push((at) => actions.removeLabel({ labelId, at }));
+      for (const { id: labelId } of plusLabels)
+        makers.push((at) => actions.addLabel({ labelId, at }));
+    }
+
+    const dateFrom = (value: unknown, what: string, now?: string | null) =>
+      isGone(value) ? null : (dayIn(value, what) ?? now ?? null);
+    const startDate = dateFrom(args.start_date, "start_date", state.startDate);
+    const dueDate = dateFrom(args.due_date, "due_date", state.dueDate);
+    if (!datesInOrder(startDate, dueDate))
+      throw new Refusal("An issue can't be due before it starts.");
+    const starts = startDate !== (state.startDate ?? null);
+    const ends = dueDate !== (state.dueDate ?? null);
+    if (starts)
+      differs("dates", "Start", state.startDate ?? "", startDate ?? "");
+    if (ends) differs("dates", "Due", state.dueDate ?? "", dueDate ?? "");
+    if (starts || ends)
+      makers.push((at) => actions.setDates({ startDate, dueDate, at }));
+
+    if (makers.length === 0) throw NOTHING_TO_DO(key);
+    notOnGitHub(
+      issue,
+      [...new Set(fields)],
+      isMoved ? status : statusOf(issue),
+    );
+    return {
+      title: cardTitle(`Change ${key} `, state.title),
+      lines: [{ label: "Issue", after: `${key} ${state.title}` }, ...lines],
+      on: issue,
+      from: [status?.id, added, removed, plusLabels, minusLabels],
+      carryOut: async (change) => {
+        const at = new Date().toISOString();
+        const sortKey = isMoved
+          ? await topKey(change, yard, project, status.id)
+          : "";
+        await send(
+          change,
+          issue.id,
+          "change",
+          makers.map((make) => make(at, sortKey)),
+        );
+        return {
+          text: `Changed ${key}: ${lines.map(({ label, after }) => `${label} ${after}`).join(", ")}.`,
+          documents: [{ id: issue.id, title: `${key} ${title}` }],
+        };
+      },
+    };
+  },
+};
+
+const rewriteDescription: Kind = {
+  name: "issueyard_rewrite_description",
+  label: "Rewrite the description of an issue",
+  about: "Puts a new text in place of the old one, which is gone then.",
+  description:
+    "Replaces the whole description of an issue. Read it first with issueyard_issue and keep what still holds. To add something, comment.",
+  parameters: parameters(
+    { issue: WHICH_ISSUE, description: text("The whole new text, Markdown") },
+    ["issue", "description"],
+  ),
+  careful: true,
+  least: "MEMBER",
+  work: async (args, ctx, yard) => {
+    const issue = await changeable(ctx, yard, args.issue);
+    const { state, key } = issue;
+    const description = str(args.description);
+    if (description === state.description) throw NOTHING_TO_DO(key);
+    notOnGitHub(issue, ["description"]);
+    return {
+      title: cardTitle(`Rewrite the description of ${key} `, state.title),
+      lines: [
+        { label: "Issue", after: `${key} ${state.title}` },
+        ...(state.description.length <= MOST_IN_A_LINE &&
+        description.length <= MOST_IN_A_LINE
+          ? [
+              {
+                label: "Description",
+                before: state.description || "none",
+                after: description || "none",
+              },
+            ]
+          : [
+              {
+                label: "Goes away",
+                after: `The description of ${state.description.length.toLocaleString("en")} letters that is there now`,
+              },
+              ...pieces("New description", description || "none"),
+            ]),
+      ],
+      on: issue,
+      from: state.descriptionRevisionId,
+      carryOut: async (change) => {
+        await send(change, issue.id, "change", [
+          IssueModel.actions.setDescription({
+            description,
+            expectedRevisionId: state.descriptionRevisionId,
+            revisionId: idFrom(change.changeId, "revision"),
+            at: new Date().toISOString(),
+          }),
+        ]);
+        return {
+          text: `Rewrote the description of ${key}.`,
+          documents: [named(issue)],
+        };
+      },
+    };
+  },
+};
+
+const addComment: Kind = {
+  name: "issueyard_comment",
+  label: "Comment on an issue",
+  about: "A comment that says who asked for it and that a bot wrote it.",
+  description:
+    "Adds a comment to an issue. Who asked for it is put under it by itself.",
+  parameters: parameters({ issue: WHICH_ISSUE, comment: text("Markdown") }, [
+    "issue",
+    "comment",
+  ]),
+  careful: false,
+  least: "GUEST",
+  work: async (args, ctx, yard) => {
+    const issue = await issueIn(ctx, yard, str(args.issue));
+    notArchived(issue.project);
+    const comment = str(args.comment);
+    if (!comment) throw new Refusal("Say what the comment is.");
+    if (comment.length > MOST_COMMENT)
+      throw new Refusal("That is too long for a comment.");
+    const { key, state } = issue;
+    // What the Switchboard signs doesn't reach GitHub, so it doesn't look so.
+    const internal = state.github?.tracking === "TRACKED";
+    return {
+      title: cardTitle(`Comment on ${key} `, state.title),
+      lines: [
+        { label: "Issue", after: `${key} ${state.title}` },
+        ...pieces("Comment", comment),
+        { label: "Under it", after: "Who asked, and the name of the bot" },
+        ...(internal ? [{ label: "GitHub", after: "Stays in Issueyard" }] : []),
+      ],
+      on: issue,
+      from: internal,
+      carryOut: async (change) => {
+        const asker = plainName(change.by.asker);
+        const signed = `${comment}\n\n— ${asker}, ${throughBot(change)}`;
+        await send(change, issue.id, "change", [
+          IssueModel.actions.addComment({
+            id: idFrom(change.changeId, "comment"),
+            body: signed,
+            parentId: null,
+            internal,
+            actorLabel: labelled(`${asker}, ${throughBot(change)}`),
+            at: new Date().toISOString(),
+          }),
+        ]);
+        return { text: `Commented on ${key}.`, documents: [named(issue)] };
+      },
+    };
+  },
+};
+
+const RELATIONS = {
+  blocks: { kind: "BLOCKS", label: "Blocks", isTurned: false },
+  blocked_by: { kind: "BLOCKS", label: "Blocked by", isTurned: true },
+  relates: { kind: "RELATES", label: "Related to", isTurned: false },
+  duplicate_of: { kind: "DUPLICATES", label: "Duplicate of", isTurned: false },
+} as const;
+
+const relateIssues: Kind = {
+  name: "issueyard_relate_issues",
+  label: "Relate two issues",
+  about: "One blocks the other, is a duplicate of it or has to do with it.",
+  description: "Relates an issue to another one.",
+  parameters: parameters(
+    {
+      issue: WHICH_ISSUE,
+      how: { type: "string", enum: Object.keys(RELATIONS) },
+      other: text("The key of the other issue"),
+    },
+    ["issue", "how", "other"],
+  ),
+  careful: false,
+  least: "MEMBER",
+  work: async (args, ctx, yard) => {
+    const issue = await changeable(ctx, yard, args.issue);
+    const other = await changeable(ctx, yard, args.other);
+    if (issue.id === other.id)
+      throw new Refusal("An issue can't be related to itself.");
+    const how = str(args.how);
+    if (!Object.hasOwn(RELATIONS, how))
+      throw new Refusal(
+        `Two issues are related by one of: ${Object.keys(RELATIONS).join(", ")}.`,
+      );
+    const { kind, label, isTurned } = RELATIONS[how as keyof typeof RELATIONS];
+    // Being blocked is kept with the issue that blocks.
+    const [on, target] = isTurned ? [other, issue] : [issue, other];
+    const isThere = (one: Issue, to: Issue) =>
+      one.state.relations.some(
+        (relation) =>
+          relation.kind === kind && relation.targetIssueId === to.id,
+      );
+    if (isThere(on, target) || (kind === "RELATES" && isThere(target, on)))
+      throw NOTHING_TO_DO(issue.key);
+    return {
+      title: `Relate ${issue.key} to ${other.key}`,
+      lines: [
+        { label: "Issue", after: `${issue.key} ${issue.state.title}` },
+        { label, after: `${other.key} ${other.state.title}` },
+      ],
+      on,
+      from: [on.id, target.id],
+      carryOut: async (change) => {
+        await send(change, on.id, "change", [
+          IssueModel.actions.addRelation({
+            id: idFrom(change.changeId, "relation"),
+            kind,
+            targetIssueId: target.id,
+            at: new Date().toISOString(),
+          }),
+        ]);
+        return {
+          text: `Done: ${issue.key} is now ${label.toLowerCase()} ${other.key}.`.replace(
+            "is now blocks",
+            "now blocks",
+          ),
+          documents: [named(issue), named(other)],
+        };
+      },
+    };
+  },
+};
+
+const KINDS = [
+  addIssue,
+  addIssues,
+  updateIssue,
+  rewriteDescription,
+  addComment,
+  relateIssues,
+];
+
+// ---- Planning and carrying out ----
+
+async function workedOut(kind: Kind, args: Values, ctx: BotContext) {
+  needs(ctx, PROJECT, ISSUE);
+  const yard = await yardOf(ctx);
+  await mayChange(ctx, yard, kind.least);
+  const worked = await kind.work(args, ctx, yard);
+  const { title, lines, on, from } = worked;
+  return { worked, basis: hash([title, lines, on?.id ?? null, from]) };
+}
+
+async function planned(kind: Kind, args: Values, given: BotContext) {
+  const ctx = afresh(given);
+  const { worked, basis } = await workedOut(kind, args, ctx);
+  const { title, lines, on } = worked;
+  const todo: Todo = {
+    args,
+    basis,
+    at: new Date(ctx.now).toISOString(),
+    on: on?.id ?? null,
+  };
+  return {
+    title,
+    lines,
+    touches: [on?.id ?? ctx.driveId],
+    basis,
+    todo,
+  } satisfies Plan;
+}
+
+/** Whether this very change is on the issue already. */
+async function wasDone(ctx: ChangeContext, { on, at }: Todo) {
+  if (on === null) return false;
+  const first = idFrom(ctx.changeId, "change/0");
+  const operations = await operationsOf<{
+    action: { id: string };
+    error: string | null;
+    deniedReason: string | null;
+  }>(ctx, on, at);
+  return operations.some(
+    ({ action, error, deniedReason }) =>
+      action.id === first && !error && !deniedReason,
+  );
+}
+
+async function carriedOut(
+  kind: Kind,
+  todo: Todo,
+  given: ChangeContext,
+): Promise<Answer> {
+  const ctx = afresh(given);
+  needs(ctx, PROJECT, ISSUE);
+  const yard = await yardOf(ctx);
+  await mayChange(ctx, yard, kind.least);
+  await wasAllowed(ctx, yard, kind.least);
+  if (await wasDone(ctx, todo)) {
+    const issue = await issueById(ctx, yard, todo.on!);
+    return {
+      text: "That was done already.",
+      documents: issue ? [named(issue)] : [],
+    };
+  }
+  const { worked, basis } = await workedOut(kind, todo.args, ctx);
+  if (basis !== todo.basis)
+    throw new Refusal(
+      "This was changed in Issueyard since it was shown, so nothing was done. Ask again.",
+    );
+  return worked.carryOut(ctx, todo.at);
+}
+
+export const CHANGES: BotChange[] = KINDS.map((kind) => {
+  const { name, label, about, description, parameters: takes, careful } = kind;
+  return {
+    name,
+    label,
+    about,
+    description,
+    parameters: takes,
+    careful,
+    plan: (args, ctx) => planned(kind, args, ctx),
+    run: (todo, ctx) => carriedOut(kind, todo as Todo, ctx),
+  };
+});

@@ -1,0 +1,462 @@
+/**
+ * The workspace as a bot of another app may see it. Everything is read in the
+ * name of the bot's owner, and then held to two rules of Issueyard:
+ *
+ * - everybody who reads the answer has a role in the workspace, by the
+ *   rosters as the Switchboard itself reads them (`rosterMembers`);
+ * - only what lies in the workspace's own drive counts. A restricted project
+ *   has a drive of its own, which some members can't open, so nothing of it
+ *   is told anywhere, not even that it is there.
+ */
+import {
+  memberLabel,
+  shortAddress,
+} from "../../../document-models/shared/handles.js";
+import {
+  issueRef,
+  type IssueState,
+  type ProjectRecord,
+  type ProjectState,
+  type WorkspaceRecord,
+  type WorkspaceState,
+} from "../../../processors/agent-gateway/world.js";
+import { botOf, RANK, type Role } from "../admin.js";
+import { rosterMembers, type RosterOperation } from "../roster-sync.js";
+import { Refusal, type BotContext, type Values } from "./agreement.js";
+
+export const WORKSPACE = "issueyard/workspace";
+export const PROJECT = "issueyard/project";
+export const ISSUE = "issueyard/issue";
+export const PLAN = "issueyard/plan";
+export const INITIATIVE = "issueyard/initiative";
+
+const PLURAL: Record<string, string> = {
+  [WORKSPACE]: "the workspace",
+  [PROJECT]: "projects",
+  [ISSUE]: "issues",
+  [PLAN]: "plans",
+  [INITIATIVE]: "initiatives",
+};
+
+export type Project = ProjectRecord & { changedAt: string };
+export type Issue = {
+  id: string;
+  state: IssueState;
+  project: Project;
+  /** `API-12`, or `API-·k3f9` until its number is there. */
+  key: string;
+};
+
+export type Yard = {
+  workspace: WorkspaceRecord;
+  /** The projects in the workspace's own drive, archived ones included. */
+  projects: Project[];
+  roles: ReadonlyMap<string, Role>;
+  owner: string;
+};
+
+export const isOpen = ({ types }: BotContext, type: string) =>
+  types?.includes(type) ?? true;
+
+/** An admin of the chat chooses what the bot sees; the rest it can't tell of. */
+export function needs(ctx: BotContext, ...types: string[]): void {
+  const closed = types.filter((type) => !isOpen(ctx, type));
+  if (closed.length > 0)
+    throw new Refusal(
+      `The bot wasn't given ${closed.map((type) => PLURAL[type]).join(" and ")} of Issueyard. An admin of the chat can open that in the bot's settings.`,
+    );
+}
+
+/** Made once for a question; a failure isn't kept. */
+export function once<T>(
+  { memory }: BotContext,
+  what: string,
+  make: () => Promise<T>,
+): Promise<T> {
+  const key = `issueyard:${what}`;
+  const known = memory.get(key) as Promise<T> | undefined;
+  if (known) return known;
+  const made = make();
+  memory.set(key, made);
+  made.catch(() => memory.delete(key));
+  return made;
+}
+
+/** With nothing remembered: what a change goes by is read anew. */
+export const afresh = <Ctx extends BotContext>(ctx: Ctx): Ctx => ({
+  ...ctx,
+  memory: new Map<string, unknown>(),
+});
+
+export type Stored = {
+  id: string;
+  documentType: string;
+  state: { global?: unknown };
+  lastModifiedAtUtcIso: string;
+};
+
+/** A document the owner can read; undefined for one that is gone or closed. */
+export const documentOf = (ctx: BotContext, id: string) =>
+  once(ctx, `document:${id}`, async () => {
+    try {
+      const { document } = (await ctx.ask(
+        null,
+        `query IssueyardDocument($id: String!) {
+          document(idOrSlug: $id) {
+            document { id documentType state lastModifiedAtUtcIso }
+          }
+        }`,
+        { id },
+      )) as { document: { document: Stored } | null };
+      return document?.document;
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      if (/not found|forbidden|permission|denied/i.test(why)) return undefined;
+      throw error;
+    }
+  });
+
+const MOST_AT_ONCE = 50;
+
+/** Which of these documents lie in the drive the bot was let into. */
+export async function lyingHere(
+  ctx: BotContext,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const known = await once(ctx, "lying", () =>
+    Promise.resolve(new Map<string, boolean>()),
+  );
+  const wanted = [...new Set(ids)].filter((id) => !known.has(id));
+  for (let from = 0; from < wanted.length; from += MOST_AT_ONCE) {
+    const some = wanted.slice(from, from + MOST_AT_ONCE);
+    const nodes = await ctx.ask(
+      null,
+      `query IssueyardNodes($driveId: ID!, ${some.map((_, at) => `$id${at}: ID!`).join(", ")}) {
+        ${some.map((_, at) => `n${at}: driveNode(driveId: $driveId, id: $id${at}) { ... on DriveFileNode { id } }`).join("\n")}
+      }`,
+      {
+        driveId: ctx.driveId,
+        ...Object.fromEntries(some.map((id, at) => [`id${at}`, id])),
+      },
+    );
+    some.forEach((id, at) =>
+      known.set(id, (nodes[`n${at}`] as { id?: string } | null)?.id === id),
+    );
+  }
+  return new Set(ids.filter((id) => known.get(id)));
+}
+
+/** A document of this drive, of this type. */
+async function lyingDocument<T>(
+  ctx: BotContext,
+  id: string,
+  type: string,
+): Promise<{ state: T; changedAt: string } | undefined> {
+  if (!(await lyingHere(ctx, [id])).has(id)) return undefined;
+  const document = await documentOf(ctx, id);
+  return document?.documentType === type
+    ? {
+        state: document.state.global as T,
+        changedAt: document.lastModifiedAtUtcIso,
+      }
+    : undefined;
+}
+
+const NO_WORKSPACE =
+  "This drive holds no Issueyard workspace that a bot can read. The drive of a restricted project is closed to bots.";
+
+async function workspaceOf(ctx: BotContext): Promise<WorkspaceRecord> {
+  const { findDocuments } = (await ctx.ask(
+    null,
+    `query IssueyardWorkspaces {
+      findDocuments(search: { type: "${WORKSPACE}" }, paging: { limit: 200 }) {
+        items { id }
+      }
+    }`,
+  )) as { findDocuments: { items: { id: string }[] } };
+  const ids = findDocuments.items.map(({ id }) => id);
+  for (const id of await lyingHere(ctx, ids)) {
+    const found = await lyingDocument<WorkspaceState>(ctx, id, WORKSPACE);
+    if (found?.state.slug) return { ...found.state, id, driveId: ctx.driveId };
+  }
+  throw new Refusal(NO_WORKSPACE);
+}
+
+const ROSTERS = [
+  ["owners", "OWNER"],
+  ["admins", "ADMIN"],
+  ["members", "MEMBER"],
+  ["guests", "GUEST"],
+] as const satisfies [string, Role][];
+
+/** All operations of a document's shared part, from `since` on. */
+export async function operationsOf<T>(
+  ctx: BotContext,
+  id: string,
+  since?: string,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const { documentOperations: page } = (await ctx.ask(
+      null,
+      `query IssueyardOperations($id: String!, $since: String, $cursor: String) {
+        documentOperations(
+          filter: { documentIdOrSlug: $id, scopes: ["global"], timestampFrom: $since }
+          paging: { limit: 200, cursor: $cursor }
+        ) {
+          items {
+            error deniedReason timestampUtcMs
+            action { id type input context { signer { user { address } app { key } } } }
+          }
+          hasNextPage cursor
+        }
+      }`,
+      { id, since: since ?? null, cursor },
+    )) as {
+      documentOperations: {
+        items: T[];
+        hasNextPage: boolean;
+        cursor: string | null;
+      };
+    };
+    all.push(...page.items);
+    cursor = page.hasNextPage ? page.cursor : null;
+  } while (cursor);
+  return all;
+}
+
+/** Everybody's highest role. A roster that can't be read gives nobody one. */
+async function rolesOf(
+  ctx: BotContext,
+  workspace: WorkspaceRecord,
+): Promise<Map<string, Role>> {
+  const roles = new Map<string, Role>();
+  const rosters = await Promise.all(
+    ROSTERS.map(async ([name, role]) => {
+      const operations = await operationsOf<RosterOperation>(
+        ctx,
+        workspace.rosters[name],
+      );
+      return { role, members: rosterMembers(operations, botOf(workspace)) };
+    }),
+  );
+  for (const { role, members } of rosters)
+    for (const address of members)
+      if (!roles.has(address)) roles.set(address, role);
+  return roles;
+}
+
+async function projectsOf(
+  ctx: BotContext,
+  workspace: WorkspaceRecord,
+): Promise<Project[]> {
+  const listed = workspace.projects.filter(
+    ({ driveId, restricted }) => driveId === ctx.driveId && !restricted,
+  );
+  await lyingHere(
+    ctx,
+    listed.map(({ projectId }) => projectId),
+  );
+  const found = await Promise.all(
+    listed.map(async ({ projectId: id }) => {
+      const project = await lyingDocument<ProjectState>(ctx, id, PROJECT);
+      return project?.state.key &&
+        !project.state.restricted &&
+        project.state.workspaceId === workspace.id
+        ? [{ ...project.state, id, changedAt: project.changedAt }]
+        : [];
+    }),
+  );
+  return found.flat().sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+/** The workspace, once everybody who reads the answer has a role in it. */
+export async function yardOf(ctx: BotContext): Promise<Yard> {
+  const yard = await once(ctx, "yard", async () => {
+    const workspace = await workspaceOf(ctx);
+    const [roles, projects] = await Promise.all([
+      rolesOf(ctx, workspace),
+      projectsOf(ctx, workspace),
+    ]);
+    return { workspace, projects, roles, owner: ctx.readers[0] ?? "" };
+  });
+  if (!yard.roles.has(yard.owner))
+    throw new Refusal(
+      "Whoever this bot belongs to isn't in this Issueyard workspace, so the bot can't look into it.",
+    );
+  if (!ctx.readers.every((reader) => yard.roles.has(reader)))
+    throw new Refusal(
+      "Not everybody who can read this conversation is in the Issueyard workspace, so nothing of it is told here. Ask where only its members can read.",
+    );
+  return yard;
+}
+
+/** Whether somebody has this role or a higher one. */
+export const holds = ({ roles }: Yard, who: string, least: Role) => {
+  const role = roles.get(who);
+  return role !== undefined && RANK[role] >= RANK[least];
+};
+
+// ---- What things are called ----
+
+/** What a person is called: in the workspace, else in the chat. */
+export async function namesFor(ctx: BotContext, { workspace }: Yard) {
+  const known = new Map(
+    workspace.members.map((member) => [member.address, member] as const),
+  );
+  const chat = await once(ctx, "chat names", () =>
+    ctx.names([...known.keys(), ...ctx.readers]),
+  );
+  return (address: string | null | undefined): string => {
+    if (!address) return "somebody";
+    const lower = address.toLowerCase();
+    const member = known.get(lower);
+    const label = member && memberLabel(member);
+    // Without a name of their own, people know them by the chat's.
+    if (label && label !== shortAddress(member.address)) return label;
+    return chat.get(lower) ?? label ?? "somebody who left";
+  };
+}
+
+type Actor = {
+  address?: string | null;
+  appKey?: string | null;
+  label?: string | null;
+  githubLogin?: string | null;
+};
+
+/** Who did something. Of an agent only whose it is: its name can hold a computer's. */
+export async function actorsFor(ctx: BotContext, yard: Yard) {
+  const { agents, switchboard, formerSwitchboards } = yard.workspace;
+  const name = await namesFor(ctx, yard);
+  const own = new Set([
+    switchboard.appKey,
+    ...formerSwitchboards.map(({ appKey }) => appKey),
+  ]);
+  return (actor: Actor | null | undefined): string => {
+    if (!actor) return "somebody";
+    const agent = agents.find(({ appKey }) => appKey === actor.appKey);
+    if (agent) return `an agent of ${name(agent.onBehalfOf)}`;
+    if (actor.githubLogin) return `@${actor.githubLogin} on GitHub`;
+    if (actor.appKey && own.has(actor.appKey))
+      return actor.label || "Issueyard";
+    if (actor.address)
+      return actor.label
+        ? `${name(actor.address)} (${actor.label})`
+        : name(actor.address);
+    return actor.label || "somebody";
+  };
+}
+
+const listed = (names: readonly string[]) => names.join(", ") || "none";
+
+/** A project by its key, its name or its id. */
+export function projectIn({ projects }: Yard, ref: string): Project {
+  const text = ref.trim();
+  const lower = text.toLowerCase();
+  const found =
+    projects.find(
+      ({ id, key }) => id === text || key.toLowerCase() === lower,
+    ) ?? projects.filter(({ name }) => name.toLowerCase() === lower).at(0);
+  if (!found)
+    throw new Refusal(
+      `There is no project “${text}” that a bot can see. There are: ${listed(projects.filter(({ archivedAt }) => !archivedAt).map(({ key, name }) => `${key} (${name})`))}.`,
+    );
+  return found;
+}
+
+/** A member by name, handle, GitHub login or what the chat calls them. */
+export async function memberIn(ctx: BotContext, yard: Yard, ref: string) {
+  const text = ref.trim().replace(/^@/, "");
+  const lower = text.toLowerCase();
+  const { members } = yard.workspace;
+  const chat = await ctx.names(members.map(({ address }) => address));
+  const ways: ((member: (typeof members)[number]) => boolean)[] = [
+    ({ address, handle }) =>
+      address === lower || handle.toLowerCase() === lower,
+    ({ displayName }) => displayName?.toLowerCase() === lower,
+    ({ address }) => chat.get(address)?.toLowerCase() === lower,
+    ({ githubLogin }) => githubLogin?.toLowerCase() === lower,
+  ];
+  for (const way of ways) {
+    const found = members.filter(
+      (member) => yard.roles.has(member.address) && way(member),
+    );
+    if (found.length === 1) return found[0];
+    if (found.length > 1)
+      throw new Refusal(
+        `More than one member is called “${text}”. Say it by handle: ${listed(found.map(({ handle }) => `@${handle}`))}.`,
+      );
+  }
+  const name = await namesFor(ctx, yard);
+  const all = members.filter(({ address }) => yard.roles.has(address));
+  const some = all.slice(0, 20).map(({ address }) => name(address));
+  throw new Refusal(
+    `Nobody in the workspace is called “${text}”. There are: ${listed(some)}${all.length > 20 ? " and others" : ""}.`,
+  );
+}
+
+/** An issue of an open project by its document. */
+export async function issueById(
+  ctx: BotContext,
+  yard: Yard,
+  id: string,
+): Promise<Issue | undefined> {
+  const found = await lyingDocument<IssueState>(ctx, id, ISSUE);
+  const project = yard.projects.find(
+    (one) => one.id === found?.state.projectId,
+  );
+  return found && project
+    ? {
+        id,
+        state: found.state,
+        project,
+        key: issueRef(project.key, found.state.number, id),
+      }
+    : undefined;
+}
+
+export async function resolved(ctx: BotContext, yard: Yard, ref: string) {
+  const { resolveRef } = (await ctx.ask(
+    "issueyard",
+    `query IssueyardRef($workspaceId: PHID!, $ref: String!) {
+      resolveRef(workspaceId: $workspaceId, ref: $ref) { kind issueId planId }
+    }`,
+    { workspaceId: yard.workspace.id, ref: ref.slice(0, 500) },
+  )) as {
+    resolveRef: { kind: string; issueId: string | null; planId: string | null };
+  };
+  return resolveRef;
+}
+
+/**
+ * An issue by its key, or by its id. One in a restricted project is answered
+ * like one that doesn't exist.
+ */
+export async function issueIn(
+  ctx: BotContext,
+  yard: Yard,
+  ref: string,
+): Promise<Issue> {
+  const text = ref.trim();
+  const { kind, issueId } = await resolved(ctx, yard, text);
+  const id = kind === "DELETED" ? null : issueId;
+  // The index can be a moment behind; an id is good without it.
+  const found = await issueById(ctx, yard, id ?? text);
+  if (!found)
+    throw new Refusal(
+      `There is no issue “${text.slice(0, 60)}” that a bot can see. Issues are named by their key, such as API-12.`,
+    );
+  return found;
+}
+
+export const statusOf = ({
+  state,
+  project,
+}: Pick<Issue, "state" | "project">) =>
+  project.statuses.find(({ id }) => id === state.statusId);
+
+/** The issue index in the owner's name. */
+export const askIndex = (ctx: BotContext, query: string, variables: Values) =>
+  ctx.ask("issueyard", query, variables);
