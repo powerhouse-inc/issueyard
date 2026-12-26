@@ -1,4 +1,11 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "../../components/ui/button.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
 import {
@@ -114,6 +121,11 @@ export function WebhookDialog(props: {
   const [dropSecret, setDropSecret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const alert = useRef<HTMLParagraphElement>(null);
+  // The dialog scrolls, and Enter sends it from any field.
+  useEffect(() => {
+    if (error) alert.current?.scrollIntoView({ block: "center" });
+  }, [error]);
   const ids = useId();
   const projects = props.projects
     .map((project) => ({
@@ -334,7 +346,11 @@ export function WebhookDialog(props: {
           )}
 
           {error && (
-            <p role="alert" className="text-xs text-destructive-text">
+            <p
+              ref={alert}
+              role="alert"
+              className="text-xs text-destructive-text"
+            >
               {error}
             </p>
           )}

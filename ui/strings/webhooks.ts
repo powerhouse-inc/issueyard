@@ -6,7 +6,7 @@ export const webhookStrings = {
     "Post what happens to issues in a chat, or send it to another service.",
   "webhooks.adminsOnly": "Only owners and admins can see and change webhooks.",
   "webhooks.add": "Add webhook",
-  "webhooks.list": "Your webhooks",
+  "webhooks.list": "Webhooks of this workspace",
   "webhooks.empty":
     "No webhooks yet. Add one to hear of new and finished issues in your chat.",
   "webhooks.loading": "Loading…",
