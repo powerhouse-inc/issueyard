@@ -8,7 +8,7 @@ import {
   useLastAccount,
   type EndReason,
 } from "../lib/last-account.js";
-import { useGo } from "../lib/links.js";
+import { paths, useGo } from "../lib/links.js";
 import {
   setStartedSignIn,
   startedSignIn,
@@ -82,7 +82,7 @@ function OtherAccount() {
   useEffect(() => {
     setStartedSignIn(undefined);
     forgetAccount();
-    go("/onboarding", { replace: true });
+    go(paths.onboarding(), { replace: true });
   }, [go]);
   return null;
 }

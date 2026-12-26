@@ -22,6 +22,7 @@ import { Input } from "../components/ui/input.js";
 import { Label } from "../components/ui/label.js";
 import { canReach, localSwitchboardOrigin } from "../lib/first-run.js";
 import { chooseHome, isHomeUrl } from "../lib/home-store.js";
+import { paths } from "../lib/links.js";
 import {
   forgetAccount,
   type EndReason,
@@ -303,7 +304,7 @@ function OtherAccountForm(props: { onBack: () => void }) {
     chooseHome(new URL(url).origin);
     forgetAccount();
     // The first run takes a new account from here, so Renown returns to it.
-    await router.navigate({ href: "/onboarding" });
+    await router.navigate({ href: paths.onboarding() });
     await signInWithRenown({ sessionEnded: true });
   };
   return (

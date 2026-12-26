@@ -14,9 +14,9 @@ mountAt(PACKAGE_MOUNT);
 
 type MyAgentsSearch = { pairAgent?: string; label?: string; server?: string };
 
-// `?pairAgent=<CODE>&label=<text>` opens the Authorize form claiming a
+// `?pairAgent=<CODE>&label=<text>` opens the Pair agent dialog claiming a
 // pairing a terminal or an agent started (10 "Pairing"); a desktop deep link
-// adds `server`. The page drops them once the form has them.
+// adds `server`. The page drops them once the dialog has them.
 export const Route = createFileRoute(
   "/_app/issueyard/$workspace/settings/my-agents",
 )({

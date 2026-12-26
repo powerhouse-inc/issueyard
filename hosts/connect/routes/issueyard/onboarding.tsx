@@ -3,7 +3,6 @@
 import {
   ambientRenownTokenProvider,
   desktopShell,
-  logout,
   useDefaultDrivesUrl,
   useRenownAuthAsync,
   useRenownUrl,
@@ -41,6 +40,8 @@ import { HomeAccountStep } from "../../../../ui/screens/onboarding/home-account-
 import { chooseHome } from "../../../../ui/lib/home-store.js";
 import { switchboardOrigin } from "../../../../ui/lib/use-index-api.js";
 import { t } from "../../../../ui/strings/index.js";
+import { signOut } from "../../../../ui/lib/sign-in.js";
+import { SignInNoticeProvider } from "../../../../ui/lib/sign-in-notice.js";
 import { letFirstRunOwnSignIn } from "../../../../ui/lib/sign-in-refusal.js";
 import { mountAt, PACKAGE_MOUNT } from "../../../../ui/lib/mount.js";
 
@@ -79,7 +80,13 @@ function Onboarding() {
   }
   return (
     <SceneryPage
-      banner={auth.state === "authenticated" && <CredentialBanner />}
+      banner={
+        auth.state === "authenticated" && (
+          <SignInNoticeProvider>
+            <CredentialBanner />
+          </SignInNoticeProvider>
+        )
+      }
     >
       <BrandMark />
       {step}
@@ -212,7 +219,7 @@ function ClaimStep(props: { switchboard: string; address: string }) {
           })}
           description={t("onboarding.taken.body")}
           action={
-            <Button variant="outline" onClick={() => void logout()}>
+            <Button variant="outline" onClick={() => void signOut()}>
               {t("account.signOut")}
             </Button>
           }
@@ -270,7 +277,9 @@ const HOST_KEY_POLL_MS = 2000;
 function HostKeyStep(props: { switchboard: string; address: string }) {
   const { switchboard, address } = props;
   const [result, setResult] = useState<HostKeyResult | undefined>(() =>
-    delegatedHere(switchboard, address) ? { kind: "delegated" } : undefined,
+    delegatedHere(switchboard, address)
+      ? { kind: "delegated", expiresAt: undefined }
+      : undefined,
   );
   const [attempt, setAttempt] = useState(0);
   const settled = result?.kind === "delegated";
