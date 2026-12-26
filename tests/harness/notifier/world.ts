@@ -121,21 +121,22 @@ export async function world(
     ],
   ]);
   let unreadable = false;
+  const read = (id: string) => {
+    if (unreadable) return Promise.reject(new Error("The read failed."));
+    const held = states.get(id);
+    return Promise.resolve(
+      held
+        ? {
+            header: { id, documentType: held.type },
+            state: { global: structuredClone(held.state) },
+          }
+        : undefined,
+    );
+  };
   const engine = new NotifierEngine(
     store,
     {
-      read: (id) => {
-        if (unreadable) return Promise.reject(new Error("The read failed."));
-        const held = states.get(id);
-        return Promise.resolve(
-          held
-            ? {
-                header: { id, documentType: held.type },
-                state: { global: structuredClone(held.state) },
-              }
-            : undefined,
-        );
-      },
+      read,
       driveOf: () => Promise.resolve(DRIVE),
     },
     clock,
@@ -184,6 +185,13 @@ export async function world(
     project,
     rosters: ROSTERS,
     actions: { issue: issueActions, plan: planActions },
+    read,
+    /** Takes a document away, as deleting it does. */
+    forget: (id: string) => states.delete(id),
+    /** Begins another issue: `create` and the rest are about that one from here on. */
+    another() {
+      issueDoc = IssueModel.utils.createDocument() as unknown as Doc;
+    },
     /** Sets a roster's members. */
     setRoster(name: keyof typeof ROSTERS, members: string[]) {
       states.set(ROSTERS[name], {

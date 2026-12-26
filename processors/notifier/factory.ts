@@ -17,6 +17,7 @@ import {
   stuckDocuments,
 } from "./api.js";
 import { NotifierEngine } from "./engine.js";
+import { up } from "./migrations.js";
 import { Notifier } from "./processor.js";
 import type { DB } from "./schema.js";
 
@@ -45,15 +46,20 @@ let opened:
   | undefined;
 let stopWatch: (() => void) | undefined;
 
-export const notifierFactoryBuilder: ProcessorFactoryBuilder = (
+/**
+ * The notifier's store and engine, opened once for each store. The webhooks
+ * ask it who may read what, rather than following the rosters a second time.
+ */
+export function openNotifier(
   module: IProcessorHostModule,
-) => {
+): Promise<{ db: IRelationalDb<DB>; engine: NotifierEngine }> {
   if (openedFor !== module.relationalDb) {
     openedFor = module.relationalDb;
     opened = undefined;
   }
   opened ??= (async () => {
     const db = await module.relationalDb.createNamespace<DB>(NAMESPACE);
+    await up(db);
     const indexer = module.getReadModel<DocumentIndexer>("document-indexer");
     const view = documentViewReader(module);
     const engine = new NotifierEngine(
@@ -81,9 +87,15 @@ export const notifierFactoryBuilder: ProcessorFactoryBuilder = (
     return { db, engine };
   })();
   opened.catch(() => undefined);
+  return opened;
+}
 
+export const notifierFactoryBuilder: ProcessorFactoryBuilder = (
+  module: IProcessorHostModule,
+) => {
+  const opening = openNotifier(module);
   return async (driveHeader: PHDocumentHeader) => {
-    const { db, engine } = await opened!;
+    const { db, engine } = await opening;
     const filter: ProcessorFilter = {
       branch: ["main"],
       documentId: ["*"],

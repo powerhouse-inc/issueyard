@@ -76,6 +76,10 @@
     {
       "id": "sharing",
       "name": "Sharing"
+    },
+    {
+      "id": "webhooks",
+      "name": "Webhooks"
     }
   ],
   "subgraphs": [
@@ -117,6 +121,12 @@
       "name": "ISSUEYARD_ALLOWED_ACCOUNTS",
       "type": "var",
       "description": "The addresses, separated by commas, that may create workspaces of their own on this Switchboard. Empty lets everybody who signs in. A drive that is opened as a workspace goes by the drive's own access instead.",
+      "required": false
+    },
+    {
+      "name": "ISSUEYARD_WEBHOOK_HOSTS",
+      "type": "var",
+      "description": "Services in this server's own network that webhooks may reach, each with its port and separated by commas, such as localhost:3773. Empty, webhooks go only to public https addresses.",
       "required": false
     }
   ]
