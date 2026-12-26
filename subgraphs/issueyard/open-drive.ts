@@ -163,9 +163,18 @@ async function setUp(
         at: stamp,
       }),
     ]);
-    // Roles say who is in, so the drive is closed to everyone else.
-    if (await rolesEnforced(context))
-      await context.permissions?.setDocumentProtection(driveId, true);
+    // Roles say who is in, so the drive is closed to everyone else. The caller
+    // is let in first: their Connect is syncing the drive right now, and a
+    // sync that is refused once doesn't start again by itself (6.3.9).
+    if (context.permissions && (await rolesEnforced(context))) {
+      await context.permissions.grantPermission(
+        driveId,
+        context.caller,
+        "ADMIN",
+        bot,
+      );
+      await context.permissions.setDocumentProtection(driveId, true);
+    }
     if (enforced) {
       // Last, so that a failure before it leaves the drive as it was.
       const drivePolicyNow = drivePolicy(rosters, bot);

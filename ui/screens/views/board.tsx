@@ -527,6 +527,8 @@ function Card(props: { row: IssueRow; cellKey: string }) {
           }}
           {...draggable.listeners}
           {...draggable.attributes}
+          // It opens for everyone, also for a guest, who can't drag it.
+          aria-disabled={undefined}
           role="button"
           tabIndex={0}
           data-testid="issue-card"
