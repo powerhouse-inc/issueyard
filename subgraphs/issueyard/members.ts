@@ -346,6 +346,9 @@ async function removeAccess(
       Workspace.actions.removeMemberProfile({ address, at: at(context) }),
     ]);
   await syncOwnedNow(context, workspaceId, drive);
+  // Roster sync leaves access an operator gave by hand. Someone removed here
+  // must not come back by opening the drive, so theirs goes too.
+  await context.permissions?.revokePermission(drive, address);
 }
 
 async function revokeAgents(

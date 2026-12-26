@@ -282,7 +282,7 @@ export async function addTo(
   return write.documentId;
 }
 
-async function adopt(
+export async function adopt(
   context: AdminContext,
   documentId: string,
   policy: Policy,

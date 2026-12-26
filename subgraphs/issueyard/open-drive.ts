@@ -2,18 +2,21 @@
  * `openDrive`: every drive is one workspace with any number of projects. The
  * drive app calls it when someone opens a drive. The first person who may
  * write to the drive becomes the workspace's owner; everyone else who may
- * write joins as a member. It adds documents to a drive the user made, so it
+ * write joins as a member, and where roles are enforced a reader as a guest. It adds documents to a drive the user made, so it
  * never changes the drive's protection and never deletes the drive.
  */
-import type { Action, PHDocument } from "document-model";
+import { initializeAuth, type Action, type PHDocument } from "document-model";
 import { Account } from "../../document-models/account/index.js";
 import { displayNameOf } from "../../document-models/shared/display-name.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import { Workspace } from "../../document-models/workspace/index.js";
+import { workspacePolicy } from "../../document-models/workspace/policy.js";
 import { dropSlug, reserveSlug } from "../../processors/allocator/index.js";
+import { drivePolicy, rosterPolicy } from "../../processors/shared/index.js";
 import {
   accountInfo,
   addTo,
+  adopt,
   draft,
   GROUP,
   indexed,
@@ -102,14 +105,9 @@ async function setUp(
   found: FoundWorkspace | undefined,
   displayName: string | null,
 ): Promise<OpenedDrive> {
-  // With roles enforced, a drive needs its policy from birth (04), and only
-  // `createWorkspace` gives it one.
-  if (!(await trustedTeam(context)))
-    fail(
-      "FORBIDDEN",
-      "This Switchboard enforces roles, so create the workspace in Issueyard.",
-    );
-  await requireServer(context);
+  const bot = await requireServer(context);
+  // Without enforcement no document carries a policy (04 "Trusted-team mode").
+  const enforced = !(await trustedTeam(context));
   const driveId = drive.header.id;
   const name =
     (drive.header.name || "Workspace").trim().slice(0, NAME_MAX).trim() ||
@@ -125,12 +123,19 @@ async function setUp(
   try {
     const rosters = {} as Record<(typeof ROSTERS)[number], string>;
     for (const roster of ROSTERS)
-      rosters[roster] = await add(await draft(context, GROUP, roster));
+      rosters[roster] = await add(
+        await draft(context, GROUP, roster, rosterPolicy([bot])),
+      );
     const roster = await rosterActions(context);
     await run(context, rosters.owners, [roster.add(context.caller)]);
     if (context.host.address)
       await run(context, rosters.bots, [roster.add(context.host.address)]);
-    workspaceId ??= await add(await draft(context, WORKSPACE, name));
+    const policy = workspacePolicy(rosters as RosterIds, bot);
+    // A document somebody added by hand has no policy yet, like the drive.
+    const byHand = workspaceId !== undefined;
+    workspaceId ??= await add(await draft(context, WORKSPACE, name, policy));
+    if (enforced && byHand)
+      await run(context, workspaceId, [initializeAuth(policy)]);
     slug = await takeSlug(name, workspaceId);
     const home = await accountInfo(context);
     const stamp = context.now().toISOString();
@@ -157,6 +162,15 @@ async function setUp(
         at: stamp,
       }),
     ]);
+    if (enforced) {
+      // Last, so that a failure before it leaves the drive as it was.
+      const drivePolicyNow = drivePolicy(rosters as RosterIds, bot);
+      // Roles say who is in, so the drive is closed to everyone else.
+      await context.permissions?.setDocumentProtection(driveId, true);
+      await adopt(context, workspaceId, policy);
+      await run(context, driveId, [initializeAuth(drivePolicyNow)]);
+      await adopt(context, driveId, drivePolicyNow);
+    }
     if (home)
       await run(context, home.documentId, [
         Account.actions.addMembership({
@@ -205,11 +219,16 @@ async function join(
   context: AdminContext,
   driveId: string,
   found: { id: string; state: WorkspaceState },
+  role: "MEMBER" | "GUEST",
   displayName: string | null,
 ): Promise<void> {
   await requireServer(context);
   const roster = await rosterActions(context);
-  await run(context, found.state.rosters.members, [roster.add(context.caller)]);
+  await run(
+    context,
+    found.state.rosters[role === "MEMBER" ? "members" : "guests"],
+    [roster.add(context.caller)],
+  );
   if (
     !found.state.members.some(
       (member) => member.address.toLowerCase() === context.caller,
@@ -263,9 +282,16 @@ export async function openDrive(
     if (state.switchboard.appKey !== context.host.key)
       fail("NOT_OWNER", "Another Switchboard runs this workspace.");
     let role = await roleOf(context, state);
-    if (!role && canWrite && (await trustedTeam(context))) {
-      await join(context, driveId, { id, state }, displayName);
-      role = "MEMBER";
+    // Where roles are enforced, someone who may only read the drive joins as
+    // a guest. Without enforcement there are no guests, and they get no role.
+    const joins = canWrite
+      ? "MEMBER"
+      : (await trustedTeam(context))
+        ? null
+        : "GUEST";
+    if (!role && joins) {
+      await join(context, driveId, { id, state }, joins, displayName);
+      role = joins;
     }
     // Someone who joined before their name was known gets it now.
     const member = state.members.find(
