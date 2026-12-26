@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { StatusCategory } from "../lib/index-api.js";
 import { cn } from "../lib/utils.js";
 
@@ -21,8 +22,10 @@ export function StatusIcon(props: {
       aria-label={props.label}
       aria-hidden={props.label ? undefined : true}
       data-category={category}
-      className={cn("size-3.5 shrink-0", props.className)}
-      style={{ color: props.color }}
+      // A class, not an inline color: a menu colors the icons that have no
+      // text- class, and in a drive every class beats inline styles.
+      className={cn("size-3.5 shrink-0 text-(--status-color)", props.className)}
+      style={{ "--status-color": props.color } as CSSProperties}
     >
       {category === "BACKLOG" && (
         <circle

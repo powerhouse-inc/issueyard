@@ -365,15 +365,10 @@
 }
 
 /* The app as a drive's editor (editors/workspace-app/): what ui/style.css sets
-   for our whole Connect, here only for the app and the menus, dialogs and
-   toasts it opens, which render straight into <body>. */
+   for our whole Connect, here only inside .iy-app, which holds the app, and
+   in a second box the menus and dialogs it opens (ui/lib/portal.ts). */
 @layer base {
-  :where(
-    .iy-app *,
-    [data-slot$="-content"],
-    [data-slot$="-content"] *,
-    [data-sonner-toast]
-  ) {
+  :where(.iy-app *) {
     &,
     &::before,
     &::after {
@@ -382,6 +377,7 @@
   }
 }
 .iy-app {
+  display: contents;
   color-scheme: light;
 }
 .dark .iy-app {

@@ -3,7 +3,6 @@
 // and drop").
 import {
   DndContext,
-  DragOverlay,
   PointerSensor,
   pointerWithin,
   useDraggable,
@@ -22,6 +21,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import { DragPreview } from "../../components/drag-preview.js";
 import { Button } from "../../components/ui/button.js";
 import {
   ContextMenu,
@@ -228,7 +228,7 @@ export function Board() {
           </Lane>
         ))}
       </div>
-      <DragOverlay dropAnimation={null}>
+      <DragPreview>
         {dragging && (
           <div className="w-[332px] rounded-md shadow-2xl">
             <CardBody row={dragging[0]} />
@@ -239,7 +239,7 @@ export function Board() {
             )}
           </div>
         )}
-      </DragOverlay>
+      </DragPreview>
     </DndContext>
   );
 }

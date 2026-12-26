@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { FilterSet } from "../../../../packages/filters/src/index.js";
 import { PriorityIcon } from "../../../components/priority-icon.js";
 import { StatusIcon } from "../../../components/status-icon.js";
@@ -111,8 +111,11 @@ function Bars(props: {
       );
     return (
       <span
-        className="size-1.5 shrink-0 rounded-full bg-muted-foreground"
-        style={bar.color ? { backgroundColor: bar.color } : undefined}
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          bar.color ? "bg-(--bar-color)" : "bg-muted-foreground",
+        )}
+        style={{ "--bar-color": bar.color } as CSSProperties}
       />
     );
   };
@@ -132,13 +135,18 @@ function Bars(props: {
             <span className="h-2 overflow-hidden rounded-sm bg-muted">
               {bar.value > 0 && (
                 <span
-                  className="block h-full min-w-0.5 rounded-sm bg-foreground/60"
-                  style={{
-                    width: `${(bar.value / max) * 100}%`,
-                    ...(statusBar && bar.color
-                      ? { backgroundColor: bar.color }
-                      : {}),
-                  }}
+                  className={cn(
+                    "block h-full min-w-0.5 rounded-sm",
+                    statusBar && bar.color
+                      ? "bg-(--bar-color)"
+                      : "bg-foreground/60",
+                  )}
+                  style={
+                    {
+                      "--bar-color": bar.color,
+                      width: `${(bar.value / max) * 100}%`,
+                    } as CSSProperties
+                  }
                 />
               )}
             </span>

@@ -10,7 +10,6 @@ import {
   closestCenter,
   type CollisionDetection,
   DndContext,
-  DragOverlay,
   PointerSensor,
   pointerWithin,
   useDraggable,
@@ -31,6 +30,7 @@ import {
   Target,
 } from "lucide-react";
 import { useState } from "react";
+import { DragPreview } from "../components/drag-preview.js";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -293,14 +293,14 @@ export function WorkspaceNav() {
               />
             ))}
           </SidebarMenu>
-          <DragOverlay dropAnimation={null}>
+          <DragPreview>
             {movingProject && (
               <div className="flex h-8 cursor-grabbing items-center gap-2 rounded-md bg-sidebar-accent px-2 text-sm text-sidebar-accent-foreground shadow-lg ring-1 ring-sidebar-border">
                 <ProjectTile project={movingProject} />
                 <span className="truncate">{movingProject.name}</span>
               </div>
             )}
-          </DragOverlay>
+          </DragPreview>
         </DndContext>
       </SidebarGroup>
     </>

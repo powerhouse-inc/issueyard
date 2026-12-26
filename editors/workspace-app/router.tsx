@@ -51,13 +51,13 @@ import { Route as WorkspaceSettingsProjects } from "../../ui/routes/_app/$worksp
 import { Route as FileFileId } from "../../ui/routes/_app/file/$fileId.js";
 import {
   type AnyRoute,
-  createBrowserHistory,
   createRootRoute,
   createRoute,
   createRouter,
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { hashHistory } from "./hash-history.js";
 import { SignInNoticeProvider } from "../../ui/lib/sign-in-notice.js";
 import { ContentSkeleton } from "../../ui/shell/content-skeleton.js";
 import { NotFound } from "../../ui/shell/not-found.js";
@@ -72,47 +72,6 @@ function at(
 ): AnyRoute {
   route.update({ id: path, path, getParentRoute: () => parent } as never);
   return children.length > 0 ? route.addChildren(children) : route;
-}
-
-/** The app's place in the browser's history: what follows the `#`. */
-function hashHistory() {
-  const { location, history } = window;
-  // A link to another page of the drive, or an edited address, makes an entry
-  // without the state both routers keep in each, and they fail on it. This
-  // runs before their own listeners and gives it one.
-  let index = 0;
-  const adopt = () => {
-    const state = history.state as { __TSR_index?: number } | null;
-    if (typeof state?.__TSR_index === "number") index = state.__TSR_index;
-    else
-      History.prototype.replaceState.call(
-        history,
-        { ...state, __TSR_index: index + 1, key: crypto.randomUUID() },
-        "",
-      );
-  };
-  window.addEventListener("popstate", adopt, { capture: true });
-  const hash = createBrowserHistory({
-    parseLocation: () => {
-      const href = location.hash.slice(1) || "/";
-      const { pathname, search, hash: anchor } = new URL(href, location.origin);
-      return {
-        href,
-        pathname,
-        search,
-        hash: anchor,
-        state: history.state as never,
-      };
-    },
-    createHref: (href: string) =>
-      `${location.pathname}${location.search}#${href}`,
-  });
-  const { destroy } = hash;
-  hash.destroy = () => {
-    window.removeEventListener("popstate", adopt, { capture: true });
-    destroy();
-  };
-  return hash;
 }
 
 /** A router over the pages of one drive's workspace. */
