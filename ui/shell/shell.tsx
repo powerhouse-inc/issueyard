@@ -19,6 +19,7 @@ import { PairAgentArrival } from "./pair-agent-arrival.js";
 import { RememberAccount } from "./session-gate.js";
 import { StartTasks } from "./start-tasks.js";
 import { UpdateTakeOver } from "./sidebar-update.js";
+import { PhonePage } from "./phone-page.js";
 import { UpdateRequired } from "./update-required.js";
 import { GitHubStatePreference } from "../screens/issue/github-state.js";
 import { AgentRequestsHost } from "../screens/settings/agents/agent-requests.js";
@@ -47,10 +48,7 @@ export function Shell(props: { children: ReactNode }) {
               className="h-svh min-h-0"
             >
               <AppSidebar />
-              <div
-                data-slot="shell-content"
-                className="flex min-w-0 flex-1 flex-col bg-background text-foreground"
-              >
+              <PhonePage>
                 <Header />
                 <UpdateRequired />
                 <HostKeyNotice>
@@ -59,7 +57,7 @@ export function Shell(props: { children: ReactNode }) {
                 <main className="relative min-h-0 flex-1">
                   {props.children}
                 </main>
-              </div>
+              </PhonePage>
               <CommandLayer />
             </SidebarProvider>
             {/* The app's only Toaster: sonner renders every toast in each one

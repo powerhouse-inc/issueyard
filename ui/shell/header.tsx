@@ -22,7 +22,7 @@ export function Header() {
 }
 
 function HeaderItems() {
-  const { toggleSidebar, isMobile } = useSidebar();
+  const { toggleSidebar, isMobile, openMobile } = useSidebar();
   // On a narrow window the sidebar is hidden, and with it the update button.
   const updatePending = useUpdatePending() && isMobile;
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -35,6 +35,10 @@ function HeaderItems() {
         aria-label={t("header.toggleSidebar")}
         onClick={toggleSidebar}
         className="relative"
+        // On a phone, Connect's bar of apps is hidden while this shows
+        // (style.css), and comes with the sidebar that this opens. A page
+        // without this button keeps the bar.
+        data-iy-full-view={isMobile && !openMobile ? "" : undefined}
       >
         <PanelLeft />
         {updatePending && (

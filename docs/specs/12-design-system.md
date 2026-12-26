@@ -231,7 +231,7 @@ Variants: `default` (primary), `destructive`, `outline`, `secondary`, `ghost`, `
 | Sticky in-scroll | 10 | Table header, group headers, panel header, pinned column (Later) |
 | Floating in page | 30 | Bulk action bar |
 | Side panel | 40 | Issue side panel |
-| Overlays | 50 | Dialogs, sheets (including the narrow sidebar), popovers, menus, tooltips, command palette. All are Radix portals; a later portal stacks above an earlier one. |
+| Overlays | 50 | Dialogs, sheets, popovers, menus, tooltips, command palette. All are Radix portals; a later portal stacks above an earlier one. The narrow sidebar (§7) is on this level too, inside the app's box. |
 | Toasts | sonner's own | Above overlays |
 | Core modals | browser top layer | Connect's `ModalDialog` |
 
@@ -644,7 +644,11 @@ If check 1 or 2 fails, every workspace route moves under `_app/w/$workspace/` (U
 - **Semantics:** the sidebar is a `nav`, the header a `banner`, the page `main`. Icon-only buttons have an `aria-label` and a tooltip. Status, priority and health are never shown by color alone: each has an icon shape or text.
 - **Contrast:** token pairs meet the APCA targets in §1 in both themes; any new token pair is added to the contrast test (criterion 3).
 - **Reduced motion:** animations use `motion-safe:`; under `prefers-reduced-motion` the panel, sheets and dialogs appear without sliding or zooming, and the agent "Working" chip shows a green dot instead of its moving sheen.
-- **Widths:** v1 targets 1024 px and wider. From 768 to 1023 px the sidebar starts collapsed to the rail and the full-page issue keeps properties under the title. Below 768 px the sidebar becomes an 18rem sheet (`elevation-side-panel`), the side panel and dialogs take the full width, the inbox shows one pane, and board drag and drop is off below 640 px. A real mobile layout is Later.
+- **Widths:** v1 targets 1024 px and wider. From 768 to 1023 px the sidebar starts collapsed to the rail and the full-page issue keeps properties under the title. Below 768 px the sidebar becomes an 18rem drawer over the page (see "On a phone"), the side panel and dialogs take the full width, the inbox shows one pane, and board drag and drop is off below 640 px. A real mobile layout is Later.
+- **On a phone** the sidebar behaves as in Power Chat. Below 768 px a swipe to the right anywhere on the page opens it, as does the header's button; a swipe to the left, a tap beside it, Escape, an entry, or going back closes it. The drawer (`ui/components/sidebar-drawer.tsx`) isn't modal and renders in the app's box, because in a Connect that loads the package the bar of apps shows under that box and stays usable.
+  - **Connect's bar of apps** is at the bottom below 640 px. It is hidden while the header shows its sidebar button and the sidebar is closed (`data-iy-full-view` on that button, `style.css`), and comes with the sidebar. A page without the button, such as the sign-in or an error in place of the app, keeps the bar, so there is always a way to the other apps.
+  - **What comes before a swipe** (`ui/lib/swipe.ts`): a board, table or timeline that still scrolls that way; fields and an editor someone writes in; selected text; sliders, menus and dialogs, the issue side panel among them; whatever drags with a finger; a zoomed page.
+  - **Going back** (`ui/lib/back.ts`): the open sidebar has an entry of its own in the browser's history, with the page's address, which goes again when the sidebar is closed another way.
 
 ## 8. Acceptance criteria
 
