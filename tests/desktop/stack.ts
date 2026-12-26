@@ -22,6 +22,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildAppStyle } from "../../scripts/package-style.ts";
 
 export const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -89,6 +90,8 @@ const SOURCES = [
   "document-models",
   "editors",
   "processors",
+  "scripts/package-style.ts",
+  "style.css",
   "subgraphs",
   "ui",
   "index.html",
@@ -142,14 +145,15 @@ function run(args: string[]): void {
 }
 
 /**
- * `ph run connect build`, then `ph build`, in that order, because a Connect
- * build empties `dist/`. Skipped while the build is fresh, unless forced.
+ * `ph run connect build`, then `pnpm build`'s two steps, in that order, because
+ * a Connect build empties `dist/`. Skipped while the build is fresh, unless forced.
  */
 export function buildDesktopStack(force = false): boolean {
   if (!force && !buildIsStale()) return false;
   rmSync(STAMP, { force: true });
   run(["run", "connect", "build"]);
   run(["build"]);
+  buildAppStyle();
   mkdirSync(path.dirname(STAMP), { recursive: true });
   writeFileSync(STAMP, `${new Date().toISOString()}\n`);
   return true;

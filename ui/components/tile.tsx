@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { isImageIcon } from "../../document-models/shared/rules.js";
 import { cn } from "../lib/utils.js";
 
@@ -36,10 +37,14 @@ export function Tile(props: {
         "flex shrink-0 items-center justify-center",
         props.className,
         logo && "overflow-hidden bg-transparent",
+        props.color && "bg-(--tile-color) text-(--tile-text)",
       )}
       style={
         props.color
-          ? { backgroundColor: props.color, color: textOn(props.color) }
+          ? ({
+              "--tile-color": props.color,
+              "--tile-text": textOn(props.color),
+            } as CSSProperties)
           : undefined
       }
     >

@@ -2,7 +2,9 @@
 // lanes share one set in ui/components/. Status: a 14 px circle in the
 // status color, shaped by category so it never depends on color alone.
 // Priority: three bars filled by level; urgent is a square with "!".
+import type { CSSProperties } from "react";
 import type { Priority, StatusCategory } from "../../lib/index-api.js";
+import { cn } from "../../lib/utils.js";
 
 export function StatusIcon(props: {
   category: StatusCategory;
@@ -15,8 +17,12 @@ export function StatusIcon(props: {
       viewBox="0 0 14 14"
       aria-hidden
       data-category={category}
-      className={props.className ?? "size-3.5 shrink-0"}
-      style={{ color }}
+      // A class, not an inline color: see StatusIcon in ui/components/.
+      className={cn(
+        props.className ?? "size-3.5 shrink-0",
+        "text-(--status-color)",
+      )}
+      style={{ "--status-color": color } as CSSProperties}
     >
       {category === "BACKLOG" && (
         <circle
@@ -126,8 +132,12 @@ export function PriorityIcon(props: {
       viewBox="0 0 14 14"
       aria-hidden
       data-priority={priority}
-      className={className}
-      style={{ color: COLOR[priority], opacity: priority === "NONE" ? 0.4 : 1 }}
+      className={cn(
+        className,
+        "text-(--priority-color)",
+        priority === "NONE" && "opacity-40",
+      )}
+      style={{ "--priority-color": COLOR[priority] } as CSSProperties}
     >
       {[0, 1, 2].map((i) => (
         <rect

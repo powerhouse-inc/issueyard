@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { portalContainer } from "../../lib/portal.js"
 import { cn } from "../../lib/utils.js"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 
@@ -36,7 +37,7 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={portalContainer()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}

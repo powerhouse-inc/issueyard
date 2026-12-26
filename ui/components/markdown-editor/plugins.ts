@@ -3,6 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
+import { portalContainer } from "../../lib/portal.js";
 import { highlight, onGrammarLoaded, styleText } from "../../lib/highlight.js";
 import { KEY_TOKEN } from "../../screens/issue/markdown.js";
 
@@ -199,6 +200,7 @@ export function Picker<T>(options: {
           char: options.char,
           pluginKey: new PluginKey(options.name),
           allowedPrefixes: [" ", "("],
+          container: portalContainer(),
           allow: ({ state, range }) =>
             !state.doc.resolve(range.from).parent.type.spec.code,
           items: ({ query }) => options.items(query),

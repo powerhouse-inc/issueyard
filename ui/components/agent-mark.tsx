@@ -7,7 +7,12 @@ import {
   Laptop,
   Server,
 } from "lucide-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   SILENT_SHOWN_MS,
   type ReadAs,
@@ -47,8 +52,8 @@ function Sheen() {
       className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
     >
       <span
-        style={{ animationDelay: delay }}
-        className="absolute inset-0 -translate-x-full bg-linear-100 from-transparent from-20% via-agent-sheen to-transparent to-80% motion-safe:animate-agent-sheen"
+        style={{ "--sheen-delay": delay } as CSSProperties}
+        className="absolute inset-0 -translate-x-full bg-linear-100 from-transparent from-20% via-agent-sheen to-transparent to-80% motion-safe:animate-agent-sheen motion-safe:[animation-delay:var(--sheen-delay)]"
       />
     </span>
   );

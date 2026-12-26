@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { portalContainer } from "../../lib/portal.js"
 import { cn } from "../../lib/utils.js"
 import { XIcon } from "lucide-react"
 import * as SheetPrimitive from "@radix-ui/react-dialog"
@@ -24,7 +25,7 @@ function SheetClose({
 function SheetPortal({
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
+  return <SheetPrimitive.Portal data-slot="sheet-portal" container={portalContainer()} {...props} />
 }
 
 function SheetOverlay({

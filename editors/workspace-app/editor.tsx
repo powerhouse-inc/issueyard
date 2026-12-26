@@ -53,11 +53,17 @@ export default function Editor(props: EditorProps) {
 export function Drive(props: { driveId: string; slug: string }) {
   const provided = useContext(IndexApiContext);
   const server = useDriveSwitchboard(props.driveId);
-  if (provided) return <OpenedDrive {...props} api={provided} />;
-  return server ? (
-    <OnServer {...props} server={server} />
-  ) : (
-    <InBrowser {...props} />
+  return (
+    // The package's classes apply only inside .iy-app (scripts/package-style.ts).
+    <div className="iy-app">
+      {provided ? (
+        <OpenedDrive {...props} api={provided} />
+      ) : server ? (
+        <OnServer {...props} server={server} />
+      ) : (
+        <InBrowser {...props} />
+      )}
+    </div>
   );
 }
 
@@ -162,7 +168,7 @@ function App(props: DriveProps & { server?: string }) {
   // The app positions its sidebar against the window. A transform makes this
   // box the window for it, so it stays beside Connect's own sidebar.
   return (
-    <div className="iy-app h-full w-full transform-[translateZ(0)] overflow-hidden">
+    <div className="h-full w-full transform-[translateZ(0)] overflow-hidden">
       <RouterProvider router={router} />
     </div>
   );
