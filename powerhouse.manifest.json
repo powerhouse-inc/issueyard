@@ -88,5 +88,30 @@
       "name": "issueyard-public"
     }
   ],
-  "config": []
+  "config": [
+    {
+      "name": "PH_RENOWN_PRIVATE_KEY",
+      "type": "secret",
+      "description": "This Switchboard's own identity: the contents of a .ph/.keypair.json, as one line of JSON. A workspace belongs to the Switchboard key that set it up. Without this, a server that doesn't keep its files gets a new key at every restart, and then new issues get no number and nobody can change roles. Give it a key of its own, not a person's, a wallet's or a workflow publisher's, and keep a copy: a lost key means every workspace has to be handed to a new one.",
+      "required": true
+    },
+    {
+      "name": "PUBLIC_URL",
+      "type": "var",
+      "description": "The address of this Switchboard, such as https://switchboard.example.org, without /graphql. A workspace saves it when it is set up, and browsers and agents reach its server there.",
+      "required": false
+    },
+    {
+      "name": "ISSUEYARD_HOME_URL",
+      "type": "var",
+      "description": "Only when Issueyard should name another address of this Switchboard than PUBLIC_URL.",
+      "required": false
+    },
+    {
+      "name": "ISSUEYARD_CONNECT_URL",
+      "type": "var",
+      "description": "The address of a Connect that runs Issueyard as its own app, such as https://issues.example.org. Invitation links and links from GitHub start with it. Not needed when Issueyard is opened as a drive in Connect.",
+      "required": false
+    }
+  ]
 }

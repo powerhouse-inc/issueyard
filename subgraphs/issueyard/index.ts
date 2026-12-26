@@ -50,6 +50,7 @@ import * as plans from "./plans.js";
 import * as reads from "./reads.js";
 import { handleClaim, installDir } from "./bootstrap-claim.js";
 import { bridgeBundle, setupScript } from "./bridge-setup.js";
+import { homeUrl } from "./home-url.js";
 import { desktopDelegation, handleHostKey, hostRenown } from "./host-key.js";
 import { handleBackup } from "./desktop-backup.js";
 import { handleRestore } from "./desktop-restore.js";
@@ -728,9 +729,7 @@ export class IssueyardSubgraph extends Subgraph {
       permissions: this.documentPermissionService,
       index: this.index(),
       host,
-      url:
-        process.env.ISSUEYARD_HOME_URL ??
-        (hostHeader ? `http://${hostHeader}` : ""),
+      url: homeUrl(hostHeader),
       allowedAccounts: (process.env.ISSUEYARD_ALLOWED_ACCOUNTS ?? "")
         .split(",")
         .map((address) => address.trim().toLowerCase())

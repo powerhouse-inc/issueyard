@@ -252,6 +252,8 @@ Every variable the product reads or relies on. "Unset" means the variable must n
 | `OTEL_*`, `PYROSCOPE_*` | Unset | Optional, set in the shell and not in `.env` | [Monitoring](#monitoring) |
 | `SENTRY_*` | Unset | Unset by default. An operator who sets `SENTRY_DSN` sends their own Switchboard's errors to their own Sentry; nothing goes to us, so D27 holds | [Monitoring](#monitoring) |
 | `ISSUEYARD_CONNECT_URL` | Unset | The public origin of the hosted Connect | Links from GitHub to an attachment's issue ([08](08-github-sync.md#body-rendering)); unset means no link |
+| `ISSUEYARD_HOME_URL`, `PUBLIC_URL` | Unset; a workspace names the address the request came to | The Switchboard's public origin; `PUBLIC_URL` counts when the first is unset | The owner URL a workspace saves (`subgraphs/issueyard/home-url.ts`) |
+| `PH_RENOWN_PRIVATE_KEY` | Unset; the keypair is a file | Unset with a volume for `.ph`. On a host that keeps no files, such as Vetra, the contents of a `.ph/.keypair.json` made for this Switchboard alone | The Switchboard's identity; without it every restart is [a changed key](#a-lost-or-changed-key) |
 | `ISSUEYARD_HOME_URL` (Connect image) | No Connect image | The Switchboard's public origin | [The hosted images](#the-hosted-images) |
 | `PH_CONNECT_CONFIG_JSON` (Connect image) | No Connect image | `connect.renown` and other per-deployment Connect values | A whole `powerhouse.config.json`, with the `connect` wrapper |
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | GitHub secrets, read by the release workflow's build jobs | None | [14 §12](14-security.md#12-supply-chain-and-release) |
