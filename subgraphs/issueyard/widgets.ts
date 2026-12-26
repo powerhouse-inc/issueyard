@@ -8,7 +8,6 @@ import type {
   SchemaBuilder,
   SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
-import { createHash } from "node:crypto";
 import { sql, type Expression, type SqlBool } from "kysely";
 import { ph } from "document-model";
 import {
@@ -19,6 +18,7 @@ import {
 import { forecast } from "../../packages/planning/src/forecast.js";
 import { cycleState, utcDay } from "../../packages/planning/src/cycles.js";
 import { serverToday } from "../../processors/shared/index.js";
+import { argsHash, decodeCursor, encodeCursor } from "./cursor.js";
 import { invalid, limit, notFound } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
 import {
@@ -28,7 +28,7 @@ import {
   type IndexReader,
   type Scope,
   type IssueQueryInput,
-} from "./reads.js";
+} from "./queries.js";
 import {
   ActivityFamily,
   ActivityPage,
@@ -665,9 +665,7 @@ function familyCondition(family: string): Expression<SqlBool> {
 function readActivityCursor(after: string, hash: string) {
   let value: { h?: unknown; at?: unknown; id?: unknown };
   try {
-    value = JSON.parse(
-      Buffer.from(after, "base64url").toString(),
-    ) as typeof value;
+    value = decodeCursor(after) as typeof value;
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }
@@ -728,17 +726,12 @@ export async function activityFeed(
   if (ids) {
     if (ids.length === 0) return { rows: [], endCursor: null, hasMore: false };
   }
-  const hash = createHash("sha256")
-    .update(
-      JSON.stringify({
-        query: args.query,
-        issueId: args.issueId,
-        actor: args.actor,
-        families: args.families,
-      }),
-    )
-    .digest("base64url")
-    .slice(0, 16);
+  const hash = argsHash({
+    query: args.query,
+    issueId: args.issueId,
+    actor: args.actor,
+    families: args.families,
+  });
   if (args.after) {
     const cursor = readActivityCursor(args.after, hash);
     rows = rows.where((eb) =>
@@ -792,9 +785,7 @@ export async function activityFeed(
         : row.summary) as Record<string, unknown>,
     })),
     endCursor: last
-      ? Buffer.from(
-          JSON.stringify({ h: hash, at: iso(last.at), id: last.id }),
-        ).toString("base64url")
+      ? encodeCursor({ h: hash, at: iso(last.at), id: last.id })
       : null,
     hasMore: found.length > args.first,
   };

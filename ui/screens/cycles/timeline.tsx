@@ -1,3 +1,4 @@
+import { LOCALE } from "../../strings/dates.js";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { toast } from "sonner";
 import {
@@ -31,7 +32,7 @@ const GROUPS = [
 ] as const;
 
 const monthLabel = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
+  new Date(`${day}T00:00:00Z`).toLocaleDateString(LOCALE, {
     month: "short",
     year: "numeric",
     timeZone: "UTC",

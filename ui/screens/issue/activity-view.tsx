@@ -97,7 +97,13 @@ export function namesFor(scope: IssueScope, now: Date): Names {
 /** Who made a change (04 "Who did what"): the bot, an agent for its member, or the member. */
 export function actorLabel(scope: IssueScope, signer: Entry["signer"]) {
   const ws = scope.workspace.state.global;
-  if (signer.appKey && signer.appKey === ws.switchboard.appKey)
+  // A drive that exists only in a browser has no bot address: there the
+  // browser's key signs for its user too.
+  if (
+    signer.appKey &&
+    signer.appKey === ws.switchboard.appKey &&
+    (ws.switchboard.address || !signer.address)
+  )
     return t("issue.actor.system");
   const agent = ws.agents.find((a) => a.appKey === signer.appKey);
   if (agent)

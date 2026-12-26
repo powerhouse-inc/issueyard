@@ -1,3 +1,4 @@
+import { LOCALE } from "../../strings/dates.js";
 import {
   ambientRenownTokenProvider,
   getPHStore,
@@ -126,7 +127,7 @@ function formatSize(bytes: number) {
     value /= 1000;
     unit += 1;
   }
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(LOCALE, {
     style: "unit",
     unit: units[unit],
     unitDisplay: "short",

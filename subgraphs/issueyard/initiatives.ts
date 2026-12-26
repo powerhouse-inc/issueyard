@@ -3,7 +3,6 @@ import type {
   SchemaBuilder,
   SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
-import { createHash } from "node:crypto";
 import { ph } from "document-model";
 import {
   addToProgress,
@@ -12,9 +11,10 @@ import {
   type Progress,
 } from "../../packages/planning/src/index.js";
 import { systemClock, type Clock } from "../../processors/shared/index.js";
+import { argsHash, decodeCursor, encodeCursor } from "./cursor.js";
 import { invalid, limit, notFound } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
-import { readable, type IndexReader, type Scope } from "./reads.js";
+import { readable, type IndexReader, type Scope } from "./queries.js";
 import { OrderDirection } from "./schema.js";
 import {
   InitiativeDetail,
@@ -184,22 +184,14 @@ function compareKeys(a: number | string | null, b: number | string | null) {
 
 type SortTuple = [number | string | null, string | null, string, string];
 
-const argsHash = (value: unknown) =>
-  createHash("sha256")
-    .update(JSON.stringify(value))
-    .digest("base64url")
-    .slice(0, 16);
-
-const encodeCursor = (hash: string, tuple: SortTuple) =>
-  Buffer.from(JSON.stringify({ h: hash, k: tuple })).toString("base64url");
+const cursorOf = (hash: string, tuple: SortTuple) =>
+  encodeCursor({ h: hash, k: tuple });
 
 /** The sort tuple of the last row served, or INVALID_INPUT for a cursor that isn't ours. */
-function decodeCursor(after: string, hash: string): SortTuple {
+function readCursor(after: string, hash: string): SortTuple {
   let cursor: { h?: unknown; k?: unknown } | null;
   try {
-    cursor = JSON.parse(
-      Buffer.from(after, "base64url").toString(),
-    ) as typeof cursor;
+    cursor = decodeCursor(after) as typeof cursor;
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }
@@ -333,7 +325,7 @@ export async function initiatives(
     sort: args.sort,
     direction: args.direction,
   });
-  const resumed = args.after ? decodeCursor(args.after, hash) : null;
+  const resumed = args.after ? readCursor(args.after, hash) : null;
   const remaining = resumed
     ? keyed.filter(({ tuple }) => compare(tuple, resumed) > 0)
     : keyed;
@@ -341,7 +333,7 @@ export async function initiatives(
   const last = page.at(-1);
   return {
     rows: page.map(({ row }) => row),
-    endCursor: last ? encodeCursor(hash, last.tuple) : null,
+    endCursor: last ? cursorOf(hash, last.tuple) : null,
     hasMore: remaining.length > args.first,
     statusCounts,
   };

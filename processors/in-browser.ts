@@ -13,12 +13,13 @@ import {
 import { allocatorFactoryBuilder } from "./allocator/index.js";
 import { issueIndexFactoryBuilder } from "./issue-index/index.js";
 
-/** This browser's key, and the address its user is signed in as. */
-export function browserHost(): { key: string; address: string | null } {
-  const renown = getPHStore()?.renown as
-    | { did?: string; user?: { address?: string } }
-    | undefined;
-  return { key: renown?.did ?? "", address: renown?.user?.address ?? null };
+/**
+ * This browser's key. It has no address of its own: what it signs for its
+ * user carries the user's (`madeByBot`).
+ */
+export function browserHost(): { key: string; address: null } {
+  const renown = getPHStore()?.renown as { did?: string } | undefined;
+  return { key: renown?.did ?? "", address: null };
 }
 
 type Remote = {
@@ -48,9 +49,7 @@ const inBrowser =
       get key() {
         return browserHost().key;
       },
-      get address() {
-        return browserHost().address;
-      },
+      address: null,
     };
     const factory = await build({ ...module, host } as IProcessorHostModule);
     return async (drive, app) =>

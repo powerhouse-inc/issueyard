@@ -1,3 +1,4 @@
+import { isBrowserDrive } from "../../lib/mount.js";
 import { useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -41,6 +42,8 @@ export type SettingsSection = {
   label: MessageKey;
   icon?: ComponentType<{ className?: string }>;
   shown?: (viewer: Viewer) => boolean;
+  /** Left out of a drive that exists only in this browser. */
+  needsServer?: boolean;
 };
 
 /**
@@ -53,13 +56,20 @@ export const WORKSPACE_SECTIONS: SettingsSection[] = [
   { section: "members", label: "settings.members", icon: Users },
   {
     section: "invites",
+    needsServer: true,
     label: "settings.invites",
     icon: Ticket,
     shown: ({ role }) => atLeast(role, "admin"),
   },
-  { section: "agents", label: "settings.agents", icon: Bot },
+  {
+    section: "agents",
+    label: "settings.agents",
+    icon: Bot,
+    needsServer: true,
+  },
   {
     section: "github",
+    needsServer: true,
     label: "settings.github",
     icon: GitHubMark,
     shown: ({ role }) => atLeast(role, "member"),
@@ -76,9 +86,24 @@ export const ACCOUNT_SECTIONS: SettingsSection[] = [
     label: "settings.preferences",
     icon: SlidersHorizontal,
   },
-  { section: "notifications", label: "settings.notifications", icon: Bell },
-  { section: "my-agents", label: "settings.myAgents", icon: Bot },
-  { section: "devices", label: "settings.devices", icon: MonitorSmartphone },
+  {
+    section: "notifications",
+    label: "settings.notifications",
+    icon: Bell,
+    needsServer: true,
+  },
+  {
+    section: "my-agents",
+    label: "settings.myAgents",
+    icon: Bot,
+    needsServer: true,
+  },
+  {
+    section: "devices",
+    label: "settings.devices",
+    icon: MonitorSmartphone,
+    needsServer: true,
+  },
 ];
 export const DEVICE_SECTIONS: SettingsSection[] = [
   { section: "appearance", label: "settings.appearance", icon: Sun },
@@ -94,7 +119,11 @@ export const PROJECT_SECTIONS: SettingsSection[] = [
   { section: "general", label: "settings.general" },
   { section: "statuses", label: "settings.statuses" },
   { section: "labels", label: "settings.labels" },
-  { section: "repositories", label: "settings.repositories" },
+  {
+    section: "repositories",
+    label: "settings.repositories",
+    needsServer: true,
+  },
   { section: "automation", label: "settings.automation" },
   { section: "features", label: "settings.features" },
 ];
@@ -190,6 +219,7 @@ export function SettingsNav() {
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu>
         {sections
+          .filter((each) => !(each.needsServer && isBrowserDrive()))
           .filter((each) => each.shown?.(viewer) ?? true)
           .map(({ section, label, icon: Icon }) => (
             <SidebarMenuItem key={section}>

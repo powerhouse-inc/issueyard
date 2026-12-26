@@ -7,7 +7,6 @@ import type {
   SchemaBuilder,
   SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
-import { createHash } from "node:crypto";
 import { ph } from "document-model";
 import {
   cycleEndMoment,
@@ -17,9 +16,10 @@ import {
   type Progress,
 } from "../../packages/planning/src/index.js";
 import { serverToday } from "../../processors/shared/index.js";
+import { argsHash, decodeCursor, encodeCursor } from "./cursor.js";
 import { invalid, limit, notFound } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
-import { readable, type IndexReader, type Scope } from "./reads.js";
+import { readable, type IndexReader, type Scope } from "./queries.js";
 import {
   AssigneeProgress,
   CycleDetail,
@@ -128,9 +128,7 @@ function rowOf(
 function decodeCycleCursor(after: string, hash: string): string {
   let cursor: { h?: unknown; k?: unknown } | null;
   try {
-    cursor = JSON.parse(
-      Buffer.from(after, "base64url").toString(),
-    ) as typeof cursor;
+    cursor = decodeCursor(after) as typeof cursor;
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }
@@ -158,10 +156,7 @@ export async function cycles(
   const direction = args.group === "COMPLETED" ? -1 : 1;
   const keyOf = (cycle: CycleRecord) => `${cycle.start_date}|${cycle.id}`;
   inGroup.sort((a, b) => direction * keyOf(a).localeCompare(keyOf(b)));
-  const hash = createHash("sha256")
-    .update(JSON.stringify([args.projectId, args.group]))
-    .digest("base64url")
-    .slice(0, 16);
+  const hash = argsHash([args.projectId, args.group]);
   const after = args.after ? decodeCycleCursor(args.after, hash) : null;
   const rest =
     after === null
@@ -185,9 +180,7 @@ export async function cycles(
       ),
     ),
     endCursor: page.at(-1)
-      ? Buffer.from(
-          JSON.stringify({ h: hash, k: keyOf(page.at(-1)!) }),
-        ).toString("base64url")
+      ? encodeCursor({ h: hash, k: keyOf(page.at(-1)!) })
       : null,
     hasMore: rest.length > page.length,
     totalCount: inGroup.length,

@@ -1,3 +1,4 @@
+import { isBrowserDrive } from "../../lib/mount.js";
 import { Bot, Check, FileText, MessageSquare, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -101,15 +102,17 @@ export function PlansSection(props: {
       >
         {plans.length > 0 && (
           <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs"
-              onClick={() => askAgentToPlan(issueKey)}
-            >
-              <Bot aria-hidden />
-              {t("plan.askAgent")}
-            </Button>
+            {!isBrowserDrive() && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => askAgentToPlan(issueKey)}
+              >
+                <Bot aria-hidden />
+                {t("plan.askAgent")}
+              </Button>
+            )}
             {member && (
               <Button
                 variant="ghost"
@@ -139,15 +142,17 @@ export function PlansSection(props: {
           >
             {t("plan.new")}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => askAgentToPlan(issueKey)}
-          >
-            <Bot aria-hidden />
-            {t("plan.askAgent")}
-          </Button>
+          {!isBrowserDrive() && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => askAgentToPlan(issueKey)}
+            >
+              <Bot aria-hidden />
+              {t("plan.askAgent")}
+            </Button>
+          )}
         </div>
       )}
       {shown.length > 0 && (

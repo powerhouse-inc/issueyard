@@ -1,5 +1,6 @@
 "use client"
 
+import { LOCALE } from "../../strings/dates.js";
 import * as React from "react"
 import { cn } from "../../lib/utils.js"
 import {
@@ -41,7 +42,7 @@ function Calendar({
       captionLayout={captionLayout}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString("default", { month: "short" }),
+          date.toLocaleString(LOCALE, { month: "short" }),
         ...formatters,
       }}
       classNames={{

@@ -1,6 +1,7 @@
 // How fresh the page is (11 "Freshness and offline"): each widget reports
 // when its data was read, and the toolbar shows the oldest of them, or the
 // offline line while any widget shows data it couldn't refresh.
+import { LOCALE } from "../../strings/dates.js";
 import { RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -111,7 +112,7 @@ function useNow(ms: number) {
 export function freshnessText(value: Freshness, now: Date): string {
   if (value.offline)
     return t("dashboards.offline", {
-      time: value.at.toLocaleTimeString([], {
+      time: value.at.toLocaleTimeString(LOCALE, {
         hour: "2-digit",
         minute: "2-digit",
       }),

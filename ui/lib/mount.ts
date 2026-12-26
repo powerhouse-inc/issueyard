@@ -21,6 +21,9 @@ export const embeddedServer = (): string | undefined => server;
 /** True in a Connect that isn't ours, which keeps its own layout, home, settings and sign-in. */
 export const isEmbedded = (): boolean => embedded;
 
+/** True for a drive that exists only in this browser: no other people, agents, devices or GitHub. */
+export const isBrowserDrive = (): boolean => embedded && !server;
+
 /** The id of the `$workspace` layout route. */
 export const WORKSPACE_ROUTE_ID = "/_app/$workspace";
 

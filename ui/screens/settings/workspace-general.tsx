@@ -25,6 +25,7 @@ import {
 import { useWorkspace } from "../../lib/workspace-context.js";
 import { MoveWorkspaceSection } from "./move-workspace-section.js";
 import { useOwnerIndexApi, type OwnerIndexApi } from "./owner-index-api.js";
+import { isBrowserDrive, isEmbedded } from "../../lib/mount.js";
 import { DeleteWorkspaceGroup } from "./workspace-exit.js";
 import { WorkspaceUpgradesGroup } from "./workspace-upgrades.js";
 import { t } from "../../strings/index.js";
@@ -100,18 +101,20 @@ export function WorkspaceGeneral(props: {
             }
           />
         </SettingsRow>
-        <SettingsRow
-          label={t("settings.workspace.slug")}
-          description={t("settings.workspace.slug.description")}
-          htmlFor="ws-slug"
-        >
-          <p
-            id="ws-slug"
-            className="text-sm wrap-anywhere text-muted-foreground"
+        {!isEmbedded() && (
+          <SettingsRow
+            label={t("settings.workspace.slug")}
+            description={t("settings.workspace.slug.description")}
+            htmlFor="ws-slug"
           >
-            {ws.slug}
-          </p>
-        </SettingsRow>
+            <p
+              id="ws-slug"
+              className="text-sm wrap-anywhere text-muted-foreground"
+            >
+              {ws.slug}
+            </p>
+          </SettingsRow>
+        )}
         <SettingsRow
           label={t("settings.workspace.appearance")}
           description={t("settings.workspace.appearance.description")}
@@ -226,15 +229,19 @@ export function WorkspaceGeneral(props: {
           owner={props.owner}
         />
       )}
-      <MoveWorkspaceSection workspace={props.workspace} role={props.role} />
-      <DeleteWorkspaceGroup
-        api={props.api}
-        workspaceId={props.workspace.header.id}
-        name={ws.name}
-        slug={ws.slug}
-        role={props.role}
-        onGone={props.onGone}
-      />
+      {!isEmbedded() && (
+        <MoveWorkspaceSection workspace={props.workspace} role={props.role} />
+      )}
+      {!isBrowserDrive() && (
+        <DeleteWorkspaceGroup
+          api={props.api}
+          workspaceId={props.workspace.header.id}
+          name={ws.name}
+          slug={ws.slug}
+          role={props.role}
+          onGone={props.onGone}
+        />
+      )}
     </SettingsPage>
   );
 }

@@ -5,6 +5,7 @@
 // drag of a row changes; projects missing from it follow, starred first, then
 // by name. Each row's ⋯ menu stars, hides or opens the project's settings.
 // Which projects are expanded is kept per device.
+import { isBrowserDrive } from "../lib/mount.js";
 import {
   closestCenter,
   type CollisionDetection,
@@ -164,18 +165,21 @@ export function WorkspaceNav() {
     <>
       <SidebarGroup>
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              asChild
-              isActive={at(`${paths.workspace(data.slug)}/inbox`)}
-            >
-              <Link to={routeTo("/$workspace/inbox")} params={ws}>
-                <Inbox />
-                <span>{t("sidebar.nav.inbox")}</span>
-                <InboxCountBadge workspaceId={data.workspaceId} />
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {/* Nobody else works in a drive that exists only here. */}
+          {!isBrowserDrive() && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={at(`${paths.workspace(data.slug)}/inbox`)}
+              >
+                <Link to={routeTo("/$workspace/inbox")} params={ws}>
+                  <Inbox />
+                  <span>{t("sidebar.nav.inbox")}</span>
+                  <InboxCountBadge workspaceId={data.workspaceId} />
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               asChild

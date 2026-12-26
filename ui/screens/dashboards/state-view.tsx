@@ -1,6 +1,7 @@
 // What a widget shows while it loads, when it fails, when it is stale and
 // when nothing matches (11 "Freshness and offline", "Permissions and
 // restricted projects").
+import { LOCALE } from "../../strings/dates.js";
 import type { ReactNode } from "react";
 import { Button } from "../../components/ui/button.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
@@ -83,7 +84,7 @@ export function StateView<T>(props: {
       {state.offline && (
         <p className="text-xs text-muted-foreground">
           {t("dashboards.offline", {
-            time: state.at.toLocaleTimeString([], {
+            time: state.at.toLocaleTimeString(LOCALE, {
               hour: "2-digit",
               minute: "2-digit",
             }),

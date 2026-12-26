@@ -24,6 +24,7 @@ const world = vi.hoisted(() => ({
 vi.mock("@powerhousedao/reactor-browser", async (original) => ({
   ...(await original<object>()),
   useRenownAuthAsync: () => world.auth,
+  useUser: () => ({ address: "0xa", profile: { username: "Olive" } }),
 }));
 vi.mock("../../ui/lib/drive-switchboard.js", () => ({
   useDriveSwitchboard: () => world.origin,
@@ -75,7 +76,10 @@ describe("opening a drive", () => {
     const openDrive = vi.spyOn(api, "openDrive");
     const { router } = open(api);
     await screen.findByText(APP);
-    expect(openDrive).toHaveBeenCalledExactlyOnceWith({ driveId: "d1" });
+    expect(openDrive).toHaveBeenCalledExactlyOnceWith({
+      driveId: "d1",
+      displayName: "Olive",
+    });
     expect(router.state.location.pathname).toBe("/d/web-team");
   });
 

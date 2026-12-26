@@ -14,7 +14,7 @@ import {
   globalStateOf,
   inputOf,
   operationTime,
-  signedByBot,
+  madeByBot,
   signerOf,
   type BotKeys,
 } from "../shared/index.js";
@@ -44,6 +44,7 @@ type PlanGlobal = {
 export type PlanIndexContext = {
   driveId: string;
   bot: BotKeys;
+  botAddresses: readonly string[];
   /** Ids of the issue's attachments whose refs are in `refs`. */
   attachmentIds(refs: readonly string[]): Promise<string[]>;
   /** The agent that signs with this app key, from the `agents` table. */
@@ -84,7 +85,7 @@ export async function indexPlan(
   const input = inputOf<Record<string, unknown>>(entry);
   const at = operationTime(entry);
   const signer = signerOf(entry);
-  const isBot = signedByBot(signer, context.bot, at);
+  const isBot = madeByBot(signer, context.bot, context.botAddresses, at);
   const agentId = isBot ? null : await context.agentId(signer.appKey);
   const actor = {
     kind: isBot ? "BOT" : agentId ? "AGENT" : "HUMAN",

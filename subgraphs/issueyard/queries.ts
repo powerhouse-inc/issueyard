@@ -26,6 +26,7 @@ import {
 } from "kysely";
 import { tsQuery, type DB } from "../../processors/issue-index/index.js";
 import { serverToday } from "../../processors/shared/index.js";
+import { argsHash, decodeCursor, encodeCursor } from "./cursor.js";
 import { fail, invalid, limit, notFound } from "./errors.js";
 
 export { tsQuery };
@@ -627,38 +628,6 @@ function base(db: IndexReader, scope: Scope, prepared: Prepared) {
 
 type Cursor = { h: string; k: unknown[] };
 
-/** A cursor as text that is safe in a URL; a browser has no Buffer. */
-function encodeCursor(cursor: Cursor): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(cursor));
-  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
-
-function decodeCursor(text: string): Cursor {
-  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes)) as Cursor;
-}
-
-/** Tells a cursor of one query from a cursor of another; it guards no secret. */
-export function argsHash(value: unknown): string {
-  let [a, b] = [0xdeadbeef, 0x41c6ce57];
-  for (const char of JSON.stringify(value) ?? "") {
-    const code = char.codePointAt(0)!;
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a =
-    Math.imul(a ^ (a >>> 16), 2246822507) ^
-    Math.imul(b ^ (b >>> 13), 3266489909);
-  b =
-    Math.imul(b ^ (b >>> 16), 2246822507) ^
-    Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
-}
-
 function sortTuple(prepared: Prepared) {
   const { value, empty } = orderingValue(prepared.query.ordering.field);
   return [
@@ -727,7 +696,7 @@ export async function listIssues(
   if (args.after) {
     let cursor: Cursor;
     try {
-      cursor = decodeCursor(args.after);
+      cursor = decodeCursor<Cursor>(args.after);
     } catch {
       return invalid("after", "The cursor isn't valid.");
     }
@@ -751,7 +720,7 @@ export async function listIssues(
   return {
     rows,
     endCursor: last
-      ? encodeCursor({
+      ? encodeCursor<Cursor>({
           h: hash,
           k: tuple.map((_, index) => last[`sort_${index}`]),
         })
@@ -921,7 +890,7 @@ export async function issueGroups(
     const group = entries[index];
     group.firstPage = {
       rows: row.ids.map((id) => byId.get(id)!),
-      endCursor: encodeCursor({
+      endCursor: encodeCursor<Cursor>({
         h: argsHash({
           query,
           groupKey: group.key,

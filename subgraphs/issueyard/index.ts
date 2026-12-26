@@ -371,7 +371,7 @@ export class IssueyardSubgraph extends Subgraph {
           ) as Promise<never>,
       }),
       schema.mutation("openDrive", {
-        args: { driveId: ph.PHID(required) },
+        args: { driveId: ph.PHID(required), displayName: ph.String() },
         type: ph.ref(OpenDriveResult, required),
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
@@ -383,7 +383,12 @@ export class IssueyardSubgraph extends Subgraph {
               () => false,
             );
           const { header } = await context.botRead.get(drive.fetchIdentifier);
-          return openDrive(context, header.id, canWrite) as Promise<never>;
+          return openDrive(
+            context,
+            header.id,
+            canWrite,
+            args.displayName,
+          ) as Promise<never>;
         },
       }),
       schema.mutation("createProject", {

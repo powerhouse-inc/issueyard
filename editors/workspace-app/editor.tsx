@@ -22,7 +22,8 @@ import {
   IndexApiError,
   type IndexApi,
 } from "../../ui/lib/index-api.js";
-import { localIndexApi } from "../../ui/lib/local-index-api.js";
+import { IndexGraphqlProvider } from "../../ui/lib/index-graphql.js";
+import { localIndex } from "../../ui/lib/local-index-api.js";
 import { embedApp } from "../../ui/lib/mount.js";
 import {
   IndexApiContext,
@@ -75,14 +76,19 @@ function OnServer(props: DriveProps & { server: string }) {
 function InBrowser(props: DriveProps) {
   const { db } = useRelationalDb();
   const address = useUser()?.address;
-  const api = useMemo(
+  const local = useMemo(
     () =>
       db && address
-        ? localIndexApi({ db: db as unknown as IRelationalDb, address })
+        ? localIndex({ db: db as unknown as IRelationalDb, address })
         : undefined,
     [db, address],
   );
-  return <OpenedDrive {...props} api={api} />;
+  const opened = <OpenedDrive {...props} api={local?.api} />;
+  return local ? (
+    <IndexGraphqlProvider send={local.graphql}>{opened}</IndexGraphqlProvider>
+  ) : (
+    opened
+  );
 }
 
 /** Opens the drive's workspace, set up on the first visit, and shows the app. */

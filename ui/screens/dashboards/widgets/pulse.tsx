@@ -1,3 +1,4 @@
+import { LOCALE } from "../../../strings/dates.js";
 import type { FilterSet } from "../../../../packages/filters/src/index.js";
 import { formatDate, t } from "../../../strings/index.js";
 import { useDashboardsApi, type PulseColumn } from "../api.js";
@@ -40,13 +41,13 @@ function cellStart(start: string, row: number, unit: string): Date {
 }
 
 const month = (date: Date) =>
-  new Intl.DateTimeFormat(undefined, { month: "short" }).format(date);
+  new Intl.DateTimeFormat(LOCALE, { month: "short" }).format(date);
 const weekday = (offset: number) =>
-  new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(
+  new Intl.DateTimeFormat(LOCALE, { weekday: "short" }).format(
     new Date(2026, 0, 5 + offset),
   );
 const hour = (date: Date) =>
-  new Intl.DateTimeFormat(undefined, { hour: "numeric" }).format(date);
+  new Intl.DateTimeFormat(LOCALE, { hour: "numeric" }).format(date);
 
 export function PulseWidget(props: WidgetProps) {
   const { values, context } = props;

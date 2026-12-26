@@ -427,7 +427,11 @@ export interface IndexApi {
     slug: string;
   }): Promise<CreateWorkspaceResult>;
   /** The drive's workspace, set up on the first visit (18 `openDrive`). */
-  openDrive(input: { driveId: string }): Promise<OpenDriveResult>;
+  openDrive(input: {
+    driveId: string;
+    /** The caller's name, for a server that can't ask Renown. */
+    displayName?: string | null;
+  }): Promise<OpenDriveResult>;
   createProject(input: {
     workspaceId: string;
     key: string;
@@ -587,7 +591,7 @@ export const INDEX_OPERATIONS = {
   forceUpgrade: `mutation ForceUpgrade($workspaceId: PHID!, $documentType: String!) { forceUpgrade(workspaceId: $workspaceId, documentType: $documentType) { upgraded failed } }`,
   invite: `query Invite($token: String!) { invite(token: $token) { state workspaceName workspaceIcon workspaceColor role inviterName } }`,
   serverInfo: `query ServerInfo { serverInfo { version minimumClientVersion appKey trustedTeamMode } }`,
-  openDrive: `mutation OpenDrive($driveId: PHID!) { openDrive(driveId: $driveId) { workspaceId driveId slug role } }`,
+  openDrive: `mutation OpenDrive($driveId: PHID!, $displayName: String) { openDrive(driveId: $driveId, displayName: $displayName) { workspaceId driveId slug role } }`,
   createWorkspace: `mutation CreateWorkspace($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { workspaceId driveId slug } }`,
   createProject: `mutation CreateProject($input: CreateProjectInput!) { createProject(input: $input) { projectId driveId key } }`,
   setProjectKey: `mutation SetProjectKey($workspaceId: PHID!, $projectId: PHID!, $key: String!) { setProjectKey(workspaceId: $workspaceId, projectId: $projectId, key: $key) }`,

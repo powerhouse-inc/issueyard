@@ -109,6 +109,19 @@ export function signedByBot(signer: Signer, bot: BotKeys, at: Date): boolean {
   );
 }
 
+/**
+ * Whether the bot made an operation, rather than a person with the bot's
+ * key. In a drive that exists only in a browser the two share one key: there
+ * the bot has no address, and what the user does carries theirs.
+ */
+export const madeByBot = (
+  signer: Signer,
+  bot: BotKeys,
+  botAddresses: readonly string[],
+  at: Date,
+): boolean =>
+  signedByBot(signer, bot, at) && (botAddresses.length > 0 || !signer.address);
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

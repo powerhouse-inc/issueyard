@@ -1,3 +1,4 @@
+import { LOCALE } from "../../../strings/dates.js";
 import { useState, type KeyboardEvent } from "react";
 import type { FilterSet } from "../../../../packages/filters/src/index.js";
 import {
@@ -19,7 +20,7 @@ const HATCH =
   "repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in oklab, var(--background) 70%, transparent) 3px 5px)";
 
 const monthOf = (day: string) =>
-  new Intl.DateTimeFormat(undefined, {
+  new Intl.DateTimeFormat(LOCALE, {
     month: "short",
     timeZone: "UTC",
   }).format(new Date(`${day}T00:00:00Z`));

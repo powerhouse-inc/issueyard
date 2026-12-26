@@ -1,4 +1,4 @@
-// Dates and relative times in the viewer's locale (17 "UI strings"). A
+// Dates and relative times in the app's language (17 "UI strings"). A
 // calendar date (`startDate`, `dueDate`) is `YYYY-MM-DD` with no time or time
 // zone, so it is read as that day in the viewer's time zone.
 
@@ -6,9 +6,8 @@ export type DateInput = Date | string;
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function viewerLocale(): string | undefined {
-  return typeof navigator === "undefined" ? undefined : navigator.language;
-}
+/** The language of every string of the app, so its dates and numbers match them. */
+export const LOCALE = "en";
 
 export function toDate(value: DateInput): Date {
   if (value instanceof Date) return value;
@@ -18,7 +17,7 @@ export function toDate(value: DateInput): Date {
 }
 
 function dayFormat(showYear: boolean, locale?: string) {
-  return new Intl.DateTimeFormat(locale ?? viewerLocale(), {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
     month: "short",
     day: "numeric",
     year: showYear ? "numeric" : undefined,
@@ -39,7 +38,7 @@ export function formatDate(
 
 /** "Dec 4, 2026, 4:12 PM". */
 export function formatDateTime(value: Date | string, locale?: string): string {
-  return new Intl.DateTimeFormat(locale ?? viewerLocale(), {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
@@ -47,7 +46,7 @@ export function formatDateTime(value: Date | string, locale?: string): string {
 
 /** "Fri, Dec 4, 2026": the weekday and the year are always shown. */
 export function formatLongDate(value: DateInput, locale?: string): string {
-  return new Intl.DateTimeFormat(locale ?? viewerLocale(), {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -87,7 +86,7 @@ export function formatRelative(
   locale?: string,
 ): string {
   const seconds = Math.round((toDate(value).getTime() - now.getTime()) / 1000);
-  const format = new Intl.RelativeTimeFormat(locale ?? viewerLocale(), {
+  const format = new Intl.RelativeTimeFormat(locale ?? LOCALE, {
     numeric: "auto",
     style: "narrow",
   });
@@ -107,14 +106,14 @@ export function formatRelativeDay(
 ): string {
   const day = (date: Date) =>
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  return new Intl.RelativeTimeFormat(locale ?? viewerLocale(), {
+  return new Intl.RelativeTimeFormat(locale ?? LOCALE, {
     numeric: "auto",
   }).format((day(toDate(value)) - day(now)) / (24 * 3600 * 1000), "day");
 }
 
 /** "4:12 PM". */
 export function formatTime(value: DateInput, locale?: string): string {
-  return new Intl.DateTimeFormat(locale ?? viewerLocale(), {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
     timeStyle: "short",
   }).format(toDate(value));
 }
@@ -142,7 +141,7 @@ export function formatElapsed(
       const count = Math.floor(left / size);
       left -= count * size;
       if (count === 0) return [];
-      return new Intl.NumberFormat(locale ?? viewerLocale(), {
+      return new Intl.NumberFormat(locale ?? LOCALE, {
         style: "unit",
         unit,
         unitDisplay: "narrow",

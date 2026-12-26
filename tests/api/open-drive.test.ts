@@ -63,11 +63,15 @@ async function ok<T>(sent: ReturnType<typeof send<T>>): Promise<T> {
   return data!;
 }
 
-const open = (driveId: string, caller: TestIdentity) =>
+const open = (
+  driveId: string,
+  caller: TestIdentity,
+  displayName: string | null = null,
+) =>
   send<Opened>(
     "/issueyard",
-    `mutation ($driveId: PHID!) { openDrive(driveId: $driveId) { workspaceId driveId slug role } }`,
-    { driveId },
+    `mutation ($driveId: PHID!, $displayName: String) { openDrive(driveId: $driveId, displayName: $displayName) { workspaceId driveId slug role } }`,
+    { driveId, displayName },
     caller,
   );
 
@@ -234,6 +238,22 @@ describe("openDrive", () => {
       bob,
     );
     expect(refused.errors[0]?.extensions?.code).toBe("FORBIDDEN");
+  }, 60_000);
+
+  it("names a member who opened the drive before their name was known", async () => {
+    const driveId = await newDrive(alice, "Names");
+    const { workspaceId } = (await ok(open(driveId, alice))).openDrive;
+    const name = async () =>
+      (
+        (await switchboard.client.read.get(workspaceId)).state as unknown as {
+          global: { members: { displayName?: string | null }[] };
+        }
+      ).global.members.map((member) => member.displayName);
+    await ok(open(driveId, alice, "Alice A."));
+    expect(await name()).toEqual(["Alice A."]);
+    // A name somebody already has stays.
+    await ok(open(driveId, alice, "Someone else"));
+    expect(await name()).toEqual(["Alice A."]);
   }, 60_000);
 
   it("uses a workspace document somebody added by hand, and gives a second drive of the same name its own slug", async () => {

@@ -19,6 +19,8 @@ import * as plans from "../../subgraphs/issueyard/plans.js";
 import * as queries from "../../subgraphs/issueyard/queries.js";
 import { CLIENT_VERSION } from "./client-gate.js";
 import { IndexApiError, type IndexApi } from "./index-api.js";
+import type { IndexGraphql } from "./index-graphql.js";
+import { localIndexGraphql } from "./local-index-graphql.js";
 
 type Mutable = { -readonly [K in keyof IndexApi]?: IndexApi[K] };
 
@@ -32,11 +34,11 @@ function asApiError(error: unknown): unknown {
     : error;
 }
 
-export function localIndexApi(options: {
+export function localIndex(options: {
   db: IRelationalDb;
   /** The signed-in user. */
   address: string;
-}): IndexApi {
+}): { api: IndexApi; graphql: IndexGraphql } {
   const caller = options.address.toLowerCase();
   const index = IssueIndex.query("index", options.db) as queries.IndexReader;
   const context = (): admin.AdminContext => {
@@ -75,7 +77,8 @@ export function localIndexApi(options: {
         appKey: browserHost().key,
         trustedTeamMode: true,
       }),
-    openDrive: ({ driveId }) => openDrive(context(), driveId, true),
+    openDrive: ({ driveId, displayName }) =>
+      openDrive(context(), driveId, true, displayName),
     createProject: (input) =>
       admin.createProject(context(), input) as Promise<never>,
     setProjectKey: (input) =>
@@ -174,7 +177,7 @@ export function localIndexApi(options: {
     },
   };
   // What only a server does, such as invites and devices, says so.
-  return new Proxy(api, {
+  const whole = new Proxy(api, {
     get(target, name: keyof IndexApi) {
       const method = target[name] as ((input: never) => unknown) | undefined;
       if (name === "watchChanges") return method;
@@ -192,4 +195,5 @@ export function localIndexApi(options: {
       };
     },
   }) as IndexApi;
+  return { api: whole, graphql: localIndexGraphql({ index, scope }) };
 }

@@ -38,6 +38,7 @@ import {
   globalStateOf,
   inputOf,
   operationTime,
+  madeByBot,
   signedByBot,
   signerOf,
   type BotKeys,
@@ -548,7 +549,7 @@ export class Projection {
           agents: storedSessions(before.agent_sessions),
         }
       : null;
-    const isBot = signedByBot(signer, workspace.bot, at);
+    const isBot = madeByBot(signer, workspace.bot, workspace.botAddresses, at);
     const agentId = isBot
       ? undefined
       : await agentOfKey(this.db, workspace.id, signer.appKey);
@@ -960,6 +961,7 @@ export class Projection {
     await indexPlan(this.db, entry, {
       driveId,
       bot: workspace.bot,
+      botAddresses: workspace.botAddresses,
       attachmentIds: async (refs) => {
         const wanted = new Set(refs);
         return ((await issue())?.attachments ?? [])

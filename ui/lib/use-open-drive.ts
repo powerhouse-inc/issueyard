@@ -1,4 +1,4 @@
-import { useRenownAuthAsync } from "@powerhousedao/reactor-browser";
+import { useRenownAuthAsync, useUser } from "@powerhousedao/reactor-browser";
 import { useCallback, useEffect, useState } from "react";
 import type { IndexApi } from "./index-api.js";
 
@@ -29,10 +29,11 @@ export function useOpenDrive(
     { driveId: string; error?: unknown } | undefined
   >(() => (opened.has(driveId) ? { driveId } : undefined));
   const signedIn = auth.state === "authenticated";
+  const displayName = useUser()?.profile?.username ?? null;
   useEffect(() => {
     if (!api || !signedIn || result?.driveId === driveId) return;
     let current = true;
-    api.openDrive({ driveId }).then(
+    api.openDrive({ driveId, displayName }).then(
       () => {
         opened.add(driveId);
         if (current) setResult({ driveId });
@@ -44,7 +45,7 @@ export function useOpenDrive(
     return () => {
       current = false;
     };
-  }, [api, signedIn, driveId, result]);
+  }, [api, signedIn, displayName, driveId, result]);
   const retry = useCallback(() => setResult(undefined), []);
 
   if (auth.state === "resolving") return { step: "opening" };

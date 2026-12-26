@@ -1,3 +1,4 @@
+import { LOCALE } from "../../../strings/dates.js";
 import { Bot } from "lucide-react";
 import { Fragment } from "react";
 import { memberLabel } from "../../../../document-models/shared/handles.js";
@@ -27,7 +28,10 @@ export function dayHeading(at: string, now = new Date()): string {
 }
 
 const timeOfDay = (at: string) =>
-  new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  new Date(at).toLocaleTimeString(LOCALE, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 export function ActivityFeedWidget(props: WidgetProps) {
   const { values, context, actions } = props;

@@ -7,6 +7,7 @@
  */
 import type { Action, PHDocument } from "document-model";
 import { Account } from "../../document-models/account/index.js";
+import { displayNameOf } from "../../document-models/shared/display-name.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import { Workspace } from "../../document-models/workspace/index.js";
 import { dropSlug, reserveSlug } from "../../processors/allocator/index.js";
@@ -99,6 +100,7 @@ async function setUp(
   context: AdminContext,
   drive: PHDocument,
   found: FoundWorkspace | undefined,
+  displayName: string | null,
 ): Promise<OpenedDrive> {
   // With roles enforced, a drive needs its policy from birth (04), and only
   // `createWorkspace` gives it one.
@@ -150,7 +152,7 @@ async function setUp(
           context,
           [],
           context.caller,
-          home?.displayName,
+          home?.displayName ?? displayName,
         ),
         at: stamp,
       }),
@@ -203,6 +205,7 @@ async function join(
   context: AdminContext,
   driveId: string,
   found: { id: string; state: WorkspaceState },
+  displayName: string | null,
 ): Promise<void> {
   await requireServer(context);
   const roster = await rosterActions(context);
@@ -218,7 +221,7 @@ async function join(
           context,
           found.state.members,
           context.caller,
-          null,
+          displayName,
         ),
         at: context.now().toISOString(),
       }),
@@ -236,7 +239,10 @@ export async function openDrive(
   caller: AdminContext,
   driveId: string,
   canWrite: boolean,
+  /** The name the caller goes by, for a server that can't ask Renown. */
+  name?: string | null,
 ): Promise<OpenedDrive> {
+  const displayName = name ? displayNameOf(name) : null;
   const context: AdminContext = {
     ...caller,
     clients: { ...caller.clients, read: caller.botRead },
@@ -246,16 +252,34 @@ export async function openDrive(
     const found = await workspaceIn(context, driveId);
     if (!found?.state) {
       if (!canWrite) forbidden("MEMBER");
-      return setUp(context, await context.botRead.get(driveId), found);
+      return setUp(
+        context,
+        await context.botRead.get(driveId),
+        found,
+        displayName,
+      );
     }
     const { id, state } = found;
     if (state.switchboard.appKey !== context.host.key)
       fail("NOT_OWNER", "Another Switchboard runs this workspace.");
     let role = await roleOf(context, state);
     if (!role && canWrite && (await trustedTeam(context))) {
-      await join(context, driveId, { id, state });
+      await join(context, driveId, { id, state }, displayName);
       role = "MEMBER";
     }
+    // Someone who joined before their name was known gets it now.
+    const member = state.members.find(
+      (each) => each.address.toLowerCase() === context.caller,
+    );
+    if (member && !member.displayName && displayName)
+      await run(context, id, [
+        Workspace.actions.upsertMemberProfile({
+          profile: { ...member, displayName } as never,
+          at: context.now().toISOString(),
+        }),
+      ]).catch((error: unknown) =>
+        console.warn(`Couldn't name a member: ${String(error)}`),
+      );
     return { workspaceId: id, driveId, slug: state.slug, role };
   });
 }
