@@ -58,6 +58,7 @@ const COLUMNS: Record<(typeof TABLES)[number], string[]> = {
     "origin_json",
     "created_at",
   ],
+  drive_addresses: ["workspace_id", "url"],
 };
 
 describe("agent gateway tables", () => {

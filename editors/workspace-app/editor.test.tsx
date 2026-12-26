@@ -76,6 +76,7 @@ describe("opening a drive", () => {
     expect(openDrive).toHaveBeenCalledExactlyOnceWith({
       driveId: "d1",
       displayName: "Olive",
+      appUrl: `${window.location.origin}${window.location.pathname}`,
     });
     expect(router.state.location.pathname).toBe("/d/web-team");
   });

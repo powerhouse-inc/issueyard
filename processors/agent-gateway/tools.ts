@@ -4,6 +4,7 @@
  * ([Signing writes](writes.ts)). `finish` turns a committed batch into the
  * tool's result.
  */
+import { driveAddress } from "./drive-address.js";
 import type { IProcessorDispatch } from "@powerhousedao/shared/processors";
 import { generateId, type Action } from "document-model";
 import { Issue } from "../../document-models/issue/index.js";
@@ -115,7 +116,11 @@ export function revisionIdOf(ctx: Ctx, fresh: () => string): string {
   return ctx.session.revisionId ?? fresh();
 }
 
-export const base = (ctx: Ctx) => connectBase(ctx.deps.origin);
+/** What the app's paths follow: the drive's page and `#`, or our own Connect. */
+export const base = (ctx: Ctx) => {
+  const drive = driveAddress(ctx.session.workspace.id);
+  return drive ? `${drive}#` : connectBase(ctx.deps.origin);
+};
 
 /**
  * Whether the agent's member may read the project (04 "Restricted

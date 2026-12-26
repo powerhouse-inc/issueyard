@@ -39,7 +39,7 @@ import { inboxEntries, watchSync } from "./inbox.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
-import { openDrive } from "./open-drive.js";
+import { openDrive, type OpenedDrive } from "./open-drive.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
 import { lookupRenownProfile } from "./renown-read-model.js";
 import { noteGitHubActivity } from "../../processors/github-sync/index.js";
@@ -54,6 +54,11 @@ import { ModelUpgrades, upgradeStore } from "./upgrade-gate.js";
 import { sharing, sharingStarted } from "../../processors/sharing/index.js";
 import {
   agentLastUsed,
+  driveAddress,
+  gateway,
+  gatewayStarted,
+  readDriveAddress,
+  setDriveAddress,
   tailnet,
 } from "../../processors/agent-gateway/index.js";
 import { delegationHeld } from "./agent-delegation.js";
@@ -100,6 +105,20 @@ type Request = Parameters<IssueyardSubgraph["clientsOf"]>[0] & {
 function callerOf(request: Request): string {
   const address = request?.user?.address;
   return address ? address.toLowerCase() : unauthenticated();
+}
+
+/** Keeps where the caller's Connect shows the drive, for the links agents get. */
+async function rememberAddress(
+  request: Request,
+  opened: OpenedDrive,
+  appUrl: string | null | undefined,
+) {
+  if (!appUrl || !opened.role || !gatewayStarted()) return;
+  const url = readDriveAddress(appUrl, header(request, "origin"));
+  if (!url) return;
+  const manages = opened.role === "OWNER" || opened.role === "ADMIN";
+  if (!manages && driveAddress(opened.workspaceId)) return;
+  await setDriveAddress((await gateway()).db, opened.workspaceId, url);
 }
 
 function header(request: Request, name: string): string | undefined {
@@ -371,7 +390,11 @@ export class IssueyardSubgraph extends Subgraph {
           ) as Promise<never>,
       }),
       schema.mutation("openDrive", {
-        args: { driveId: ph.PHID(required), displayName: ph.String() },
+        args: {
+          driveId: ph.PHID(required),
+          displayName: ph.String(),
+          appUrl: ph.String(),
+        },
         type: ph.ref(OpenDriveResult, required),
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
@@ -383,7 +406,14 @@ export class IssueyardSubgraph extends Subgraph {
               () => false,
             );
           const { header } = await context.botRead.get(drive.fetchIdentifier);
-          return openDrive(context, header.id, canWrite, args.displayName);
+          const opened = await openDrive(
+            context,
+            header.id,
+            canWrite,
+            args.displayName,
+          );
+          await rememberAddress(request as Request, opened, args.appUrl);
+          return opened;
         },
       }),
       schema.mutation("createProject", {

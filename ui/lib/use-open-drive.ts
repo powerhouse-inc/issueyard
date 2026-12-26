@@ -33,7 +33,8 @@ export function useOpenDrive(
   useEffect(() => {
     if (!api || !signedIn || result?.driveId === driveId) return;
     let current = true;
-    api.openDrive({ driveId, displayName }).then(
+    const appUrl = `${window.location.origin}${window.location.pathname}`;
+    api.openDrive({ driveId, displayName, appUrl }).then(
       () => {
         opened.add(driveId);
         if (current) setResult({ driveId });

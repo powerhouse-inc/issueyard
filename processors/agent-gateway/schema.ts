@@ -61,9 +61,15 @@ export interface AgentExternalRefsTable {
   workspace_id: string;
 }
 
+export interface DriveAddressesTable {
+  url: string;
+  workspace_id: string;
+}
+
 export interface DB {
   agent_calls: AgentCallsTable;
   agent_external_refs: AgentExternalRefsTable;
   agent_pairings: AgentPairingsTable;
+  drive_addresses: DriveAddressesTable;
   prepared_writes: PreparedWritesTable;
 }

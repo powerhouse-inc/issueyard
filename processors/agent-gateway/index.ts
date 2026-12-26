@@ -5,6 +5,11 @@ export {
   gatewayStarted,
   resetPairingLimits,
 } from "./factory.js";
+export {
+  driveAddress,
+  readDriveAddress,
+  setDriveAddress,
+} from "./drive-address.js";
 export { movesWithWorkspace } from "./external-refs.js";
 export { AgentGateway } from "./processor.js";
 export { agentLastUsed } from "./last-used.js";

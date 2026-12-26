@@ -7,13 +7,15 @@ import { sql } from "kysely";
  * tables", 10). `agent_calls` is the audit log the index reads for
  * `agents.lastUsedAt`. Pairings and prepared batches are transient.
  * `agent_external_refs` holds the `externalRef` of agent-created issues,
- * which the frozen issue model can't (10 "External refs").
+ * which the frozen issue model can't (10 "External refs"). `drive_addresses`
+ * holds where Connect shows a workspace's drive, for the links agents get.
  */
 export const TABLES = [
   "agent_pairings",
   "agent_calls",
   "prepared_writes",
   "agent_external_refs",
+  "drive_addresses",
 ] as const;
 
 const ID = "varchar(255)";
@@ -110,6 +112,12 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
     .createIndex("agent_external_refs_prepare")
     .on("agent_external_refs")
     .column("prepare_id")
+    .ifNotExists()
+    .execute();
+  await db.schema
+    .createTable("drive_addresses")
+    .addColumn("workspace_id", ID, (col) => col.primaryKey())
+    .addColumn("url", "text", (col) => col.notNull())
     .ifNotExists()
     .execute();
 }
