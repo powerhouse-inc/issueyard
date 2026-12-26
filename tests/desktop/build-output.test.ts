@@ -47,7 +47,7 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)("the desktop build", () => {
     buildDesktopStack();
   }, 600_000);
 
-  it("offers other Connects no routes: no connect-routes.js, no connectRoutes, no ui/ code", () => {
+  it("offers other Connects no routes: no connect-routes.js, no connectRoutes", () => {
     expect(existsSync(path.join(browserDist, "connect-routes.js"))).toBe(false);
     expect(
       readFileSync(
@@ -57,7 +57,8 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)("the desktop build", () => {
     ).not.toContain("connectRoutes");
     const roots = browserSourceRoots();
     expect(roots).toContain("document-models");
-    expect(roots).not.toContain("ui");
+    // The drive editor is the app (editors/workspace-app/).
+    expect(roots).toContain("ui");
   });
 
   it(
