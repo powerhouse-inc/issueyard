@@ -13,6 +13,7 @@ import { automationFactoryBuilder } from "../../processors/automation/index.js";
 import { githubSyncFactoryBuilder } from "../../processors/github-sync/index.js";
 import { notifierFactoryBuilder } from "../../processors/notifier/index.js";
 import { sharingFactoryBuilder } from "../../processors/sharing/index.js";
+import { webhooksFactoryBuilder } from "../../processors/webhooks/index.js";
 import { processorFactoryBuilders } from "../../processors/switchboard.js";
 import {
   IssueIndex,
@@ -58,6 +59,7 @@ describe("processors", () => {
       githubSyncFactoryBuilder,
       notifierFactoryBuilder,
       sharingFactoryBuilder,
+      webhooksFactoryBuilder,
     ]);
     const records = [];
     for (const builder of processorFactoryBuilders) {
@@ -79,6 +81,7 @@ describe("processors", () => {
       { id: "agent-gateway", startFrom: "current", replayState: "latest" },
       { id: "github-sync", startFrom: "current", replayState: "latest" },
       { id: "notifier", startFrom: "current", replayState: "exact" },
+      { id: "webhooks", startFrom: "current", replayState: "exact" },
     ]);
     const manifest = JSON.parse(
       readFileSync(join(REPO, "powerhouse.manifest.json"), "utf8"),
@@ -93,6 +96,7 @@ describe("processors", () => {
       "issue-index",
       "notifier",
       "sharing",
+      "webhooks",
     ]);
 
     // A code change in Vetra drops the cursors and replays every operation.
