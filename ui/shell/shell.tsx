@@ -16,6 +16,7 @@ import { Header } from "./header.js";
 import { HostKeyNotice } from "./host-key-notice.js";
 import { NameGate } from "./name-gate.js";
 import { PairAgentArrival } from "./pair-agent-arrival.js";
+import { cn } from "../lib/utils.js";
 import { RememberAccount } from "./session-gate.js";
 import { StartTasks } from "./start-tasks.js";
 import { UpdateTakeOver } from "./sidebar-update.js";
@@ -44,7 +45,9 @@ export function Shell(props: { children: ReactNode }) {
           <TooltipProvider>
             <SidebarProvider
               defaultOpen={sidebarOpenAtStart()}
-              className="h-svh min-h-0"
+              // In a drive, Connect's bar at the bottom of a phone takes part
+              // of the window, so the app fills its box instead.
+              className={cn("min-h-0", isEmbedded() ? "h-full" : "h-svh")}
             >
               <AppSidebar />
               <div

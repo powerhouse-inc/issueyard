@@ -120,8 +120,11 @@ export function WorkspaceMembers(props: {
         </p>
       )}
       {(isEmbedded() || desktopOwned(props.workspace)) && (
-        <p className="flex h-9 items-center gap-2 rounded-md bg-muted px-4 text-xs">
-          <Info aria-hidden className="size-3.5 text-muted-foreground" />
+        <p className="flex min-h-9 items-center gap-2 rounded-md bg-muted px-4 py-2 text-xs">
+          <Info
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
           {t(
             isBrowserDrive()
               ? "embedded.members.browser"
