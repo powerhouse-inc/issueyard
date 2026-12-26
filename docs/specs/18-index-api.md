@@ -280,7 +280,8 @@ type InvitePreview { state: InviteState! workspaceName: String workspaceIcon: St
 type ServerInfo {
   version: String! minimumClientVersion: String!
   appKey: String!                       # this Switchboard's did:key
-  trustedTeamMode: Boolean!             # roles are advisory (04, D21)
+  trustedTeamMode: Boolean!             # the documents carry no policy (04, D21)
+  rolesEnforced: Boolean!               # their policies or the permission tables enforce the roles
   desktopApp: Boolean!                  # the desktop app's window serves this Switchboard (15 "Links open in the app")
 }
 

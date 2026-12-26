@@ -18,3 +18,21 @@ export function useTrustedTeam(api: IndexApi | undefined): boolean {
   }, [api]);
   return trusted;
 }
+
+/** Whether the roles are only advice: nothing on this Switchboard enforces them. */
+export function useAdvisoryRoles(api: IndexApi | undefined): boolean {
+  const [advisory, setAdvisory] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api?.serverInfo().then(
+      (info) => {
+        if (live) setAdvisory(!info.rolesEnforced);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  return advisory;
+}

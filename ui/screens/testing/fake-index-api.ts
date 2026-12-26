@@ -283,6 +283,7 @@ export class FakeIndexApi implements IndexApi {
       minimumClientVersion: this.minimumClientVersion,
       appKey: "did:key:bot",
       trustedTeamMode: false,
+      rolesEnforced: true,
     }));
   }
   createWorkspace(input: Input<"createWorkspace">) {

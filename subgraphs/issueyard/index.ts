@@ -1,4 +1,5 @@
 import {
+  AuthorizationPolicy,
   Subgraph,
   type SchemaBuilder,
   type ScopedRouteHandle,
@@ -30,6 +31,7 @@ import {
   readRosterOperations,
   RosterSync,
   type OwnedWorkspace,
+  type RolesInTables,
 } from "./roster-sync.js";
 import { withClientGate } from "./client-version.js";
 import { fail, unauthenticated } from "./errors.js";
@@ -39,6 +41,7 @@ import { inboxEntries, watchSync } from "./inbox.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
+import { DocumentAccess, type DriveDocument } from "./document-access.js";
 import { openDrive, type OpenedDrive } from "./open-drive.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
 import { lookupRenownProfile } from "./renown-read-model.js";
@@ -145,12 +148,16 @@ function packageVersion(): string {
 }
 
 /** `serverInfo`, and `publicServerInfo` of the public subgraph. */
-export function serverInfo(trustedTeamMode = false) {
+export function serverInfo(
+  trustedTeamMode = false,
+  rolesEnforced = !trustedTeamMode,
+) {
   return {
     version: packageVersion(),
     minimumClientVersion: minimumClientVersion(),
     appKey: hostIdentity()?.key ?? "",
     trustedTeamMode,
+    rolesEnforced,
     desktopApp: process.env.ISSUEYARD_DESKTOP_SHELL === "1",
   };
 }
@@ -160,6 +167,9 @@ const openChanges = new WeakSet<object>();
 
 /** Shared by an `indexChanges` iterator and its loop, so return() can stop the loop. */
 type Control = { stopped: boolean; owned: boolean; wake?: () => void };
+
+/** What the tables hold of the roles; a restart in one process brings new tables. */
+let documentAccess: { tables: unknown; access: DocumentAccess } | undefined;
 
 let rosterSync:
   | { job: RosterSync; tables: unknown; unsubscribe: () => void }
@@ -348,13 +358,16 @@ export class IssueyardSubgraph extends Subgraph {
       }),
       schema.query("serverInfo", {
         type: ph.ref(ServerInfo, required),
-        resolve: async ({ subgraph }) =>
-          serverInfo(
-            await admin.probeTrustedTeam(
-              subgraph.reactorClient,
-              hostIdentity()?.key ?? "",
-            ),
-          ),
+        resolve: async ({ subgraph }) => {
+          const trusted = await admin.probeTrustedTeam(
+            subgraph.reactorClient,
+            hostIdentity()?.key ?? "",
+          );
+          return serverInfo(
+            trusted,
+            !trusted || !!(await subgraph.rolesInTables()),
+          );
+        },
       }),
       schema.query("githubConflictCounts", {
         args: {
@@ -412,7 +425,7 @@ export class IssueyardSubgraph extends Subgraph {
             canWrite,
             args.displayName,
           );
-          await rememberAddress(request as Request, opened, args.appUrl);
+          await rememberAddress(request, opened, args.appUrl);
           return opened;
         },
       }),
@@ -725,6 +738,7 @@ export class IssueyardSubgraph extends Subgraph {
       now: () => new Date(),
       ids: admin.randomIds,
       lookupProfile: lookupRenownProfile,
+      roles: () => this.rolesInTables(),
     };
   }
 
@@ -847,6 +861,47 @@ export class IssueyardSubgraph extends Subgraph {
     return owned;
   }
 
+  /**
+   * The roles in the permission tables, where the tables decide per document
+   * and the reactor enforces no policies.
+   */
+  async rolesInTables(): Promise<RolesInTables | undefined> {
+    const tables = this.documentPermissionService;
+    const host = hostIdentity();
+    if (
+      !tables ||
+      !host ||
+      this.authorizationService.config.policy !==
+        AuthorizationPolicy.DOCUMENT_PERMISSIONS ||
+      !(await admin.probeTrustedTeam(this.reactorClient, host.key))
+    )
+      return undefined;
+    if (documentAccess?.tables !== tables)
+      documentAccess = {
+        tables,
+        access: new DocumentAccess(tables, host.address ?? host.key),
+      };
+    return {
+      access: documentAccess.access,
+      documents: async (driveId) => {
+        const documents: DriveDocument[] = [];
+        for (let cursor = ""; ;) {
+          const page = await this.readClient.drives.listNodes(
+            driveId,
+            undefined,
+            { cursor, limit: 1000 },
+          );
+          for (const node of page.results) {
+            const type = (node as { documentType?: string }).documentType;
+            if (type) documents.push({ id: node.id, type });
+          }
+          if (!page.nextCursor) return documents;
+          cursor = page.nextCursor;
+        }
+      },
+    };
+  }
+
   /** Starts the process's one roster sync job, when the tables exist. */
   private startRosterSync(): void {
     const tables = this.documentPermissionService;
@@ -860,11 +915,26 @@ export class IssueyardSubgraph extends Subgraph {
       warn: (line) => console.warn(line),
       ownedWorkspaces: () => this.ownedWorkspaces(),
       operations: (rosterId) => readRosterOperations(read, rosterId),
+      roles: () => this.rolesInTables(),
     });
+    // A document somebody just made waits a moment for its roles.
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const stopIndex = onIndexChanged(() => {
+      waiting ??= setTimeout(() => {
+        waiting = undefined;
+        void job.request();
+      }, 2_000);
+      waiting.unref?.();
+    });
+    const stopRosters = onRosterOperation(() => void job.request());
     rosterSync = {
       job,
       tables,
-      unsubscribe: onRosterOperation(() => void job.request()),
+      unsubscribe: () => {
+        stopRosters();
+        stopIndex();
+        clearTimeout(waiting);
+      },
     };
     job.start();
   }

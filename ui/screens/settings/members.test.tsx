@@ -51,6 +51,7 @@ function trusted(api: FakeIndexApi, on: boolean) {
       minimumClientVersion: "1.0.0",
       appKey: "did:key:bot",
       trustedTeamMode: on,
+      rolesEnforced: !on,
     });
 }
 
@@ -294,7 +295,7 @@ describe("trusted-team mode in the UI", () => {
         role="owner"
         me={ALICE}
         api={api}
-        trustedTeam={on}
+        advisory={on}
       />
     );
     const { rerender } = render(members(true));

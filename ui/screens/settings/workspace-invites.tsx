@@ -102,7 +102,7 @@ export function WorkspaceInvites(props: {
   useEffect(() => {
     if (!manageable) return;
     api.serverInfo().then(
-      (info) => setTrusted(info.trustedTeamMode),
+      (info) => setTrusted(!info.rolesEnforced),
       () => undefined,
     );
   }, [manageable, api]);

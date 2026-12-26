@@ -187,6 +187,7 @@ describe("Settings → Invites & roles", () => {
         minimumClientVersion: "1.0.0",
         appKey: "k",
         trustedTeamMode: true,
+        rolesEnforced: false,
       });
     render(
       <WorkspaceInvites

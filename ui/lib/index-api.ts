@@ -163,6 +163,8 @@ export type ServerInfo = {
   minimumClientVersion: string;
   appKey: string;
   trustedTeamMode: boolean;
+  /** Something enforces the roles, so guests exist and the roles aren't only advice. */
+  rolesEnforced: boolean;
 };
 
 export type CreateWorkspaceResult = {
@@ -592,7 +594,7 @@ export const INDEX_OPERATIONS = {
   pendingUpgrades: `query PendingUpgrades($workspaceId: PHID!) { pendingUpgrades(workspaceId: $workspaceId) { documentType toVersion release documents failed blockingDevices { switchboardKey label accountAddress clientVersion } } }`,
   forceUpgrade: `mutation ForceUpgrade($workspaceId: PHID!, $documentType: String!) { forceUpgrade(workspaceId: $workspaceId, documentType: $documentType) { upgraded failed } }`,
   invite: `query Invite($token: String!) { invite(token: $token) { state workspaceName workspaceIcon workspaceColor role inviterName } }`,
-  serverInfo: `query ServerInfo { serverInfo { version minimumClientVersion appKey trustedTeamMode } }`,
+  serverInfo: `query ServerInfo { serverInfo { version minimumClientVersion appKey trustedTeamMode rolesEnforced } }`,
   openDrive: `mutation OpenDrive($driveId: PHID!, $displayName: String, $appUrl: String) { openDrive(driveId: $driveId, displayName: $displayName, appUrl: $appUrl) { workspaceId driveId slug role } }`,
   createWorkspace: `mutation CreateWorkspace($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { workspaceId driveId slug } }`,
   createProject: `mutation CreateProject($input: CreateProjectInput!) { createProject(input: $input) { projectId driveId key } }`,

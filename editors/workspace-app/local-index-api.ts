@@ -76,6 +76,8 @@ export function localIndex(options: {
         minimumClientVersion: CLIENT_VERSION,
         appKey: browserHost().key,
         trustedTeamMode: true,
+        // Nobody else can open the drive, so there is nothing to enforce.
+        rolesEnforced: true,
       }),
     openDrive: ({ driveId, displayName }) =>
       openDrive(context(), driveId, true, displayName),

@@ -40,7 +40,7 @@ import {
 import { useWorkspace } from "../../lib/workspace-context.js";
 import { t, type MessageKey } from "../../strings/index.js";
 import { SettingsGroup, SettingsPage, useSaveState } from "./layout.js";
-import { useTrustedTeam } from "./use-trusted-team.js";
+import { useAdvisoryRoles } from "./use-trusted-team.js";
 
 const ROLE_LABEL: Record<Role, MessageKey> = {
   owner: "role.owner",
@@ -70,7 +70,7 @@ export function WorkspaceMembersRoute() {
       role={role}
       me={me}
       api={api}
-      trustedTeam={useTrustedTeam(api)}
+      advisory={useAdvisoryRoles(api)}
     />
   );
 }
@@ -87,7 +87,8 @@ export function WorkspaceMembers(props: {
   role?: Role | null;
   me?: string;
   api?: IndexApi;
-  trustedTeam?: boolean;
+  /** Nothing enforces the roles, so there are no guests. */
+  advisory?: boolean;
 }) {
   const members = props.workspace.state.global.members;
   const { save, state } = useSaveState();
@@ -95,7 +96,7 @@ export function WorkspaceMembers(props: {
   const canManage = atLeast(props.role ?? null, "admin") && !!props.api;
   const offered = ASSIGNABLE.filter(
     (role) =>
-      (role !== "guest" || !props.trustedTeam) &&
+      (role !== "guest" || !props.advisory) &&
       (role !== "owner" || props.role === "owner"),
   );
   const workspaceId = props.workspace.header.id;
@@ -106,7 +107,7 @@ export function WorkspaceMembers(props: {
       description={t("settings.workspace.members.description")}
       save={state}
     >
-      {props.trustedTeam && (
+      {props.advisory && (
         <p
           role="note"
           className="flex items-center gap-2 rounded-md bg-muted px-4 py-2 text-xs"

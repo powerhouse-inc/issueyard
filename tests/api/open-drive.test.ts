@@ -215,7 +215,7 @@ describe("openDrive", () => {
     expect(await icon(chosen)).toBe("https://example.com/icon.png");
   }, 60_000);
 
-  it("adds writers as members, gives readers no role and strangers nothing", async () => {
+  it("adds writers as members, readers as guests and strangers not at all", async () => {
     const driveId = await newDrive(alice, "Crew");
     await grant(driveId, carol, "READ");
     // A reader can't set a drive up.
@@ -228,7 +228,7 @@ describe("openDrive", () => {
       workspaceId,
       role: "MEMBER",
     });
-    expect((await ok(open(driveId, carol))).openDrive.role).toBeNull();
+    expect((await ok(open(driveId, carol))).openDrive.role).toBe("GUEST");
     expect((await open(driveId, mallory)).errors).toHaveLength(1);
     // Bob's role holds in the other mutations: a member makes no project.
     const refused = await send(

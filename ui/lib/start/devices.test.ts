@@ -46,6 +46,7 @@ beforeEach(() => {
       minimumClientVersion: "1.0.0",
       appKey: KEY,
       trustedTeamMode: false,
+      rolesEnforced: true,
     });
 });
 

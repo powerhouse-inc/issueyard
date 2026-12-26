@@ -223,15 +223,16 @@ afterAll(async () => {
 
 describe("trusted-team build", () => {
   // AC 04-14, AC 12-14
-  it("reports trusted-team mode, and refuses restricted projects and guests while an unrestricted project and the other roles work", async () => {
+  it("reports trusted-team mode with roles enforced by the permission tables, and refuses restricted projects while an unrestricted project and every role work", async () => {
     const info = expectData(
-      await call<{ serverInfo: { trustedTeamMode: boolean } }>(
-        `query { serverInfo { trustedTeamMode } }`,
-        {},
-        alice,
-      ),
+      await call<{
+        serverInfo: { trustedTeamMode: boolean; rolesEnforced: boolean };
+      }>(`query { serverInfo { trustedTeamMode rolesEnforced } }`, {}, alice),
     );
-    expect(info.serverInfo.trustedTeamMode).toBe(true);
+    expect(info.serverInfo).toEqual({
+      trustedTeamMode: true,
+      rolesEnforced: true,
+    });
 
     expect(
       code(
@@ -249,22 +250,20 @@ describe("trusted-team build", () => {
         ),
       ),
     ).toBe("RESTRICTED_UNAVAILABLE");
-    expect(code(await setRole(alice, mallory, "GUEST"))).toBe(
-      "ROLE_UNAVAILABLE",
-    );
+    expectData(await setRole(alice, mallory, "GUEST"));
     expectData(await setRole(alice, mallory, "MEMBER"));
     expectData(await setRole(alice, mallory, "ADMIN"));
   }, 60_000);
 
   // AC 04-14
-  it("refuses a guest invite from createInvite, and creates a member one", async () => {
+  it("creates guest and member invites", async () => {
     const create = (role: string) =>
       call(
         `mutation ($input: CreateInviteInput!) { createInvite(input: $input) { id } }`,
         { input: { workspaceId, role, expiresInDays: 7, maxUses: 1 } },
         alice,
       );
-    expect(code(await create("GUEST"))).toBe("ROLE_UNAVAILABLE");
+    expectData(await create("GUEST"));
     expectData(await create("MEMBER"));
   }, 60_000);
 

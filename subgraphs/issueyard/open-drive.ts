@@ -25,6 +25,7 @@ import {
   requireServer,
   RESERVED_SLUGS,
   roleOf,
+  rolesEnforced,
   rosterActions,
   run,
   SLUG,
@@ -130,7 +131,7 @@ async function setUp(
     await run(context, rosters.owners, [roster.add(context.caller)]);
     if (context.host.address)
       await run(context, rosters.bots, [roster.add(context.host.address)]);
-    const policy = workspacePolicy(rosters as RosterIds, bot);
+    const policy = workspacePolicy(rosters, bot);
     // A document somebody added by hand has no policy yet, like the drive.
     const byHand = workspaceId !== undefined;
     workspaceId ??= await add(await draft(context, WORKSPACE, name, policy));
@@ -162,11 +163,12 @@ async function setUp(
         at: stamp,
       }),
     ]);
+    // Roles say who is in, so the drive is closed to everyone else.
+    if (await rolesEnforced(context))
+      await context.permissions?.setDocumentProtection(driveId, true);
     if (enforced) {
       // Last, so that a failure before it leaves the drive as it was.
-      const drivePolicyNow = drivePolicy(rosters as RosterIds, bot);
-      // Roles say who is in, so the drive is closed to everyone else.
-      await context.permissions?.setDocumentProtection(driveId, true);
+      const drivePolicyNow = drivePolicy(rosters, bot);
       await adopt(context, workspaceId, policy);
       await run(context, driveId, [initializeAuth(drivePolicyNow)]);
       await adopt(context, driveId, drivePolicyNow);
@@ -286,9 +288,9 @@ export async function openDrive(
     // a guest. Without enforcement there are no guests, and they get no role.
     const joins = canWrite
       ? "MEMBER"
-      : (await trustedTeam(context))
-        ? null
-        : "GUEST";
+      : (await rolesEnforced(context))
+        ? "GUEST"
+        : null;
     if (!role && joins) {
       await join(context, driveId, { id, state }, joins, displayName);
       role = joins;

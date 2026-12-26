@@ -17,6 +17,7 @@ import type { RosterIds } from "../../document-models/shared/policy.js";
 import { signedByBot, type BotKeys } from "../../processors/shared/index.js";
 import { deviceKeysOf } from "../../processors/sharing/index.js";
 import type { AdminContext, WorkspaceState } from "./admin.js";
+import type { DocumentAccess, DriveDocument } from "./document-access.js";
 
 export type RosterOperation = {
   action: {
@@ -57,9 +58,22 @@ export type RosterSyncDeps = {
   /** The keys of an account's non-revoked devices; defaults to the `devices` table. */
   deviceKeys?(address: string): Promise<string[]>;
   warn(line: string): void;
+  /**
+   * Set where the documents carry no policy of their own: the tables then
+   * hold the roles too (document-access.ts).
+   */
+  roles?(): Promise<RolesInTables | undefined>;
 };
 
-type SyncDeps = Pick<RosterSyncDeps, "operations" | "tables" | "deviceKeys">;
+export type RolesInTables = {
+  access: DocumentAccess;
+  documents(driveId: string): Promise<DriveDocument[]>;
+};
+
+type SyncDeps = Pick<
+  RosterSyncDeps,
+  "operations" | "tables" | "deviceKeys" | "roles"
+>;
 
 const ROLE_ROSTERS = ["owners", "admins", "members", "guests", "bots"] as const;
 
@@ -108,11 +122,17 @@ async function reconcile(
   workspace: OwnedWorkspace,
   driveId: string,
   addresses: Set<string>,
+  /** Who only reads the drive. */
+  readers: ReadonlySet<string> = new Set(),
 ): Promise<SyncResult> {
   const keysOf = deps.deviceKeys ?? deviceKeysOf;
-  const wanted = new Set(addresses);
-  for (const address of addresses)
-    for (const key of await keysOf(address)) wanted.add(key.toLowerCase());
+  const wanted = new Map<string, "READ" | "WRITE">();
+  for (const address of addresses) {
+    const level = readers.has(address) ? "READ" : "WRITE";
+    wanted.set(address, level);
+    for (const key of await keysOf(address))
+      wanted.set(key.toLowerCase(), level);
+  }
   const ours = new Set(workspace.botAddresses.map((a) => a.toLowerCase()));
   const granter = workspace.botAddresses[0]?.toLowerCase() ?? "";
   const rows = await deps.tables.getDocumentPermissions(driveId);
@@ -121,9 +141,11 @@ async function reconcile(
   );
   const granted: string[] = [];
   const revoked: string[] = [];
-  for (const address of wanted) {
-    if (held.get(address)?.permission === "WRITE") continue;
-    await deps.tables.grantPermission(driveId, address, "WRITE", granter);
+  for (const [address, level] of wanted) {
+    const now = held.get(address)?.permission;
+    // The drive's own administrators keep what they have.
+    if (now === level || (now === "ADMIN" && level === "WRITE")) continue;
+    await deps.tables.grantPermission(driveId, address, level, granter);
     granted.push(address);
   }
   for (const [address, row] of held) {
@@ -133,6 +155,17 @@ async function reconcile(
     revoked.push(address);
   }
   return { granted, revoked };
+}
+
+/** The addresses only `role`'s roster holds: a higher role wins. */
+function onlyIn(
+  byRoster: ReadonlyMap<keyof RosterIds, ReadonlySet<string>>,
+  role: keyof RosterIds,
+): Set<string> {
+  const others = new Set(
+    [...byRoster].flatMap(([name, held]) => (name === role ? [] : [...held])),
+  );
+  return new Set([...byRoster.get(role)!].filter((one) => !others.has(one)));
 }
 
 /**
@@ -150,7 +183,21 @@ export async function syncWorkspace(
   for (const role of ROLE_ROSTERS)
     byRoster.set(role, await fold(workspace.rosters[role]));
   const everyone = new Set([...byRoster.values()].flatMap((set) => [...set]));
-  const result = await reconcile(deps, workspace, workspace.driveId, everyone);
+  const roles = await deps.roles?.();
+  const result = await reconcile(
+    deps,
+    workspace,
+    workspace.driveId,
+    everyone,
+    roles ? onlyIn(byRoster, "guests") : undefined,
+  );
+  if (roles)
+    await roles.access.sync(await roles.documents(workspace.driveId), {
+      owners: byRoster.get("owners")!,
+      admins: byRoster.get("admins")!,
+      members: byRoster.get("members")!,
+      guests: byRoster.get("guests")!,
+    });
   for (const drive of workspace.restricted ?? []) {
     const readers = new Set([
       ...(await fold(drive.rosterId)),
@@ -244,6 +291,7 @@ export async function syncOwnedNow(
     {
       tables: permissions,
       operations: (rosterId) => readRosterOperations(context.botRead, rosterId),
+      ...(context.roles ? { roles: context.roles } : {}),
     },
     owned,
   );

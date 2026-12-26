@@ -528,7 +528,7 @@ export const agentGatewayFactoryBuilder: ProcessorFactoryBuilder = (
       NAMESPACE,
     )) as unknown as Kysely<DB>;
     await (await import("./migrations.js")).up(db as never);
-    await loadDriveAddresses(db as never);
+    await loadDriveAddresses(db);
     const index = IssueIndex.query("", module.relationalDb);
     const read = readApi(module);
     // Keys revoked in every workspace before this start; the processor adds later ones.

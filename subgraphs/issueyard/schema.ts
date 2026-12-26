@@ -295,6 +295,8 @@ export const ServerInfo = ph.object("ServerInfo", {
     minimumClientVersion: ph.String(required),
     appKey: ph.String(required),
     trustedTeamMode: ph.Boolean(required),
+    /** Something enforces the roles: the documents' policies, or the permission tables. */
+    rolesEnforced: ph.Boolean(required),
     /** The desktop app's window serves this Switchboard and takes `issueyard://open` links. */
     desktopApp: ph.Boolean(required),
   },

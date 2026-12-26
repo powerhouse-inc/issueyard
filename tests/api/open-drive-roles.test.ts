@@ -17,6 +17,7 @@ import {
   WorkspaceV1,
 } from "../../document-models/index.js";
 import { Issue } from "../../document-models/issue/index.js";
+import { Project } from "../../document-models/project/index.js";
 import { issuePolicy } from "../../document-models/issue/policy.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import {
@@ -44,9 +45,19 @@ type Opened = { workspaceId: string; role: string | null };
 
 const at = () => new Date().toISOString();
 
-describe.each([{ defaultProtection: false }])(
-  "openDrive with roles enforced, default protection $defaultProtection",
-  ({ defaultProtection }) => {
+const OFF = {
+  documentDecisions: false,
+  authEnforcement: false,
+  authGroups: false,
+  authConditions: false,
+};
+
+describe.each([
+  { by: "the documents' policies", policies: true, defaultProtection: false },
+  { by: "the permission tables", policies: false, defaultProtection: false },
+])(
+  "openDrive with roles enforced by $by",
+  ({ policies, defaultProtection }) => {
     let renown: RenownDouble;
     let switchboard: TestSwitchboard;
     let alice: TestIdentity;
@@ -105,6 +116,7 @@ describe.each([{ defaultProtection: false }])(
       const peer = await startClientPeer({
         name: identity.name,
         identity,
+        ...(policies ? {} : { featureFlags: OFF }),
         renown,
         switchboard,
         documentModels: [
@@ -144,11 +156,14 @@ describe.each([{ defaultProtection: false }])(
     async function createIssue(peer: ClientPeer, title: string) {
       const project = (await peer.client.read.get(projectId))
         .state as unknown as { global: { statuses: { id: string }[] } };
-      const auth = issuePolicy(await rosters(), switchboard.identity.address!);
+      const auth = issuePolicy(
+        await rosters(),
+        switchboard.identity.address ?? switchboard.identity.appKey,
+      );
       const draft = await peer.client.read.newDocument("issueyard/issue", {
-        initialState: { auth },
-      } as never);
-      (draft.state as { auth?: unknown }).auth = auth;
+        ...(policies ? { initialState: { auth } } : {}),
+      });
+      if (policies) (draft.state as { auth?: unknown }).auth = auth;
       const added = await peer.client.write.drives.addFile(driveId, draft);
       await added.readable;
       await run(peer, added.documentId, [
@@ -190,7 +205,8 @@ describe.each([{ defaultProtection: false }])(
       );
       switchboard = await startTestSwitchboard({
         renown,
-        signInAs: "bot",
+        // The tables need no address of the Switchboard's own.
+        ...(policies ? { signInAs: "bot" } : { featureFlags: OFF }),
         auth: {
           enabled: true,
           resolveIdentity: true,
@@ -270,25 +286,55 @@ describe.each([{ defaultProtection: false }])(
         Boolean,
         30_000,
       );
+      // The tables name a guest on a new issue a moment after it arrives.
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      const arrives = (done: (state: IssueState) => boolean, ms: number) =>
+        until(
+          async () => {
+            pull();
+            return issueOn(switchboard.client, issueId);
+          },
+          done,
+          ms,
+        );
       peer.link.online = false;
       await run(peer, issueId, [comment("Looks good")]);
-      await run(peer, issueId, [
-        Issue.actions.setTitle({ title: "Hijacked", at: at() } as never),
-      ]).catch(() => undefined);
       peer.link.online = true;
-      const issue = await until(
+      const issue = await arrives((state) => state.comments.length > 0, 30_000);
+      expect(issue.comments.map((entry) => entry.body)).toEqual(["Looks good"]);
+
+      // What a changed client might send. The app doesn't offer it to a guest.
+      await run(peer, issueId, [
+        Issue.actions.setTitle({ title: "Hijacked", at: at() }),
+      ]).catch(() => undefined);
+      const after = await arrives((state) => state.title === "Hijacked", 4_000);
+      expect(after.title).toBe("Made on a train");
+    }, 90_000);
+
+    it("keeps project settings to admins, also for a member who edits offline", async () => {
+      const { peer, pull } = await machineOf(bob);
+      const nameOf = async () =>
+        (
+          (await switchboard.client.read.get(projectId)).state as unknown as {
+            global: { name: string };
+          }
+        ).global.name;
+      await run(peer, projectId, [
+        Project.actions.setProjectDetails({ name: "Bob's", at: at() }),
+      ]).catch(() => undefined);
+      // Something Bob may do, so the wait has an end.
+      const issueId = await createIssue(peer, "After it").catch(() => null);
+      await until(
         async () => {
           pull();
-          return issueOn(switchboard.client, issueId);
+          return issueId
+            ? issueOn(switchboard.client, issueId).catch(() => null)
+            : null;
         },
-        (state) => state.comments.length > 0,
-        30_000,
+        Boolean,
+        8_000,
       );
-      expect(issue.comments.map((entry) => entry.body)).toEqual(["Looks good"]);
-      expect(issue.title).toBe("Made on a train");
-      expect((await issueOn(peer.client, issueId)).title).toBe(
-        "Made on a train",
-      );
+      expect(await nameOf()).toBe("Website");
     }, 90_000);
 
     it("keeps a removed member out, whoever gave them access", async () => {

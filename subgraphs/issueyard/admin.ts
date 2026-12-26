@@ -55,6 +55,7 @@ import {
   readRosterOperations,
   rosterMembers,
   syncOwnedNow,
+  type RolesInTables,
 } from "./roster-sync.js";
 
 export const REACTOR_DRIVE = "powerhouse/reactor-drive";
@@ -144,6 +145,8 @@ export type AdminContext = {
   allowedAccounts: readonly string[];
   /** What Renown says about an address; left out where nothing can ask it. */
   lookupProfile?: typeof lookupRenownProfile;
+  /** Set where the permission tables hold the roles (document-access.ts). */
+  roles?: () => Promise<RolesInTables | undefined>;
   now: () => Date;
   ids: IdSource;
 };
@@ -434,9 +437,13 @@ export async function probeTrustedTeam(
 export const trustedTeam = (context: AdminContext) =>
   probeTrustedTeam(context.clients.write, context.host.key);
 
-/** `ROLE_UNAVAILABLE`: trusted-team mode offers no guest role (04 "Trusted-team mode"). */
+/** Whether something enforces the roles: the documents' policies, or the permission tables. */
+export const rolesEnforced = async (context: AdminContext) =>
+  !(await trustedTeam(context)) || !!(await context.roles?.());
+
+/** `ROLE_UNAVAILABLE`: no guests where nothing enforces roles (04 "Trusted-team mode"). */
 export async function requireAssignableRole(context: AdminContext, role: Role) {
-  if (role === "GUEST" && (await trustedTeam(context)))
+  if (role === "GUEST" && !(await rolesEnforced(context)))
     fail("ROLE_UNAVAILABLE", "Guests aren't available in trusted-team mode.");
 }
 
