@@ -10,7 +10,7 @@ import {
   freshDataDir,
   startPhRun,
 } from "../../desktop/stack.js";
-import { RenownDouble, type TestIdentity } from "../../harness/renown/index.js";
+import { RenownDouble } from "../../harness/renown/index.js";
 import { CONNECT_PORT, SWITCHBOARD_PORT } from "./fixture.js";
 
 const SWITCHBOARD = `http://localhost:${SWITCHBOARD_PORT}`;
@@ -44,48 +44,10 @@ const test = base.extend<object, { renown: RenownDouble }>({
         rmSync(dataDir, { recursive: true, force: true });
       }
     },
-    { scope: "worker", timeout: 600_000 },
+    { scope: "worker", timeout: 600_000, auto: true },
   ],
   baseURL: CONNECT,
 });
-
-async function call<T>(
-  caller: TestIdentity,
-  query: string,
-  variables: Record<string, unknown> = {},
-): Promise<T> {
-  const response = await fetch(`${SWITCHBOARD}/graphql`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${await caller.bearerToken()}`,
-    },
-    body: JSON.stringify({ query, variables }),
-  });
-  const body = (await response.json()) as { data?: T; errors?: unknown };
-  expect(body.errors).toBeUndefined();
-  return body.data!;
-}
-
-/** A drive on the Switchboard that names our drive app, as Connect creates one there. */
-async function hostedDrive(owner: TestIdentity, name: string) {
-  const { createEmptyDocument } = await call<{
-    createEmptyDocument: { id: string };
-  }>(
-    owner,
-    `mutation { createEmptyDocument(documentType: "powerhouse/document-drive") { id } }`,
-  );
-  const { id } = createEmptyDocument;
-  await call(
-    owner,
-    `mutation ($id: String!, $name: String!) {
-      renameDocument(documentIdentifier: $id, name: $name) { id }
-      setPreferredEditor(documentIdentifier: $id, preferredEditor: "workspace-app") { id }
-    }`,
-    { id, name },
-  );
-  return id;
-}
 
 async function signIn(page: Page) {
   await page.goto("/");
@@ -98,6 +60,12 @@ async function signIn(page: Page) {
   }).toPass();
   await page.getByRole("button", { name: "Sign in as owner" }).click();
   await page.waitForURL((url) => url.port === String(CONNECT_PORT));
+  // Leaving before Connect has read the answer in the URL drops the sign-in.
+  await page.waitForFunction(
+    () =>
+      !!(window as unknown as { ph?: { renown?: { user?: unknown } } }).ph
+        ?.renown?.user,
+  );
 }
 
 /** Creates a project in the drive's workspace and an issue in it. */
@@ -126,13 +94,14 @@ async function firstIssue(page: Page, title: string) {
 test(
   "a drive on a Switchboard opens as the app, with its icon",
   { tag: "@slow" },
-  async ({ page, renown }) => {
-    const owner = await renown.identity("owner", "user");
-    const id = await hostedDrive(owner, "Web Team");
+  async ({ page }) => {
     await signIn(page);
     await page.goto("/?modal=add-drive");
     await page.getByText("Add Drive", { exact: true }).click();
-    await page.locator("input:visible").first().fill(`${SWITCHBOARD}/d/${id}`);
+    await page
+      .locator("input:visible")
+      .first()
+      .fill(`${SWITCHBOARD}/d/issueyard`);
     await page
       .getByRole("button", { name: "Add drive", exact: true })
       .last()
