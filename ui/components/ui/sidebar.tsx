@@ -10,13 +10,7 @@ import { isTypingTarget } from "../../shell/shortcuts.js"
 import { Button } from "./button.js"
 import { Input } from "./input.js"
 import { Separator } from "./separator.js"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "./sheet.js"
+import { SidebarDrawer } from "../sidebar-drawer.js"
 import { Skeleton } from "./skeleton.js"
 import {
   Tooltip,
@@ -188,26 +182,14 @@ function Sidebar({
 
   if (isMobile) {
     return (
-      <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-        <SheetContent
-          data-sidebar="sidebar"
-          data-slot="sidebar"
-          data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
-          style={
-            {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties
-          }
-          side={side}
-        >
-          <SheetHeader className="sr-only">
-            <SheetTitle>Sidebar</SheetTitle>
-            <SheetDescription>Displays the mobile sidebar.</SheetDescription>
-          </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
-        </SheetContent>
-      </Sheet>
+      <SidebarDrawer
+        open={openMobile}
+        onOpenChange={setOpenMobile}
+        side={side}
+        width={SIDEBAR_WIDTH_MOBILE}
+      >
+        {children}
+      </SidebarDrawer>
     )
   }
 

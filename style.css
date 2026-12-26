@@ -388,3 +388,27 @@
   scrollbar-color: color-mix(in oklab, var(--foreground) 20%, transparent)
     transparent;
 }
+
+/* On a phone Connect puts its bar of apps under the page. The app takes that
+   room while its header has the button that opens the sidebar; the bar comes
+   with the sidebar. Power Chat does the same with a mark of its own,
+   [data-full-view]: neither rule touches the other app. `!important`, as
+   Connect's utilities are in a later layer. */
+@media (width < 40rem) {
+  [data-connect-sidebar]:has(~ * [data-iy-full-view]) {
+    display: none !important;
+  }
+  [data-connect-sidebar]
+    ~ *
+    [data-slot="shell-content"]:has([data-iy-full-view]) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+/* Connect's page is 100vh high, which a phone's browser counts as if its
+   address bar were hidden: the page is taller than the screen, and scrolls
+   the header away. This is the height one can see. */
+@media (width < 48rem) {
+  .h-screen:has(.iy-app) {
+    height: 100dvh !important;
+  }
+}
