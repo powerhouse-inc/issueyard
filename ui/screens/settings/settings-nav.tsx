@@ -15,6 +15,7 @@ import {
   Ticket,
   User,
   Users,
+  Webhook,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { GitHubMark } from "../../components/github-mark.js";
@@ -75,6 +76,13 @@ export const WORKSPACE_SECTIONS: SettingsSection[] = [
     label: "settings.github",
     icon: GitHubMark,
     shown: ({ role }) => atLeast(role, "member"),
+  },
+  {
+    section: "webhooks",
+    needsServer: true,
+    label: "settings.webhooks",
+    icon: Webhook,
+    shown: ({ role }) => atLeast(role, "admin"),
   },
   { section: "projects", label: "settings.projects", icon: FolderKanban },
 ];
