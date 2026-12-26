@@ -1,6 +1,7 @@
 import { useDrives } from "@powerhousedao/reactor-browser";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
+import { useEffect } from "react";
 import {
   ChevronsUpDown,
   Gauge,
@@ -19,6 +20,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "../components/ui/sidebar.js";
 import { Skeleton } from "../components/ui/skeleton.js";
 import type { MessageKey } from "../strings/index.js";
@@ -52,6 +54,11 @@ export function AppSidebar() {
   const drives = useDrives();
   const inSettings = useSettingsLocation() !== null;
   const workspace = useOptionalWorkspace();
+  const { setOpenMobile } = useSidebar();
+  const { pathname } = useLocation();
+  // On a phone the sidebar is a sheet over the page: it gives way to the
+  // page a link in it opened.
+  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile]);
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>

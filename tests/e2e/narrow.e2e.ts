@@ -40,3 +40,21 @@ test("at phone width the account menu opens from the sidebar sheet", async ({
     page.getByRole("menuitemradio", { name: t("header.theme.dark") }),
   ).toBeVisible();
 });
+
+test("at phone width the sidebar sheet closes when another page opens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: WIDTH, height: 844 });
+  await page.goto(`${WORKSPACE}/inbox`);
+  await expect(main(page).getByText(t("sidebar.nav.inbox"))).toBeVisible();
+  await page.getByRole("button", { name: t("header.toggleSidebar") }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  // This Connect has no workspace document, so the sheet's links are off. The
+  // router follows `pushState` as it follows a link.
+  await page.evaluate(
+    (path) => history.pushState(null, "", path),
+    `${WORKSPACE}/all`,
+  );
+  await expect(sheet).toHaveCount(0);
+});
