@@ -3,7 +3,7 @@
 // ISSUEYARD_STACK_TESTS=1, and the build is the one the other desktop suites
 // use. The stack starts on ISSUEYARD_TEST_SWITCHBOARD_PORT and
 // ISSUEYARD_TEST_CONNECT_PORT, or 17879 and 16879.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildDesktopStack, projectRoot, startDesktopStack } from "./stack.ts";
@@ -34,15 +34,6 @@ function browserSourceRoots(): string[] {
   return [...roots];
 }
 
-/** The ids of the routes `ph build` offers to other Connects. */
-function offeredRouteIds(): string[] {
-  const routes = readFileSync(
-    path.join(browserDist, "connect-routes.js"),
-    "utf8",
-  );
-  return [...routes.matchAll(/\bid: "(\/[^"]*)"/g)].map((match) => match[1]);
-}
-
 function metaPolicies(html: string): string[] {
   return [
     ...html.matchAll(
@@ -56,23 +47,17 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)("the desktop build", () => {
     buildDesktopStack();
   }, 600_000);
 
-  it("offers other Connects routes under /issueyard only", () => {
-    const manifest = JSON.parse(
+  it("offers other Connects no routes: no connect-routes.js, no connectRoutes, no ui/ code", () => {
+    expect(existsSync(path.join(browserDist, "connect-routes.js"))).toBe(false);
+    expect(
       readFileSync(
         path.join(projectRoot, "dist", "powerhouse.manifest.json"),
         "utf8",
       ),
-    ) as { connectRoutes?: boolean };
-    expect(manifest.connectRoutes).toBe(true);
-    const ids = offeredRouteIds();
-    expect(ids).toContain("/issueyard/onboarding");
-    expect(ids).toContain("/_app/issueyard/$workspace");
-    // A route outside the mount, such as a root-level `$workspace`, would
-    // catch paths of the Connect that loads the package.
-    expect(ids.filter((id) => !/^(\/_app)?\/issueyard(\/|$)/.test(id))).toEqual(
-      [],
-    );
-    expect(browserSourceRoots()).toContain("document-models");
+    ).not.toContain("connectRoutes");
+    const roots = browserSourceRoots();
+    expect(roots).toContain("document-models");
+    expect(roots).not.toContain("ui");
   });
 
   it(

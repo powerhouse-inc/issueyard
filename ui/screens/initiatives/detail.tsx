@@ -1,3 +1,4 @@
+import { pageUrl } from "../../lib/mount.js";
 import { memberLabel } from "../../../document-models/shared/handles.js";
 import { useRouterState } from "@tanstack/react-router";
 import { Issue } from "document-models/issue";
@@ -256,7 +257,9 @@ function Body(props: {
                 onSelect={() => {
                   void navigator.clipboard
                     .writeText(
-                      `${window.location.origin}${paths.workspace(data.slug)}/initiatives/${id}`,
+                      pageUrl(
+                        `${paths.workspace(data.slug)}/initiatives/${id}`,
+                      ),
                     )
                     .then(() => toast(t("initiatives.detail.linkCopied")));
                 }}

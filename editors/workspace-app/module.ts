@@ -12,6 +12,6 @@ export const WorkspaceApp: EditorModule = {
   documentTypes: ["powerhouse/document-drive"],
   config: {
     id: "workspace-app",
-    name: "Workspace App",
+    name: "Issueyard",
   },
 };

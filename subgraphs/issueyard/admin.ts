@@ -84,7 +84,7 @@ export const RESERVED_KEYS = new Set([
   "SETTINGS",
   "DASHBOARDS",
 ]);
-const SLUG = /^[a-z][a-z0-9-]{1,39}$/;
+export const SLUG = /^[a-z][a-z0-9-]{1,39}$/;
 const KEY = /^[A-Z][A-Z0-9]{0,9}$/;
 
 /** The trimmed name, or `DISPLAY_NAME_INVALID` when it breaks the display-name rule (03 "Account"). */
@@ -192,7 +192,7 @@ export async function run(
     });
 }
 
-async function draft(
+export async function draft(
   context: AdminContext,
   type: string,
   name: string,
@@ -272,7 +272,7 @@ async function create(context: AdminContext, document: PHDocument) {
   await created.readable;
 }
 
-async function addTo(
+export async function addTo(
   context: AdminContext,
   driveId: string,
   document: PHDocument,
@@ -304,7 +304,7 @@ async function adopt(
 }
 
 /** Waits until the index holds the document, at most 2 seconds (18 "Administrative mutations"). */
-async function indexed(
+export async function indexed(
   context: AdminContext,
   table: "workspaces" | "projects",
   id: string,
@@ -461,6 +461,18 @@ export function requireBot(context: AdminContext) {
 }
 
 /**
+ * Who this Switchboard is in the permission tables and rosters. In
+ * trusted-team mode no document carries a policy that names an address, and
+ * the bot's operations count by its key (`signedByBot`), so a Switchboard
+ * that isn't signed in to Renown acts under its key.
+ */
+export async function requireServer(context: AdminContext): Promise<string> {
+  if (!context.host.address && (await trustedTeam(context)))
+    return context.host.key;
+  return requireBot(context);
+}
+
+/**
  * The addresses a roster holds, lowercase. With the workspace `state` they
  * come from the operations its bot signed, as roster sync folds them (14 4),
  * so another signer's `ADD_MEMBER` admits nobody. Without it the roster
@@ -578,7 +590,7 @@ export async function createAccount(context: AdminContext) {
   requireAllowed(context);
   const existing = await accountInfo(context);
   if (existing) return existing;
-  const bot = requireBot(context);
+  const bot = await requireServer(context);
   const policy = accountPolicy(context.caller, bot);
   const drive = await draft(context, REACTOR_DRIVE, "Account", policy);
   drive.header.slug = homeSlug(context.caller);
@@ -618,7 +630,7 @@ export async function createWorkspace(
       "SLUG_INVALID",
       "A slug starts with a letter and has 2 to 40 lowercase letters, digits and dashes.",
     );
-  const bot = requireBot(context);
+  const bot = await requireServer(context);
 
   const rosterNames = [
     "owners",
@@ -667,7 +679,8 @@ export async function createWorkspace(
     await run(context, rosters.owners, [
       addMember({ address: context.caller }),
     ]);
-    await run(context, rosters.bots, [addMember({ address: bot })]);
+    if (context.host.address)
+      await run(context, rosters.bots, [addMember({ address: bot })]);
     await addTo(context, driveId, workspace);
     const home = await accountInfo(context);
     const profile = await newMemberProfile(
@@ -681,7 +694,7 @@ export async function createWorkspace(
         name,
         slug: input.slug,
         switchboard: {
-          address: bot,
+          address: context.host.address,
           appKey: context.host.key,
           url: context.url,
         },
@@ -854,7 +867,7 @@ export async function createProject(
       "RESTRICTED_UNAVAILABLE",
       "Restricted projects aren't available in trusted-team mode.",
     );
-  const bot = requireBot(context);
+  const bot = await requireServer(context);
   const workspaceDrive = await driveOf(context, document.header.id);
   const policy = projectPolicy(workspace.rosters, bot);
   const project = await draft(context, "issueyard/project", name, policy);
@@ -1277,7 +1290,7 @@ export async function approveAgent(
   },
   delegation: Delegation,
 ) {
-  requireBot(context);
+  await requireServer(context);
   const { db, deps } = await gateway();
   const grants = input.grants ?? [];
   const pairing = await checkApproval(
@@ -1380,7 +1393,7 @@ export async function grantAgent(
   input: { agentId: string; grant: AgentGrant },
   delegation: Delegation,
 ) {
-  requireBot(context);
+  await requireServer(context);
   const { grant } = input;
   const source = await ownAgent(context, input.agentId);
   const workspace = await grantable(context, grant);
@@ -1452,7 +1465,7 @@ export async function revokeAgent(
   input: { workspaceId: string; agentId: string },
 ) {
   const workspace = await requireRole(context, input.workspaceId, "MEMBER");
-  requireBot(context);
+  await requireServer(context);
   const agent = workspace.state.agents.find(
     (entry) => entry.id === input.agentId,
   );

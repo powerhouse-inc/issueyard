@@ -39,7 +39,7 @@ docs/spikes/        qNN/ (one README per spike, with its recorded output)
 | `editors/workspace-app/` | The drive app. It is the `preferredEditor` of every workspace drive, so a Connect link to `/d/<drive>` lands inside our routes. Every Connect that opens a workspace loads it | `ui/` |
 | `editors/issue/`, `editors/plan/` | Editor modules for one issue or plan document. The `dev` host opens documents in them; our own routes render issues and plans from `ui/screens/` | `ui/`, `document-models/` |
 | `ui/` | Everything the product shows. `ui/routes/` is what the `connect` host's `runner.routes` points at | `document-models/`, `packages/*` |
-| `hosts/` | One folder per host. `hosts/connect/routes/` holds only the pages under `/issueyard` that `pnpm routes` writes from `ui/routes/`, because `ph build` offers every file in it to other Connects | A host file imports only `powerhouse.config.json` and sibling host files, and never reads `process` |
+| `hosts/` | One folder per host. `hosts/connect/routes/` stays empty, because `ph build` offers every file in it to other Connects | A host file imports only `powerhouse.config.json` and sibling host files, and never reads `process` |
 | `packages/*` | Logic shared by client and server, the agent client and the bridge | Each other. Never the root |
 | `tests/` | The layers of [16](16-testing-and-verification.md) that span folders; reducer and processor tests sit beside their code. `tests/harness/spike-model/` holds the throwaway model of [16 "Spikes"](16-testing-and-verification.md#spikes), and `tests/spikes/qNN/` a spike's script until its result is recorded | Anything; nothing outside `tests/` imports the throwaway model |
 | `scripts/` | CI checks and the seed generator (`pnpm seed`) | Anything |

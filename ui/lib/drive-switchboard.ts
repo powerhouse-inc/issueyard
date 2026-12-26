@@ -1,0 +1,36 @@
+import {
+  DriveCollectionId,
+  useDefaultDrivesUrl,
+  useSwitchboardUrl,
+  useSyncList,
+} from "@powerhousedao/reactor-browser";
+import { useMemo } from "react";
+
+function originOf(url: unknown): string | undefined {
+  if (typeof url !== "string" || !url) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The origin of the Switchboard that holds a drive: the one the browser
+ * syncs it with, else the one a Connect without a reactor of its own reads
+ * from. Undefined for a drive that exists only in this browser.
+ */
+export function useDriveSwitchboard(driveId: string): string | undefined {
+  const remotes = useSyncList();
+  const switchboardUrl = useSwitchboardUrl();
+  const drivesUrl = useDefaultDrivesUrl();
+  return useMemo(() => {
+    const collection = DriveCollectionId.forDrive(driveId);
+    const remote = remotes.find((entry) =>
+      entry.meta.collectionId.equals(collection),
+    );
+    const url = (remote?.channel as { config?: { url?: unknown } } | undefined)
+      ?.config?.url;
+    return originOf(url) ?? originOf(switchboardUrl) ?? originOf(drivesUrl);
+  }, [remotes, driveId, switchboardUrl, drivesUrl]);
+}

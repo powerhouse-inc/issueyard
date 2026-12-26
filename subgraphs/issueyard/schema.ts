@@ -330,6 +330,15 @@ export const CreateWorkspaceResult = ph.object("CreateWorkspaceResult", {
     slug: ph.String(required),
   },
 });
+/** `openDrive`: the workspace of a drive, and the caller's role in it. */
+export const OpenDriveResult = ph.object("OpenDriveResult", {
+  fields: {
+    workspaceId: ph.PHID(required),
+    driveId: ph.PHID(required),
+    slug: ph.String(required),
+    role: ph.ref(Role),
+  },
+});
 export const CreateProjectInput = ph.input("CreateProjectInput", {
   fields: {
     workspaceId: ph.PHID(required),

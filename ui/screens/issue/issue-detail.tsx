@@ -1,3 +1,4 @@
+import { pageUrl } from "../../lib/mount.js";
 import { Issue } from "document-models/issue";
 import {
   Archive,
@@ -218,7 +219,7 @@ function IssueDetailBody(props: DetailProps) {
 
   const copy = (text: string, message: MessageKey = "issue.copied") =>
     void navigator.clipboard.writeText(text).then(() => toast(t(message)));
-  const issueUrl = `${window.location.origin}${paths.issue(slug, key)}`;
+  const issueUrl = pageUrl(paths.issue(slug, key));
   const canPublish = !!publishTo && !state.publishRequest;
   const canLinkGitHubIssue =
     (scope.project?.state.global.repositories.length ?? 0) > 0 && !!githubApi;

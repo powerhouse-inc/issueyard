@@ -215,6 +215,8 @@ export function ownedWorkspaceOf(
     botAddresses: [
       state.switchboard.address,
       ...former.map((f) => f.address),
+      // A Switchboard that isn't signed in grants under its key.
+      host.key,
     ].filter((a): a is string => !!a),
   };
 }

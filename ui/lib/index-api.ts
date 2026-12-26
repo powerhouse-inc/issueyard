@@ -41,6 +41,14 @@ export type AccountInfo = {
 /** A role as the index subgraph names it (18 `Role`). */
 export type IndexRole = "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 
+/** What `openDrive` answers: the drive's workspace, and the caller's role in it or null. */
+export type OpenDriveResult = {
+  workspaceId: string;
+  driveId: string;
+  slug: string;
+  role: IndexRole | null;
+};
+
 export type MembershipInput = {
   workspaceId: string;
   driveId: string;
@@ -418,6 +426,8 @@ export interface IndexApi {
     name: string;
     slug: string;
   }): Promise<CreateWorkspaceResult>;
+  /** The drive's workspace, set up on the first visit (18 `openDrive`). */
+  openDrive(input: { driveId: string }): Promise<OpenDriveResult>;
   createProject(input: {
     workspaceId: string;
     key: string;
@@ -577,6 +587,7 @@ export const INDEX_OPERATIONS = {
   forceUpgrade: `mutation ForceUpgrade($workspaceId: PHID!, $documentType: String!) { forceUpgrade(workspaceId: $workspaceId, documentType: $documentType) { upgraded failed } }`,
   invite: `query Invite($token: String!) { invite(token: $token) { state workspaceName workspaceIcon workspaceColor role inviterName } }`,
   serverInfo: `query ServerInfo { serverInfo { version minimumClientVersion appKey trustedTeamMode } }`,
+  openDrive: `mutation OpenDrive($driveId: PHID!) { openDrive(driveId: $driveId) { workspaceId driveId slug role } }`,
   createWorkspace: `mutation CreateWorkspace($input: CreateWorkspaceInput!) { createWorkspace(input: $input) { workspaceId driveId slug } }`,
   createProject: `mutation CreateProject($input: CreateProjectInput!) { createProject(input: $input) { projectId driveId key } }`,
   setProjectKey: `mutation SetProjectKey($workspaceId: PHID!, $projectId: PHID!, $key: String!) { setProjectKey(workspaceId: $workspaceId, projectId: $projectId, key: $key) }`,
@@ -740,6 +751,7 @@ export function graphqlIndexApi(options: {
     invite: (input) => call("invite", input),
     serverInfo: () => call("serverInfo"),
     createWorkspace: (input) => call("createWorkspace", { input }),
+    openDrive: (input) => call("openDrive", input),
     createProject: (input) =>
       call("createProject", {
         input: { ...input, restricted: input.restricted ?? false },

@@ -1,3 +1,4 @@
+import { pageUrl } from "../../lib/mount.js";
 import { Plan } from "document-models/plan";
 import { planThreads } from "@issueyard/plan-anchors";
 import { Check, Circle, MoreHorizontal, TriangleAlert } from "lucide-react";
@@ -347,7 +348,7 @@ export function PlanScreen(props: {
     void navigator.clipboard
       .writeText(text)
       .then(() => toast(t("issue.copied")));
-  const link = `${window.location.origin}${paths.plan(scope.slug, issueKey, segment)}`;
+  const link = pageUrl(paths.plan(scope.slug, issueKey, segment));
 
   const deletePlan = async () => {
     setDeleting(false);

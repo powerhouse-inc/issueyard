@@ -26,7 +26,6 @@ import {
 } from "../components/ui/command.js";
 import { useSidebar } from "../components/ui/sidebar.js";
 import { useOpenIssue, routeTo } from "../lib/links.js";
-import { appPath } from "../lib/mount.js";
 import { type SearchHit, type IssueRow } from "../lib/index-api.js";
 import { useIndexApi } from "../lib/use-index-api.js";
 import { useViewsWorkspace } from "../screens/views/data/use-workspace.js";
@@ -69,7 +68,7 @@ export const looksLikeRef = (text: string) =>
 function useRouteProjectKey(): string | undefined {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const data = useViewsWorkspace();
-  const segment = decodeURIComponent(appPath(pathname).split("/")[2] ?? "");
+  const segment = decodeURIComponent(pathname.split("/")[2] ?? "");
   return data?.projects.find(
     (p) => p.key.toLowerCase() === segment.toLowerCase(),
   )?.key;

@@ -623,7 +623,7 @@ The research inferred, but did not test, that `_app/$workspace` at the root coex
 3. `ph run connect build` passes (only identical URL strings fail it) and the prerendered loading screen at `/` still renders.
 4. A cold deep link to `/acme/IY` waits for drives (`context.arrivals.isPending()`) instead of showing not found.
 5. Static-segment matching is case-insensitive (`/acme/MY` hits `my`), confirming the reserved keys.
-6. That other Connects get our pages only under `/issueyard`: `ph build` offers only `hosts/connect/routes/`, which `pnpm routes` writes from `ui/routes/`, and every route in the built package starts with `/issueyard` or `/_app/issueyard`. A root-level `$workspace` route offered to the `dev` host or a stock Connect would catch every single-segment path there.
+6. That nothing from `ui/routes/` reaches other Connects: `ph build` offers only `hosts/connect/routes/`, which stays empty, so the built package's manifest must list no routes. A root-level `$workspace` route offered to the `dev` host or a stock Connect would catch every single-segment path there.
 7. That the `_app.tsx` shell and the `_app/` overrides work from the `runner.routes` folder, not only from `hosts/connect/routes/`, and that the theme in `ui/style.css` reaches the page and the prerendered loading screen.
 
 If check 1 or 2 fails, every workspace route moves under `_app/w/$workspace/` (URLs gain a `/w` prefix) and the reserved slug list is dropped. If check 7 fails, the shell and overrides move back to `hosts/connect/routes/`, the theme moves to `hosts/connect/style.css`, and the pages stay in `ui/routes/`. Nothing else in this map changes. Record the result in [13-open-questions.md](13-open-questions.md).

@@ -1,0 +1,238 @@
+/**
+ * `openDrive`: every drive is one workspace with any number of projects. The
+ * drive app calls it when someone opens a drive. The first person who may
+ * write to the drive becomes the workspace's owner; everyone else who may
+ * write joins as a member. It adds documents to a drive the user made, so it
+ * never changes the drive's protection and never deletes the drive.
+ */
+import type { PHDocument } from "document-model";
+import { Account } from "../../document-models/account/index.js";
+import type { RosterIds } from "../../document-models/shared/policy.js";
+import { Workspace } from "../../document-models/workspace/index.js";
+import { dropSlug, reserveSlug } from "../../processors/allocator/index.js";
+import {
+  accountInfo,
+  addTo,
+  draft,
+  GROUP,
+  indexed,
+  newMemberProfile,
+  removeDocument,
+  requireServer,
+  RESERVED_SLUGS,
+  roleOf,
+  rosterActions,
+  run,
+  SLUG,
+  trustedTeam,
+  type AdminContext,
+  type Role,
+  type WorkspaceState,
+} from "./admin.js";
+import { fail, forbidden } from "./errors.js";
+import { syncOwnedNow } from "./roster-sync.js";
+import { serialized } from "./serialized.js";
+
+const WORKSPACE = "issueyard/workspace";
+const ROSTERS = ["owners", "admins", "members", "guests", "bots"] as const;
+const NAME_MAX = 80;
+
+export type OpenedDrive = {
+  workspaceId: string;
+  driveId: string;
+  slug: string;
+  role: Role | null;
+};
+
+type FoundWorkspace = { id: string; state: WorkspaceState | undefined };
+
+/** The drive's workspace: the one in use, else one somebody added by hand and nobody set up. */
+async function workspaceIn(
+  context: AdminContext,
+  driveId: string,
+): Promise<FoundWorkspace | undefined> {
+  let empty: FoundWorkspace | undefined;
+  let cursor = "";
+  for (;;) {
+    const page = await context.botRead.drives.listNodes(driveId, undefined, {
+      cursor,
+      limit: 1000,
+    });
+    for (const node of page.results) {
+      if ((node as { documentType?: string }).documentType !== WORKSPACE)
+        continue;
+      const document = await context.botRead.get(node.id);
+      const state = (document.state as unknown as { global: WorkspaceState })
+        .global;
+      if (state.switchboard?.appKey) return { id: node.id, state };
+      empty ??= { id: node.id, state: undefined };
+    }
+    if (!page.nextCursor) return empty;
+    cursor = page.nextCursor;
+  }
+}
+
+/** A slug from the drive's name that no other workspace here has. */
+async function takeSlug(name: string, workspaceId: string): Promise<string> {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^[^a-z]+|-+$/g, "")
+      .slice(0, 32)
+      .replace(/-+$/, "") || "workspace";
+  for (let n = 1; n < 100; n += 1) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    if (!SLUG.test(slug) || RESERVED_SLUGS.has(slug)) continue;
+    try {
+      await reserveSlug(slug, workspaceId);
+      return slug;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "SLUG_TAKEN") throw error;
+    }
+  }
+  return fail("SLUG_TAKEN", "Another workspace has this name.");
+}
+
+async function setUp(
+  context: AdminContext,
+  drive: PHDocument,
+  found: FoundWorkspace | undefined,
+): Promise<OpenedDrive> {
+  // With roles enforced, a drive needs its policy from birth (04), and only
+  // `createWorkspace` gives it one.
+  if (!(await trustedTeam(context)))
+    fail(
+      "FORBIDDEN",
+      "This Switchboard enforces roles, so create the workspace in Issueyard.",
+    );
+  await requireServer(context);
+  const driveId = drive.header.id;
+  const name =
+    (drive.header.name || "Workspace").trim().slice(0, NAME_MAX).trim() ||
+    "Workspace";
+  const added: string[] = [];
+  const add = async (document: PHDocument) => {
+    const id = await addTo(context, driveId, document);
+    added.push(id);
+    return id;
+  };
+  let slug: string | undefined;
+  let workspaceId = found?.id;
+  try {
+    const rosters = {} as Record<(typeof ROSTERS)[number], string>;
+    for (const roster of ROSTERS)
+      rosters[roster] = await add(await draft(context, GROUP, roster));
+    const roster = await rosterActions(context);
+    await run(context, rosters.owners, [roster.add(context.caller)]);
+    if (context.host.address)
+      await run(context, rosters.bots, [roster.add(context.host.address)]);
+    workspaceId ??= await add(await draft(context, WORKSPACE, name));
+    slug = await takeSlug(name, workspaceId);
+    const home = await accountInfo(context);
+    const stamp = context.now().toISOString();
+    await run(context, workspaceId, [
+      Workspace.actions.initWorkspace({
+        name,
+        slug,
+        switchboard: {
+          address: context.host.address,
+          appKey: context.host.key,
+          url: context.url,
+        },
+        rosters: rosters as RosterIds,
+        settings: { defaultProjectId: null, autoWatch: true },
+        at: stamp,
+      }),
+      Workspace.actions.upsertMemberProfile({
+        profile: await newMemberProfile(
+          context,
+          [],
+          context.caller,
+          home?.displayName,
+        ),
+        at: stamp,
+      }),
+    ]);
+    if (home)
+      await run(context, home.documentId, [
+        Account.actions.addMembership({
+          id: context.ids.id(),
+          workspaceId,
+          driveId,
+          ownerUrl: context.url,
+          slug,
+          name,
+          at: stamp,
+        }),
+      ]);
+  } catch (error) {
+    for (const id of added.reverse())
+      await removeDocument(context, driveId, id).catch(() => undefined);
+    if (slug && workspaceId) await dropSlug(slug, workspaceId);
+    throw error;
+  }
+  await syncOwnedNow(context, workspaceId, driveId);
+  await indexed(context, "workspaces", workspaceId);
+  return { workspaceId, driveId, slug, role: "OWNER" };
+}
+
+async function join(
+  context: AdminContext,
+  driveId: string,
+  found: { id: string; state: WorkspaceState },
+): Promise<void> {
+  await requireServer(context);
+  const roster = await rosterActions(context);
+  await run(context, found.state.rosters.members, [roster.add(context.caller)]);
+  if (
+    !found.state.members.some(
+      (member) => member.address.toLowerCase() === context.caller,
+    )
+  )
+    await run(context, found.id, [
+      Workspace.actions.upsertMemberProfile({
+        profile: await newMemberProfile(
+          context,
+          found.state.members,
+          context.caller,
+          null,
+        ),
+        at: context.now().toISOString(),
+      }),
+    ]);
+  await syncOwnedNow(context, found.id, driveId);
+}
+
+/**
+ * The drive's workspace, set up on the first visit. The caller may read the
+ * drive (the resolver checks it); `canWrite` says whether they may write to
+ * it, which setting it up and joining it need. A reader who isn't a member
+ * gets the workspace with no role.
+ */
+export async function openDrive(
+  caller: AdminContext,
+  driveId: string,
+  canWrite: boolean,
+): Promise<OpenedDrive> {
+  const context: AdminContext = {
+    ...caller,
+    clients: { ...caller.clients, read: caller.botRead },
+  };
+  return serialized(`open-drive:${driveId}`, async () => {
+    const found = await workspaceIn(context, driveId);
+    if (!found?.state) {
+      if (!canWrite) forbidden("MEMBER");
+      return setUp(context, await context.botRead.get(driveId), found);
+    }
+    const { id, state } = found;
+    if (state.switchboard.appKey !== context.host.key)
+      fail("NOT_OWNER", "Another Switchboard runs this workspace.");
+    let role = await roleOf(context, state);
+    if (!role && canWrite && (await trustedTeam(context))) {
+      await join(context, driveId, { id, state });
+      role = "MEMBER";
+    }
+    return { workspaceId: id, driveId, slug: state.slug, role };
+  });
+}

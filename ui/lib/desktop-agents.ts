@@ -3,7 +3,6 @@
  * the app carries, Connect Claude Code, and the links that open the
  * Pair agent dialog with a code a terminal or an agent started.
  */
-import { mounted } from "./mount.js";
 
 /** The app's own Node and its bundled bridge, as absolute paths. */
 export type BridgeCommand = { node: string; script: string; hostname: string };
@@ -134,7 +133,7 @@ export function myAgentsHref(slug: string, pair: PairArrival): string {
   const search = new URLSearchParams({ pairAgent: pair.code });
   if (pair.label) search.set("label", pair.label);
   if (pair.server) search.set("server", pair.server);
-  return `${mounted(`/${encodeURIComponent(slug)}`)}/settings/my-agents?${search}`;
+  return `/${encodeURIComponent(slug)}/settings/my-agents?${search}`;
 }
 
 type Listener = { handler?: (url: string) => void; queued: string[] };

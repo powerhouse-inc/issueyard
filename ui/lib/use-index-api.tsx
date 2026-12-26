@@ -8,7 +8,8 @@ import { chosenHome } from "./home-store.js";
 import { graphqlIndexApi, type IndexApi } from "./index-api.js";
 import { isEmbedded } from "./mount.js";
 
-const IndexApiContext = createContext<IndexApi | null>(null);
+/** The client tests put in place of the Switchboard's. */
+export const IndexApiContext = createContext<IndexApi | null>(null);
 
 /** Puts `api` in place of the Switchboard's index subgraph, for tests. */
 export function IndexApiProvider(props: {

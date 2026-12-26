@@ -2,7 +2,6 @@ import { useRouterState } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Button } from "../../components/ui/button.js";
 import { useGo } from "../../lib/links.js";
-import { appPath } from "../../lib/mount.js";
 import { RESERVED_WORKSPACE_SLUGS } from "../../lib/reserved-names.js";
 import { t } from "../../strings/index.js";
 
@@ -13,7 +12,7 @@ import { t } from "../../strings/index.js";
 export function NewIssueButton() {
   const location = useRouterState({ select: (s) => s.location });
   const go = useGo();
-  const slug = appPath(location.pathname).split("/")[1] ?? "";
+  const slug = location.pathname.split("/")[1] ?? "";
   const inWorkspace =
     slug !== "" && !RESERVED_WORKSPACE_SLUGS.includes(slug.toLowerCase());
   return (

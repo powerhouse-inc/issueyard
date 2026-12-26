@@ -38,6 +38,7 @@ import { inboxEntries, watchSync } from "./inbox.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
+import { openDrive } from "./open-drive.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
 import { noteGitHubActivity } from "../../processors/github-sync/index.js";
 import * as plans from "./plans.js";
@@ -66,6 +67,7 @@ import {
   CreateProjectResult,
   CreateWorkspaceInput,
   CreateWorkspaceResult,
+  OpenDriveResult,
   GitHubConnectionInfo,
   IndexStatus,
   PlanRevisionPage,
@@ -365,6 +367,22 @@ export class IssueyardSubgraph extends Subgraph {
             subgraph.adminContext(request),
             args.input,
           ) as Promise<never>,
+      }),
+      schema.mutation("openDrive", {
+        args: { driveId: ph.PHID(required) },
+        type: ph.ref(OpenDriveResult, required),
+        resolve: async ({ args, request, subgraph }) => {
+          const context = subgraph.adminContext(request);
+          const drive = await subgraph.assertCanRead(args.driveId, request);
+          const canWrite = await subgraph
+            .assertCanWrite(args.driveId, request)
+            .then(
+              () => true,
+              () => false,
+            );
+          const { header } = await context.botRead.get(drive.fetchIdentifier);
+          return openDrive(context, header.id, canWrite) as Promise<never>;
+        },
       }),
       schema.mutation("createProject", {
         args: { input: ph.ref(CreateProjectInput, required) },

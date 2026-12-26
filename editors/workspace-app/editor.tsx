@@ -1,90 +1,106 @@
 /**
- * The drive app of a workspace drive (17 "Repository layout"): every
- * workspace drive names it as its `preferredEditor`, so a Connect that isn't
- * ours opens the drive in it. The workspace's screens are the routes the
- * package offers under `/issueyard` (hosts/connect/routes/), because a drive
- * app has no routes below the drive's page. So the app sends a workspace
- * drive there, and shows Connect's own listing for an open document, for a
- * drive that holds no workspace, and in a Connect without those routes.
+ * The drive editor is the Issueyard app. A drive on a Switchboard names it as
+ * its preferred editor, and Connect shows the app in the drive's page. The
+ * drive is one workspace with any number of projects.
  */
 import { useSetPHAppConfig } from "@powerhousedao/reactor-browser";
-import { connectRoutesSettled } from "@powerhousedao/connect-core/router";
-import { useRouter } from "@tanstack/react-router";
+import { RouterProvider } from "@tanstack/react-router";
 import type { EditorProps } from "document-model";
 import { useEffect, useState } from "react";
+import { Failure } from "../../ui/components/failure.js";
 import { Button } from "../../ui/components/ui/button.js";
-import { PACKAGE_MOUNT } from "../../ui/lib/mount.js";
+import { IndexApiError } from "../../ui/lib/index-api.js";
+import { embedApp } from "../../ui/lib/mount.js";
+import { useOpenDrive } from "../../ui/lib/use-open-drive.js";
 import {
   filesOfType,
   useDriveFiles,
   WORKSPACE_TYPE,
 } from "../../ui/lib/workspace.js";
+import { ContentSkeleton } from "../../ui/shell/content-skeleton.js";
 import { EmptyState } from "../../ui/shell/empty-state.js";
 import { t } from "../../ui/strings/index.js";
-import { DriveExplorer } from "./components/DriveExplorer.js";
 import { editorConfig } from "./config.js";
-
-/** The offered `$workspace` layout route, present once Connect has loaded the package's routes. */
-const WORKSPACE_ROUTE = `/_app${PACKAGE_MOUNT}/$workspace`;
-
-/**
- * Whether this Connect serves the workspace routes: undefined while it still
- * loads the routes of its packages, which arrive after their editors.
- */
-function useOfferedRoutes(): boolean | undefined {
-  const router = useRouter();
-  const present = () => WORKSPACE_ROUTE in router.routesById;
-  const [offered, setOffered] = useState<boolean | undefined>(
-    () => present() || undefined,
-  );
-  useEffect(() => {
-    if (offered !== undefined) return;
-    let current = true;
-    void connectRoutesSettled().then(() => current && setOffered(present()));
-    return () => {
-      current = false;
-    };
-  });
-  return offered;
-}
+import { createWorkspaceRouter } from "./router.js";
 
 /** Editor component for the app */
 export default function Editor(props: EditorProps) {
   useSetPHAppConfig(editorConfig);
-  const router = useRouter();
-  const offered = useOfferedRoutes();
   // Connect renders a drive app for a drive it has loaded.
   const { id, slug } = props.document!.header;
-  const files = useDriveFiles(id);
+  return <Drive key={id} driveId={id} slug={slug || id} />;
+}
+
+/** Opens the drive's workspace, set up on the first visit, and shows the app. */
+export function Drive(props: { driveId: string; slug: string }) {
+  const files = useDriveFiles(props.driveId);
+  const opening = useOpenDrive(props.driveId);
   const isWorkspace =
     files !== undefined && filesOfType(files, WORKSPACE_TYPE).length > 0;
-  const documentOpen = !!props.children;
-  const leave = offered === true && isWorkspace && !documentOpen;
-  const href = `${PACKAGE_MOUNT}/${encodeURIComponent(slug || id)}`;
-  useEffect(() => {
-    if (leave) void router.navigate({ href, replace: true });
-  }, [leave, href, router]);
 
-  // Nothing while the routes or the listing are on their way, so a workspace
-  // drive doesn't flash Connect's listing or the empty state first.
-  if (leave || offered === undefined) return null;
-  if (!offered || documentOpen || isWorkspace)
+  if (opening.step === "signed-out")
     return (
-      <div className="bg-background p-6">
-        <DriveExplorer {...props} />
-      </div>
+      <EmptyState
+        art="empty"
+        title={t("embedded.drive.signIn.title")}
+        description={t("embedded.drive.signIn.body")}
+        action={
+          <Button onClick={opening.signIn}>{t("onboarding.signIn")}</Button>
+        }
+      />
     );
-  if (files === undefined) return null;
+  if (opening.step === "browser-only")
+    return (
+      <EmptyState
+        art="empty"
+        title={t("embedded.drive.browserOnly.title")}
+        description={t("embedded.drive.browserOnly.body")}
+      />
+    );
+  // A workspace that is already here opens while its Switchboard answers, or
+  // when it can't. A new one arrives with the drive's sync.
+  if (isWorkspace) return <App {...props} />;
+  if (opening.step !== "failed") return <ContentSkeleton />;
+  const { error, retry } = opening;
+  if (error instanceof IndexApiError && error.code === "FORBIDDEN")
+    return (
+      <EmptyState
+        art="empty"
+        title={t("embedded.drive.readOnly.title")}
+        description={t("embedded.drive.readOnly.body")}
+      />
+    );
   return (
-    <EmptyState
-      art="empty"
-      title={t("embedded.drive.empty.title")}
-      description={t("embedded.drive.empty.body")}
-      action={
-        <Button onClick={() => void router.navigate({ href: PACKAGE_MOUNT })}>
-          {t("embedded.drive.empty.action")}
-        </Button>
-      }
-    />
+    <div className="p-6">
+      <Failure
+        size="page"
+        title={t("embedded.drive.failed.title")}
+        text={t("embedded.drive.failed.body")}
+        details={[
+          [
+            t("failure.error"),
+            error instanceof Error ? error.message : String(error),
+          ],
+          [t("embedded.drive.failed.drive"), props.driveId],
+        ]}
+        action={<Button onClick={retry}>{t("onboarding.retry")}</Button>}
+      />
+    </div>
+  );
+}
+
+function App(props: { driveId: string; slug: string }) {
+  const [router] = useState(() => {
+    embedApp();
+    return createWorkspaceRouter(props.driveId, props.slug);
+  });
+  // The router's history patches the browser's; hand it back on the way out.
+  useEffect(() => () => router.history.destroy(), [router]);
+  // The app positions its sidebar against the window. A transform makes this
+  // box the window for it, so it stays beside Connect's own sidebar.
+  return (
+    <div className="h-full w-full transform-[translateZ(0)] overflow-hidden">
+      <RouterProvider router={router} />
+    </div>
   );
 }

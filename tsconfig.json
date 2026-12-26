@@ -15,10 +15,10 @@
       "subgraphs": ["./subgraphs/index.ts"],
       "subgraphs/*": ["./subgraphs/*/index.ts"],
       "@issueyard/plan-anchors": ["./packages/plan-anchors/src/index.ts"],
-      // Connect's routes plus hosts/connect/routes/, once Vetra, a build or npm run tsc
-      // generates the tree; until then the imports fall back to core's own tree.
-      "@powerhousedao/connect-core/route-tree": ["./.ph/connect-routes.gen.ts"],
-      "@powerhousedao/connect/route-tree": ["./.ph/connect-routes.gen.ts"]
+      // Connect's routes plus ui/routes/, once ui/route-tree.mjs (run by
+      // `pnpm tsc`) generates the tree. The drive editor shows the same pages.
+      "@powerhousedao/connect-core/route-tree": ["./.ph/ui/routes.gen.ts"],
+      "@powerhousedao/connect/route-tree": ["./.ph/ui/routes.gen.ts"]
     },
     "module": "nodenext",
     "moduleDetection": "force",
@@ -39,11 +39,11 @@
     "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
-  // **/* skips dot folders, so of .ph only the route tree is checked: it types hosts/connect/routes/.
+  // **/* skips dot folders, so of .ph only the route tree is checked: it types ui/routes/.
   "include": [
     "**/*",
     "./powerhouse.manifest.json",
-    ".ph/connect-routes.gen.ts"
+    ".ph/ui/routes.gen.ts"
   ],
   // hosts/desktop/tauri-shell: the generated desktop shell, whose dist-stack/
   // stages a copy of the project.

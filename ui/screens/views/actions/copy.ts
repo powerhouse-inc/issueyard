@@ -1,5 +1,6 @@
 // The Copy actions of 05 "Copy actions" that lists offer, shared by the
 // context menu and the palette.
+import { pageUrl } from "../../../lib/mount.js";
 import { toast } from "sonner";
 import type { IssueRow } from "../../../lib/index-api.js";
 import { t } from "../../../strings/index.js";
@@ -19,7 +20,7 @@ export function copyText(
     case "id":
       return rows.map((r) => issueKey(r, data)).join(", ");
     case "link":
-      return `${window.location.origin}/${data.slug}/issue/${key}`;
+      return pageUrl(`/${data.slug}/issue/${key}`);
     case "title":
       return row.title;
     case "prompt":

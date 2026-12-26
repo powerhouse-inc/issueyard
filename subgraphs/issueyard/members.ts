@@ -34,9 +34,9 @@ import {
   rosterAddresses,
   removeDocument,
   requireAssignableRole,
-  requireBot,
   RANK,
   requireRole,
+  requireServer,
   run,
   type AdminContext,
   type Role,
@@ -221,7 +221,7 @@ async function changeRole(
     input.workspaceId,
     "ADMIN",
   );
-  requireBot(context);
+  await requireServer(context);
   await requireAssignableRole(context, input.role);
   const address = input.address.toLowerCase();
   const roles = await rolesOf(context, state);
@@ -456,7 +456,7 @@ async function removeOne(
     args.workspaceId,
     "ADMIN",
   );
-  requireBot(context);
+  await requireServer(context);
   const address = args.address.toLowerCase();
   const roles = await rolesOf(context, state);
   const target = roles.of(address);
@@ -492,7 +492,7 @@ async function leave(
   args: { workspaceId: string },
 ): Promise<boolean> {
   const { state } = await requireLive(context, args.workspaceId, "GUEST");
-  requireBot(context);
+  await requireServer(context);
   const roles = await rolesOf(context, state);
   requireAnotherOwner(
     roles.held.get("OWNER")!,
@@ -531,7 +531,7 @@ export async function deleteWorkspace(
   args: { workspaceId: string; confirmSlug: string },
 ): Promise<boolean> {
   const { state } = await requireLive(context, args.workspaceId, "OWNER");
-  requireBot(context);
+  await requireServer(context);
   if (args.confirmSlug !== state.slug)
     fail("CONFIRMATION_MISMATCH", "Type the workspace's slug to delete it.");
   const drive = await driveOf(context, args.workspaceId);
@@ -574,7 +574,7 @@ export async function setWorkspaceSlug(
   args: { workspaceId: string; slug: string },
 ): Promise<string> {
   const { state } = await requireLive(context, args.workspaceId, "ADMIN");
-  requireBot(context);
+  await requireServer(context);
   if (!SLUG.test(args.slug) || RESERVED_SLUGS.has(args.slug))
     fail(
       "SLUG_INVALID",

@@ -1,37 +1,33 @@
 // Paths of our routes (12 §6) as plain strings. Screens live outside
 // ui/routes/, whose tsconfig types route links, so they navigate by href.
-// Every path starts at the mount point (ui/lib/mount.ts): the root in our own
-// Connect, `/issueyard` in a Connect that loads the package.
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, type ComponentProps, type MouseEvent } from "react";
 import { useAccountPreferences } from "./account.js";
-import { mounted } from "./mount.js";
 
 const segment = encodeURIComponent;
 
 export const paths = {
   /** Our home: the last workspace opened here, else the first run. */
-  home: () => mounted("/"),
-  onboarding: () => mounted("/onboarding"),
-  workspace: (slug: string) => mounted(`/${slug}`),
-  project: (slug: string, key: string) => mounted(`/${slug}/${segment(key)}`),
-  issue: (slug: string, key: string) =>
-    mounted(`/${slug}/issue/${segment(key)}`),
+  home: () => "/",
+  onboarding: () => "/onboarding",
+  workspace: (slug: string) => `/${slug}`,
+  project: (slug: string, key: string) => `/${slug}/${segment(key)}`,
+  issue: (slug: string, key: string) => `/${slug}/issue/${segment(key)}`,
   plan: (slug: string, key: string, planNumber: string) =>
-    mounted(`/${slug}/issue/${segment(key)}/plans/${segment(planNumber)}`),
+    `/${slug}/issue/${segment(key)}/plans/${segment(planNumber)}`,
   workspaceSettings: (slug: string, section = "general") =>
-    mounted(`/${slug}/settings/${section}`),
+    `/${slug}/settings/${section}`,
   projectSettings: (slug: string, key: string, section = "general") =>
-    mounted(`/${slug}/${segment(key)}/settings/${section}`),
+    `/${slug}/${segment(key)}/settings/${section}`,
 };
 
 /**
  * A route's path with its params still in it, such as `/$workspace/inbox`,
- * at the mount point, for a `to` that takes `params`. It is a plain string
- * because our own route tree and the offered one name the same page
- * differently, so neither types the other's paths.
+ * for a `to` that takes `params`. It is a plain string because the drive
+ * editor's router (editors/workspace-app/router.tsx) isn't the one the
+ * generated route types describe.
  */
-export const routeTo = (template: string): string => mounted(template);
+export const routeTo = (template: string): string => template;
 
 /** `href` with `?issue=<key>`, which opens the side panel over it (06 "Issue open mode"). */
 export function withIssue(href: string, key: string | undefined) {
@@ -80,10 +76,12 @@ export function AppLink({
   ...props
 }: ComponentProps<"a"> & { href: string; replace?: boolean }) {
   const go = useGo();
+  const router = useRouter();
   return (
     <a
       {...props}
-      href={href}
+      // In the drive editor the app's paths follow the `#`.
+      href={router.history.createHref(href)}
       onClick={(event: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(event);
         if (

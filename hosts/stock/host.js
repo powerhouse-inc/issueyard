@@ -4,9 +4,8 @@
 // its own layout, home, drive pages and sign-in, and a Switchboard with none
 // of our plugins, auth and document permissions on, every document protected
 // by default, and the reactor's enforcement flags off. Connect gets from us only what `ph build` ships to other
-// Connects: the drive app (editors/workspace-app/) and the routes offered
-// under `/issueyard` (hosts/connect/routes/). It is the host that shows what
-// someone who installs the package sees, and it is never installed or
+// Connects: the drive editor (editors/workspace-app/). It is the host that
+// shows what someone who installs the package sees, and it is never installed or
 // deployed.
 import config from "../../powerhouse.config.json" with { type: "json" };
 import connect from "../connect/host.js";
@@ -61,7 +60,15 @@ export default {
       },
       reactor: {
         protocol: PROTOCOL,
-        drives: [{ slug: "powerhouse", name: "Powerhouse" }],
+        // Add http://localhost:7889/d/issueyard in Connect to open the app.
+        drives: [
+          { slug: "powerhouse", name: "Powerhouse" },
+          {
+            slug: "issueyard",
+            name: "Issueyard",
+            preferredEditor: "workspace-app",
+          },
+        ],
       },
     },
 
@@ -69,9 +76,8 @@ export default {
       host: "connect",
       runner: {
         port: 6889,
-        // The folder `ph build` offers from, with no `_app.tsx` and no
-        // override in it, so Connect's own layout and pages stay.
-        routes: "hosts/connect/routes",
+        // Connect's own pages only, not the connect host's `ui/routes`.
+        routes: false,
         plugins: ["@powerhousedao/connect/plugins/generic"],
       },
       config: {

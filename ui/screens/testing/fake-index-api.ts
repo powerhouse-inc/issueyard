@@ -297,6 +297,14 @@ export class FakeIndexApi implements IndexApi {
       };
     });
   }
+  openDrive(input: Input<"openDrive">) {
+    return this.record("openDrive", input, () => ({
+      workspaceId: `ws-${input.driveId}`,
+      driveId: input.driveId,
+      slug: input.driveId,
+      role: "OWNER" as const,
+    }));
+  }
   createProject(input: Input<"createProject">) {
     return this.record("createProject", input, () => ({
       projectId: `project-${input.key}`,
