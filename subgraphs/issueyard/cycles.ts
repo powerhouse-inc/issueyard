@@ -128,7 +128,7 @@ function rowOf(
 function decodeCycleCursor(after: string, hash: string): string {
   let cursor: { h?: unknown; k?: unknown } | null;
   try {
-    cursor = decodeCursor(after) as typeof cursor;
+    cursor = decodeCursor(after);
   } catch {
     return invalid("after", "The cursor isn't valid.");
   }
