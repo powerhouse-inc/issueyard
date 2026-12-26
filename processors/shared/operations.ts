@@ -71,11 +71,13 @@ export function globalStateOf<T>(entry: OperationWithContext): T | undefined {
 
 export function authStateOf(
   entry: OperationWithContext,
-): { grants?: unknown[]; creator?: unknown } | undefined {
+): { version?: number; grants?: unknown[]; creator?: unknown } | undefined {
   const raw = entry.context.resultingState;
   if (!raw) return undefined;
   try {
-    return (JSON.parse(raw) as { auth?: { grants?: unknown[] } }).auth;
+    return (
+      JSON.parse(raw) as { auth?: { version?: number; grants?: unknown[] } }
+    ).auth;
   } catch {
     return undefined;
   }

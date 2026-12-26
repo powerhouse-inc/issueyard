@@ -178,11 +178,15 @@ export function matchTemplate(
 /** True when the policy is a template this release knows, of any version. */
 export function onTemplate(
   documentType: string,
-  auth: { grants?: unknown[]; creator?: unknown } | undefined,
+  auth: { version?: number; grants?: unknown[]; creator?: unknown } | undefined,
   rosters: RosterIds,
   botAddresses: readonly string[],
   known: TemplateVersions = TEMPLATE_VERSIONS,
 ): boolean {
+  // A document born in trusted-team mode carries no policy at all: its auth
+  // state has no version and no grants (04 "Trusted-team mode"). The reactor's
+  // own decision treats that as "no policy, allow" (evaluate, document-model).
+  if (auth && !auth.version && !auth.grants?.length) return true;
   return (
     matchTemplate(documentType, auth, rosters, botAddresses, known) !==
     undefined
