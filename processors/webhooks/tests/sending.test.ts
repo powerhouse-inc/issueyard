@@ -46,7 +46,12 @@ describe("trying again", () => {
     await w.create();
     await w.pass();
     expect(await w.deliveries(id)).toMatchObject([
-      { result: "WAITING", status: 503, tries: 1, nextAt: expect.any(Date) },
+      {
+        result: "WAITING",
+        status: 503,
+        tries: 1,
+        nextAt: expect.any(Date) as unknown,
+      },
     ]);
     await w.pass(21_000);
     await w.pass(121_000);
@@ -269,7 +274,7 @@ describe("JSON", () => {
         "issue.priority_changed",
       ],
       delivery: delivery.id,
-      at: expect.stringMatching(/^2026-12-01T10:01/),
+      at: expect.stringMatching(/^2026-12-01T10:01/) as unknown,
       workspace: { id: WORKSPACE, name: "Acme", slug: "acme" },
       project: { id: "project-iy", key: "API", name: "API" },
       issue: {
@@ -345,7 +350,7 @@ describe("what never shows", () => {
     delete process.env.ISSUEYARD_TOKEN_KEY;
     await expect(w.add()).rejects.toMatchObject({
       code: "WEBHOOK_NO_KEY",
-      message: expect.stringContaining("ISSUEYARD_TOKEN_KEY"),
+      message: expect.stringContaining("ISSUEYARD_TOKEN_KEY") as unknown,
     });
     expect(await listWebhooks(WORKSPACE, ALICE)).toMatchObject([
       { id, stopped: "ADDRESS_UNREADABLE" },

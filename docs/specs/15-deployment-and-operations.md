@@ -244,7 +244,7 @@ Every variable the product reads or relies on. "Unset" means the variable must n
 | `ISSUEYARD_ALLOWED_ACCOUNTS` | Ignored; the install's one account | Comma-separated addresses; empty admits every authenticated account | P34 |
 | `ISSUEYARD_ALLOWED_ORIGINS` | Ignored; the desktop Connect origin only | Comma-separated origins, required | [14 §2](14-security.md#origin) |
 | `ISSUEYARD_DEV` | Unset | Unset. `1` only in development | Opts out of the hosted start guard, which refuses to start without `PH_REACTOR_DATABASE_URL`, `DATABASE_URL` and `ISSUEYARD_ALLOWED_ORIGINS` |
-| `ISSUEYARD_TOKEN_KEY` | From the keychain, set by the bootstrap plugin | 32 random bytes, base64, from the secret store. Unset, a key is derived from `PH_WORKFLOWS_SECRETS_MASTER_KEY`, which a Switchboard that runs workflows has | Encrypts the token store |
+| `ISSUEYARD_TOKEN_KEY` | From the keychain, set by the bootstrap plugin | 32 random bytes, base64, from the secret store. Unset, a key is derived from `PH_WORKFLOWS_SECRETS_MASTER_KEY`, which a Switchboard that runs workflows has | Encrypts the token store, and the addresses and secrets of webhooks |
 | `ISSUEYARD_MIN_CLIENT_VERSION` | Unset (`MIN_CLIENT_VERSION` in `packages/agent-client/src/version.ts`) | Unset, or another version during a rollout | [Upgrades and version skew](#upgrades-and-version-skew) |
 | `ISSUEYARD_GITHUB_CLIENT_ID`, `ISSUEYARD_GITHUB_APP_SLUG` | Unset (the config values) | The team's own app, if it has one | [08](08-github-sync.md) |
 | `ISSUEYARD_GITHUB_APP_ID`, `ISSUEYARD_GITHUB_PRIVATE_KEY`, `ISSUEYARD_GITHUB_WEBHOOK_SECRET` | Never set | The team's own app | [14 §6](14-security.md#6-secrets) |
@@ -392,7 +392,7 @@ Logs are structured JSON with the fields in [17](17-engineering-conventions.md#l
 
 ## Operator procedures
 
-- **Rotate** the GitHub App private key or the webhook secret: set the new value, restart, then revoke the old one at GitHub. A new `ISSUEYARD_TOKEN_KEY` makes every stored GitHub token unreadable, so every connection is connected again; change it only after a suspected leak.
+- **Rotate** the GitHub App private key or the webhook secret: set the new value, restart, then revoke the old one at GitHub. A new `ISSUEYARD_TOKEN_KEY` makes every stored GitHub token unreadable, so every connection is connected again, and every webhook's address is entered again; change it only after a suspected leak.
 - **Renew the bot's credential**, or replace a lost key: [Bot identity](#bot-identity).
 - **Retry an errored processor** and **rebuild the index**: through the inspection admin API, for callers in `ADMINS`. On a desktop that is the local user, so the UI's Retry and Rebuild index work; on a hosted Switchboard it is the operators.
 - **Clear a dead letter**: the `clearDeadLetter` mutation ([14 §10](14-security.md#10-sync-safety)).

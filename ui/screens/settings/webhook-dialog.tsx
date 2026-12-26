@@ -195,7 +195,7 @@ export function WebhookDialog(props: {
               autoComplete="off"
               spellCheck={false}
               inputMode="url"
-              placeholder="https://"
+              placeholder={t("webhooks.dialog.address.placeholder")}
               aria-describedby={`${ids}-address-hint`}
               value={address}
               onChange={(event) => setAddress(event.target.value)}
@@ -266,7 +266,7 @@ export function WebhookDialog(props: {
                       )
                     }
                   >
-                    {t(`webhooks.event.${event}` as MessageKey)}
+                    {t(`webhooks.event.${event}`)}
                   </Tick>
                   {event === "STATUS_CHANGED" && isOn && (
                     <div className="ml-6">

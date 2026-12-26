@@ -27,8 +27,11 @@ const news = (title: string, extra: Partial<News> = {}): Telling => ({
   },
 });
 const body = (told: Telling, host = "chat.example") =>
-  JSON.parse(bodyOf(told, "d-1", { form: "CHAT", host }));
-const text = (title: string) => body(news(title)).text as string;
+  JSON.parse(bodyOf(told, "d-1", { form: "CHAT", host })) as Record<
+    "text" | "content",
+    string
+  >;
+const text = (title: string) => body(news(title)).text;
 
 describe("Markdown", () => {
   it("escapes what would mean something in a title", () => {
@@ -134,9 +137,7 @@ describe("words", () => {
 
   it("drops what shows nothing or turns the text around", () => {
     expect(oneLine("a\u202eb\u200b\u0007 \n c", 9)).toBe("ab c");
-    expect(oneLine("👩‍💻👩‍💻abcdef", 4)).toHaveLength(
-      [..."👩‍💻"].join("").length + 1,
-    );
+    expect(oneLine("👩‍💻👩‍💻abcdef", 4)).toHaveLength("👩‍💻".length + 1);
   });
 });
 

@@ -61,6 +61,7 @@ export const webhookStrings = {
   "webhooks.dialog.name": "Name",
   "webhooks.dialog.name.placeholder": "News in #team",
   "webhooks.dialog.address": "Address",
+  "webhooks.dialog.address.placeholder": "https://",
   "webhooks.dialog.address.hint":
     "In Power Chat, make a webhook in the server settings and paste its address here. One from Discord or Slack works too.",
   "webhooks.dialog.address.kept":

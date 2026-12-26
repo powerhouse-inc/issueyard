@@ -176,5 +176,5 @@ export function newsOf(what: {
     ...(comments.length > 0 && { comments }),
     ...(changes.archived && { archived: true }),
     ...(changes.deleted && { deleted: true }),
-  } as News;
+  };
 }

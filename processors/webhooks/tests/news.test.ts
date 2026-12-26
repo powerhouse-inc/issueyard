@@ -91,11 +91,11 @@ describe("messages", () => {
     await w.pass();
     await w.issue(issue.setDates({ dueDate: "2027-01-05", at: AT }), BOB);
     await w.pass();
-    await w.issue(issue.setDates({ dueDate: null, at: AT } as never), BOB);
+    await w.issue(issue.setDates({ dueDate: null, at: AT }), BOB);
     await w.pass();
     await w.status("done", ALICE, AGENT_KEY);
     await w.pass();
-    await w.issue(issue.archive({ at: AT } as never), ALICE);
+    await w.issue(issue.archive({ at: AT }), ALICE);
     await w.pass();
     expect(w.service.texts()).toEqual([
       `**Alice** moved ${link()} from Todo to **In Progress**`,
@@ -152,7 +152,7 @@ describe("messages", () => {
     await w.status("todo");
     await w.assign(BOB);
     await w.issue(
-      w.actions.issue.removeAssignee({ address: BOB, at: AT } as never),
+      w.actions.issue.removeAssignee({ address: BOB, at: AT }),
       ALICE,
     );
     await w.pass();
@@ -178,7 +178,7 @@ describe("messages", () => {
     await w.create();
     await w.pass(60_000);
     await w.add();
-    await w.issue(w.actions.issue.archive({ at: AT } as never), ALICE);
+    await w.issue(w.actions.issue.archive({ at: AT }), ALICE);
     await w.pass();
     expect(w.service.received).toEqual([]);
 
@@ -207,7 +207,7 @@ describe("messages", () => {
         branch: "main",
         ordinal: 99,
       },
-    } as never);
+    });
     await w.pass();
     expect(w.service.texts()).toEqual([
       "**API-13 Fix login redirect** was deleted",
@@ -314,7 +314,7 @@ describe("nothing old and nothing twice", () => {
             syncedBodyHash: "h",
           },
           at,
-        } as never),
+        }),
         BOT_ADDRESS,
         BOT_KEY,
       );
@@ -458,6 +458,8 @@ describe("rights", () => {
       handle: "alice",
     });
     expect(raw).not.toMatch(/example\.com"|0x[0-9a-f]{8}/i);
-    expect(body.comments[0].excerpt).toBe("Ask @bob");
+    expect((body.comments as { excerpt: string }[])[0].excerpt).toBe(
+      "Ask @bob",
+    );
   });
 });

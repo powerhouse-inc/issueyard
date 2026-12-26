@@ -53,12 +53,20 @@ const ok = <T>(result: GraphQLResult<T>): T => {
   expect(result.errors).toEqual([]);
   return result.data!;
 };
-const call = <T = any>(
+type Hook = { id: string } & Record<string, unknown>;
+type Answer = {
+  webhooks: { canKeepAddresses: boolean; webhooks: Hook[] };
+  createWebhook: Hook;
+  webhookDeliveries: Record<string, unknown>[];
+  testWebhook: Record<string, unknown>;
+  removeWebhook: boolean;
+};
+const call = (
   query: string,
   variables: Record<string, unknown> = {},
   caller = alice,
 ) =>
-  tracker.call<T>(
+  tracker.call<Answer>(
     query,
     { workspaceId: workspace.workspaceId, ...variables },
     caller,
@@ -183,7 +191,7 @@ describe("webhooks on a Switchboard", () => {
       host: service.host,
       form: "CHAT",
       allProjects: true,
-      madeBy: expect.stringMatching(new RegExp(alice.address, "i")),
+      madeBy: expect.stringMatching(new RegExp(alice.address, "i")) as unknown,
       stopped: null,
     });
 
@@ -220,7 +228,7 @@ describe("webhooks on a Switchboard", () => {
         statusId: done.id,
         sortKey: "a0",
         at: now(),
-      } as never),
+      }),
     ]);
     expect((await arrived(2))[1].body.text).toBe(
       `**Alice** moved ${link} from Todo to **${done.name}**`,
@@ -243,7 +251,7 @@ describe("webhooks on a Switchboard", () => {
         body: "It says **hello** now.",
         internal: false,
         at: now(),
-      } as never),
+      }),
     ]);
     const received = (await arrived(4)).slice(2);
     expect(received.find((one) => one.body.text)?.body.text).toBe(

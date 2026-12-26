@@ -120,8 +120,8 @@ export type Webhooks = {
   courier: Courier;
   clock: Clock;
   read: DocumentReader;
-  owned(workspaceId: string): Promise<WorkspaceAccess | undefined>;
-  named(): ReadonlySet<string>;
+  owned: (workspaceId: string) => Promise<WorkspaceAccess | undefined>;
+  named: () => ReadonlySet<string>;
   find?: Find;
 };
 
@@ -256,7 +256,7 @@ const invalid = (argument: string, message: string) =>
 
 function checkedName(given: string): string {
   const name = given.replace(/\s+/g, " ").trim();
-  if (!name || [...name].length > MAX_NAME)
+  if (!name || Array.from(name).length > MAX_NAME)
     throw new WebhookRefused(
       "NAME_INVALID",
       `A webhook's name has 1 to ${MAX_NAME} characters.`,

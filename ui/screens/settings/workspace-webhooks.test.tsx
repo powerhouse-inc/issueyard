@@ -7,7 +7,12 @@ import type { Role } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
 import { ALICE, BOB, project, workspace } from "../testing/documents.js";
 import { renderInRouter } from "../testing/render.js";
-import type { Webhook, WebhookDelivery, WebhooksApi } from "./webhooks-api.js";
+import type {
+  Webhook,
+  WebhookDelivery,
+  WebhookInput,
+  WebhooksApi,
+} from "./webhooks-api.js";
 import { WorkspaceWebhooks } from "./workspace-webhooks.js";
 
 afterEach(cleanup);
@@ -64,11 +69,12 @@ function setup(
     ),
     deliveries: vi.fn(() => Promise.resolve([delivery()])),
     create: vi.fn(() => Promise.resolve(hook())),
-    update: vi.fn(() => Promise.resolve(hook())),
+    update: vi.fn((_id: string, _input: WebhookInput) =>
+      Promise.resolve(hook()),
+    ),
     pause: vi.fn(() => Promise.resolve(hook())),
     test: vi.fn(() => Promise.resolve(delivery({ event: "test" }))),
     remove: vi.fn(() => Promise.resolve()),
-    ...options.api,
   };
   const open = project({ key: "API", name: "Interface" });
   open.header.id = "pr-open";
@@ -86,7 +92,7 @@ function setup(
       projects={[open, secret]}
       role={options.role === undefined ? "admin" : options.role}
       me={ALICE}
-      api={api}
+      api={{ ...api, ...options.api }}
       now={NOW}
     />,
   );
@@ -193,7 +199,9 @@ describe("Settings → Webhooks", () => {
   });
 
   it("shows only the host when editing, and keeps the address and secret unless new ones are typed", async () => {
-    const api = setup([hook({ form: "JSON", hasSecret: true, madeBy: BOB })]);
+    const { update } = setup([
+      hook({ form: "JSON", hasSecret: true, madeBy: BOB }),
+    ]);
     await more(t("webhooks.edit"));
     const dialog = within(await screen.findByRole("dialog"));
     const address = dialog.getByLabelText<HTMLInputElement>(
@@ -212,7 +220,7 @@ describe("Settings → Webhooks", () => {
       name: t("webhooks.dialog.save"),
     });
     await userEvent.click(save);
-    const [id, input] = api.update.mock.calls[0] as unknown as [string, object];
+    const [id, input] = update.mock.calls[0];
     expect(id).toBe("w1");
     expect(input).not.toHaveProperty("address");
     expect(input).not.toHaveProperty("secret");

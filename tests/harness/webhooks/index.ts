@@ -34,7 +34,7 @@ export type Received = {
   path: string;
   headers: IncomingHttpHeaders;
   raw: string;
-  body: any;
+  body: { text?: string; event?: string } & Record<string, unknown>;
 };
 
 export type Receiver = Awaited<ReturnType<typeof receiver>>;
@@ -55,7 +55,7 @@ export async function receiver() {
         path: request.url ?? "",
         headers: request.headers,
         raw,
-        body: JSON.parse(raw),
+        body: JSON.parse(raw) as Received["body"],
       });
       const { status, headers } = answer(received.length);
       response.writeHead(status, headers).end("what the service says");
@@ -173,7 +173,7 @@ export async function webhookWorld(
             statusId,
             sortKey: "a0",
             at: AT,
-          } as never),
+          }),
           by,
           appKey,
         ),
@@ -181,7 +181,7 @@ export async function webhookWorld(
     assign: async (address: string, by = ALICE) =>
       told(
         await base.issue(
-          base.actions.issue.addAssignee({ address, at: AT } as never),
+          base.actions.issue.addAssignee({ address, at: AT }),
           by,
         ),
       ),

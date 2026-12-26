@@ -60,8 +60,8 @@ type Host = {
   read: DocumentReader;
   clock: Clock;
   /** The workspace, only when this server owns it. */
-  owned(workspaceId: string): Promise<WorkspaceAccess | undefined>;
-  named(): ReadonlySet<string>;
+  owned: (workspaceId: string) => Promise<WorkspaceAccess | undefined>;
+  named: () => ReadonlySet<string>;
   find?: Find;
 };
 
@@ -111,9 +111,9 @@ export class Courier {
     this.looking = (async () => {
       do {
         this.again = false;
-        for (const step of [this.tidy, this.tellLeftOut, this.make, this.send])
+        for (const step of ["tidy", "tellLeftOut", "make", "send"] as const)
           try {
-            await step.call(this);
+            await this[step]();
           } catch (error) {
             logWebhooks("look_failed", { error: kindOf(error) }, "warn");
           }
