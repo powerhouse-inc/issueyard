@@ -1,3 +1,4 @@
+import { setSelectedDrive } from "@powerhousedao/reactor-browser";
 import { useNavigate } from "@tanstack/react-router";
 import { useDispatch } from "../../lib/reactor.js";
 import { Workspace } from "document-models/workspace";
@@ -51,7 +52,11 @@ export function WorkspaceGeneralRoute() {
       dispatch={dispatch}
       api={useIndexApi()}
       owner={useOwnerIndexApi(workspace)}
-      onGone={() => void navigate({ to: paths.home() })}
+      onGone={() =>
+        isEmbedded()
+          ? setSelectedDrive(undefined)
+          : void navigate({ to: paths.home() })
+      }
     />
   );
 }

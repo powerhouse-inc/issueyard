@@ -1,3 +1,4 @@
+import { isEmbedded } from "../lib/mount.js";
 import { useTheme } from "@powerhousedao/reactor-browser";
 import { Toaster } from "../components/ui/sonner.js";
 import { ClientOnly } from "../lib/client-only.js";
@@ -70,7 +71,8 @@ export function Shell(props: { children: ReactNode }) {
               <InboxSignals />
               <NewInitiativeHost />
               <StartTasks />
-              <NameGate />
+              {/* Its name step is a page of our own Connect. */}
+              {!isEmbedded() && <NameGate />}
               <PairAgentArrival />
               <AgentRequestsHost />
             </ClientOnly>

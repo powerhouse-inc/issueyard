@@ -5,6 +5,7 @@
 // highlighted workspace, grouped Starred, Recently opened, All and Hidden
 // from the account's preferences. No row shows when anything was last
 // active: the index has no such column.
+import { isEmbedded } from "../lib/mount.js";
 import {
   useDefaultDrivesUrl,
   useDocumentsByIds,
@@ -276,15 +277,18 @@ function SwitcherBody(props: {
             </span>
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-start"
-          onClick={props.onCreate}
-        >
-          <Plus aria-hidden />
-          {t("switcher.create")}
-        </Button>
+        {/* In the drive editor a workspace is a drive, which Connect creates. */}
+        {!isEmbedded() && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="justify-start"
+            onClick={props.onCreate}
+          >
+            <Plus aria-hidden />
+            {t("switcher.create")}
+          </Button>
+        )}
       </div>
       <div className="flex min-h-64 flex-col gap-2 p-2">
         {shown && (

@@ -72,6 +72,13 @@ const datesOf = (documentId: string) => {
 };
 
 describe("timeline", () => {
+  it("names the days above the track, without years that would overlap", async () => {
+    await setup();
+    const axis = await screen.findByTestId("timeline-axis");
+    expect(axis.textContent).toContain("Dec 7");
+    expect(axis.textContent).not.toMatch(/, 20\d\d/);
+  });
+
   // AC 06-23
   it("shifts both dates of a bar by whole days with one SET_DATES", async () => {
     const { bar } = await setup();

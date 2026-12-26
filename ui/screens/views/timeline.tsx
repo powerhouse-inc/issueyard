@@ -5,6 +5,7 @@ import { Button } from "../../components/ui/button.js";
 import { addDays } from "../../../packages/planning/src/index.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
+import { toDate } from "../../strings/dates.js";
 import { formatDate, formatRange, t } from "../../strings/index.js";
 import {
   daysBetween,
@@ -24,6 +25,32 @@ export const PX_PER_DAY: Record<TimelineScale, number> = {
 };
 const ROW = 36;
 const LABEL = 220;
+const AXIS = 28;
+
+/** The days the axis names: Mondays, the first of a month when zoomed out, more days when zoomed in. */
+function axisDays(from: string, days: number, scale: TimelineScale) {
+  return Array.from({ length: days }, (_, index) => {
+    const day = addDays(from, index);
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    if (scale === "quarter")
+      return day.endsWith("-01")
+        ? {
+            day,
+            index,
+            text: formatDate(
+              day,
+              day.endsWith("-01-01") ? undefined : toDate(day),
+            ),
+          }
+        : null;
+    // Without the year, which would run into the next day named.
+    if (weekday === 1)
+      return { day, index, text: formatDate(day, toDate(day)) };
+    return scale === "week" && (weekday === 3 || weekday === 5)
+      ? { day, index, text: String(Number(day.slice(8))) }
+      : null;
+  }).filter((entry) => entry !== null);
+}
 
 type Gesture =
   | { kind: "move" | DateField; id: string; x: number }
@@ -239,6 +266,11 @@ export function TimelineLayout(props: {
           className="sticky left-0 z-10 shrink-0 border-e bg-background"
           style={{ width: LABEL }}
         >
+          <div
+            aria-hidden
+            className="sticky top-0 z-10 border-b bg-background"
+            style={{ height: AXIS }}
+          />
           {dated.map((row) => (
             <div key={row.id}>{label(row)}</div>
           ))}
@@ -269,55 +301,76 @@ export function TimelineLayout(props: {
             </button>
           )}
         </div>
-        <div
-          ref={track}
-          className="relative shrink-0"
-          style={{
-            width,
-            height: (dated.length + 1 + (unfolded ? undated.length : 0)) * ROW,
-          }}
-        >
-          {weekends.map((i) => (
-            <div
-              key={i}
-              aria-hidden
-              className="absolute inset-y-0 bg-muted/40"
-              style={{ left: i * px, width: px }}
-            />
-          ))}
+        <div className="flex shrink-0 flex-col" style={{ width }}>
           <div
-            data-testid="timeline-today"
-            aria-label={t("views.timeline.today")}
-            className={cn("absolute inset-y-0 w-px bg-primary")}
-            style={{ left: x(props.today) }}
-          />
-          {dated.map((row, index) => bar(row, index))}
-          {unfolded && (
+            data-testid="timeline-axis"
+            className="sticky top-0 z-[5] shrink-0 border-b bg-background text-xs text-muted-foreground"
+            style={{ height: AXIS }}
+          >
+            {axisDays(props.from, props.days, props.scale).map((tick) => (
+              <span
+                key={tick.day}
+                className={cn(
+                  "absolute top-1.5 whitespace-nowrap",
+                  tick.day === props.today && "font-medium text-foreground",
+                )}
+                style={{ left: tick.index * px + 4 }}
+              >
+                {tick.text}
+              </span>
+            ))}
+          </div>
+          <div
+            ref={track}
+            className="relative flex-1"
+            style={{
+              width,
+              minHeight:
+                (dated.length + 1 + (unfolded ? undated.length : 0)) * ROW,
+            }}
+          >
+            {weekends.map((i) => (
+              <div
+                key={i}
+                aria-hidden
+                className="absolute inset-y-0 bg-muted/40"
+                style={{ left: i * px, width: px }}
+              />
+            ))}
             <div
-              className="absolute inset-x-0"
-              style={{ top: (dated.length + 1) * ROW }}
-            >
-              {undated.map((row, index) => emptyTrack(row, index))}
-              {preview && undated.some((r) => r.id === preview.id) && (
-                <div
-                  aria-hidden
-                  className="absolute h-6 rounded-sm bg-primary/30"
-                  style={{
-                    top:
-                      undated.findIndex((r) => r.id === preview.id) * ROW + 6,
-                    left: x(preview.dates.startDate!),
-                    width:
-                      (daysBetween(
-                        preview.dates.startDate!,
-                        preview.dates.dueDate!,
-                      ) +
-                        1) *
-                      px,
-                  }}
-                />
-              )}
-            </div>
-          )}
+              data-testid="timeline-today"
+              aria-label={t("views.timeline.today")}
+              className={cn("absolute inset-y-0 w-px bg-primary")}
+              style={{ left: x(props.today) }}
+            />
+            {dated.map((row, index) => bar(row, index))}
+            {unfolded && (
+              <div
+                className="absolute inset-x-0"
+                style={{ top: (dated.length + 1) * ROW }}
+              >
+                {undated.map((row, index) => emptyTrack(row, index))}
+                {preview && undated.some((r) => r.id === preview.id) && (
+                  <div
+                    aria-hidden
+                    className="absolute h-6 rounded-sm bg-primary/30"
+                    style={{
+                      top:
+                        undated.findIndex((r) => r.id === preview.id) * ROW + 6,
+                      left: x(preview.dates.startDate!),
+                      width:
+                        (daysBetween(
+                          preview.dates.startDate!,
+                          preview.dates.dueDate!,
+                        ) +
+                          1) *
+                        px,
+                    }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

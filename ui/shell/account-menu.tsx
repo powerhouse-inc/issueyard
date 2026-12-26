@@ -1,3 +1,4 @@
+import { isBrowserDrive } from "../lib/mount.js";
 import { showPHModal, useRenownAuth } from "@powerhousedao/reactor-browser";
 import {
   ArrowRight,
@@ -222,7 +223,10 @@ function AccountSettingsItems(props: { slug: string }) {
   return (
     <>
       <DropdownMenuSeparator />
-      {ACCOUNT_ITEMS.map(([section, Icon, label]) => (
+      {ACCOUNT_ITEMS.filter(
+        // A drive that exists only here has neither.
+        ([section]) => section === "preferences" || !isBrowserDrive(),
+      ).map(([section, Icon, label]) => (
         <DropdownMenuItem key={section} asChild>
           <AppLink href={paths.workspaceSettings(props.slug, section)}>
             <Icon aria-hidden />

@@ -1,3 +1,5 @@
+import { setSelectedDrive } from "@powerhousedao/reactor-browser";
+import { isEmbedded } from "../../lib/mount.js";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CommitInput } from "../../components/commit-input.js";
@@ -44,7 +46,11 @@ export function WorkspaceProfileRoute() {
       lastOwner={isLastOwner(workspace.state.global.members, roleFor, me)}
       index={useIndexApi()}
       inbox={useInboxApi()}
-      onGone={() => void navigate({ to: paths.home() })}
+      onGone={() =>
+        isEmbedded()
+          ? setSelectedDrive(undefined)
+          : void navigate({ to: paths.home() })
+      }
     />
   );
 }
