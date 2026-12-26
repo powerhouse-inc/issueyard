@@ -10,6 +10,7 @@ import type {
   InvitePreview,
   OwnerMembership,
 } from "../../lib/index-api.js";
+import { forgetAccount } from "../../lib/last-account.js";
 import { saveAccountName } from "../../lib/member-names.js";
 import {
   forgetPendingOwner,
@@ -136,6 +137,8 @@ export function InvitePage(props: InvitePageProps) {
         // The owner stays pending; the next start adds the membership (04 "Invitations", step 6).
       }
       await props.attach(owner, membership.driveId).catch(() => undefined);
+      // Whoever signed in here before, this account opens the app now.
+      forgetAccount();
       props.go(paths.workspace(membership.slug));
     } catch (error) {
       setStep({ kind: "failed", code: errorCodeOf(error as Error) });

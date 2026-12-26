@@ -1,7 +1,7 @@
 /**
  * Pairing an agent from the desktop app (10 "Pairing"): the `issueyard-mcp`
  * the app carries, Connect Claude Code, and the links that open the
- * Authorize form with a code a terminal or an agent started.
+ * Pair agent dialog with a code a terminal or an agent started.
  */
 import { mounted } from "./mount.js";
 
@@ -129,7 +129,7 @@ export function pairArrivalFromDeepLink(url: string): PairArrival | undefined {
   );
 }
 
-/** Settings → Your agents of `slug`, with the Authorize form claiming `pair`. */
+/** Settings → Your agents of `slug`, with the Pair agent dialog claiming `pair`. */
 export function myAgentsHref(slug: string, pair: PairArrival): string {
   const search = new URLSearchParams({ pairAgent: pair.code });
   if (pair.label) search.set("label", pair.label);

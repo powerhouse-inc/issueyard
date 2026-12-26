@@ -24,6 +24,7 @@ function fakeApi() {
     pairing: unused,
     reject: unused,
     delegate: unused,
+    approveServer: unused,
     approve: unused,
     grant: unused,
     revoke,
@@ -77,7 +78,7 @@ describe("Workspace → Agents", () => {
     expect(screen.getByText(t("settings.agents.description"))).toBeTruthy();
     expect(screen.getByText("Claude Code on alice-laptop")).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: t("settings.agents.authorize") }),
+      screen.queryByRole("button", { name: t("settings.agents.pair") }),
     ).toBeNull();
     expect(
       screen.queryByRole("button", { name: t("settings.agents.renew") }),

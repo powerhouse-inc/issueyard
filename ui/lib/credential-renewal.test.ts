@@ -91,8 +91,28 @@ describe("credential renewal", () => {
 
   it("reports a failed renewal when Renown has nothing newer, and keeps the user signed in", async () => {
     await advance(7 * DAY - RENEW_LEAD_MS + RETRY_MS);
-    expect(statuses).toEqual(["failed"]);
+    expect(new Set(statuses)).toEqual(new Set(["failed"]));
     expect(renown.user?.address.toLowerCase()).toBe(alice.address);
+  });
+
+  it("goes on asking after a failed renewal, and adopts a credential issued since", async () => {
+    await advance(7 * DAY - RENEW_LEAD_MS + RETRY_MS);
+    expect(statuses.at(-1)).toBe("failed");
+    const first = expiry();
+    await double.issue(alice.wallet, alice.appKey, alice.appName, {
+      lifetimeDays: 14,
+    });
+    await advance(2 * RETRY_MS);
+    expect(expiry()).toBeGreaterThan(first);
+    expect(statuses.at(-1)).toBe("current");
+  });
+
+  it("reports the expiry when the credential runs out, also while Renown can't be reached", async () => {
+    await double.goOffline();
+    await advance(7 * DAY - RETRY_MS);
+    expect(statuses).toEqual([]);
+    await advance(2 * RETRY_MS);
+    expect(new Set(statuses)).toEqual(new Set(["expired"]));
   });
 
   it("retries hourly while Renown can't be reached, and renews once it can", async () => {
@@ -109,5 +129,24 @@ describe("credential renewal", () => {
     await advance(RETRY_MS);
     expect(statuses).toEqual(["current"]);
     expect(expiry()).toBeGreaterThan(first);
+  });
+
+  it("reports a credential that runs out while it asks Renown", async () => {
+    cancel();
+    const seen: RenewalStatus[] = [];
+    clock.advance(expiry() - clock.nowMs() - 1);
+    cancel = scheduleRenewal({
+      clock,
+      expiresAt: () => renown.user?.credential?.expirationDate,
+      fetchLatest: () => {
+        clock.advance(1);
+        return Promise.resolve({ reachable: false });
+      },
+      adopt: () => Promise.resolve(),
+      onStatus: (status) => seen.push(status),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    clock.advance(1);
+    expect(seen).toContain("expired");
   });
 });

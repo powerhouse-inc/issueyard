@@ -1,8 +1,4 @@
-import {
-  logout,
-  showPHModal,
-  useRenownAuth,
-} from "@powerhousedao/reactor-browser";
+import { showPHModal, useRenownAuth } from "@powerhousedao/reactor-browser";
 import {
   ArrowRight,
   Bell,
@@ -15,6 +11,8 @@ import type { ReactNode } from "react";
 import { Identicon } from "../components/identicon.js";
 import { useAccount as useAccountDocument } from "../lib/account.js";
 import { AppLink, paths } from "../lib/links.js";
+import { useSignInNotice } from "../lib/sign-in-notice.js";
+import { signOut } from "../lib/sign-in.js";
 import { useOptionalWorkspace } from "../lib/workspace-context.js";
 import {
   DropdownMenu,
@@ -26,6 +24,7 @@ import {
 } from "../components/ui/dropdown-menu.js";
 import { shortAddress } from "../lib/short-address.js";
 import { cn } from "../lib/utils.js";
+import { formatRelativeDay, formatTime } from "../strings/dates.js";
 import { t } from "../strings/index.js";
 import { syncLabel, useSyncStatus, type SyncStatus } from "./sync-status.js";
 import { ThemeRow } from "./theme-menu.js";
@@ -99,6 +98,7 @@ export function AccountMenu(props: { trigger: ReactNode }) {
               )}
             </DropdownMenuLabel>
             <SyncSection slug={slug} signedIn />
+            <SignInSection />
             {slug ? (
               <AccountSettingsItems slug={slug} />
             ) : (
@@ -117,7 +117,7 @@ export function AccountMenu(props: { trigger: ReactNode }) {
             </DropdownMenuItem>
             <ThemeRow />
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void logout()}>
+            <DropdownMenuItem onSelect={() => void signOut()}>
               {t("account.signOut")}
             </DropdownMenuItem>
           </>
@@ -178,6 +178,33 @@ function SyncSection(props: { slug: string | undefined; signedIn: boolean }) {
             <ArrowRight aria-hidden />
             {t("sync.github.review")}
           </AppLink>
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
+/** When the sign-in runs out, once its banner was dismissed (12 §4.4). */
+function SignInSection() {
+  const { notice, signInAgain } = useSignInNotice() ?? {};
+  if (notice?.kind !== "expiring" || !notice.dismissed) return null;
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="flex items-center gap-2 text-xs font-normal">
+        <span
+          aria-hidden
+          className="size-1.5 shrink-0 rounded-full bg-warning"
+        />
+        {t("account.signInExpires", {
+          day: formatRelativeDay(notice.expiresAt),
+          time: formatTime(notice.expiresAt),
+        })}
+      </DropdownMenuLabel>
+      {!notice.kept && (
+        <DropdownMenuItem onSelect={signInAgain}>
+          <LogIn aria-hidden />
+          {t("banner.signInAgain")}
         </DropdownMenuItem>
       )}
     </>
