@@ -41,6 +41,7 @@ import { inboxEntries, watchSync } from "./inbox.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
+import { webhookEntries } from "./webhook-entries.js";
 import { DocumentAccess, type DriveDocument } from "./document-access.js";
 import { openDrive, type OpenedDrive } from "./open-drive.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
@@ -654,6 +655,7 @@ export class IssueyardSubgraph extends Subgraph {
       ...inboxEntries(schema),
       ...widgetEntries(schema),
       ...sharingEntries(schema),
+      ...webhookEntries(schema),
     ];
   }
 

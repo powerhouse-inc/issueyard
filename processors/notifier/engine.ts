@@ -26,17 +26,6 @@ import {
   type AgentSessionRow,
 } from "../../packages/agent-sessions/src/index.js";
 import {
-  isBotChore,
-  isForged,
-  memberAssignees,
-  memberOfLogin,
-  movedStatus,
-  newComment,
-  newlyAssigned,
-  operatorOf,
-  timeOf,
-} from "../shared/issue-news.js";
-import {
   DOCUMENT_TYPES,
   ROSTER_TYPE,
   actionType,
@@ -50,6 +39,15 @@ import {
   signerOf,
   workspaceMoving,
   type Clock,
+  isBotChore,
+  isForged,
+  memberAssignees,
+  memberOfLogin,
+  movedStatus,
+  newComment,
+  newlyAssigned,
+  operatorOf,
+  timeOf,
 } from "../shared/index.js";
 import {
   Access,

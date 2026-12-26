@@ -249,6 +249,7 @@ Every variable the product reads or relies on. "Unset" means the variable must n
 | `ISSUEYARD_GITHUB_CLIENT_ID`, `ISSUEYARD_GITHUB_APP_SLUG` | Unset (the config values) | The team's own app, if it has one | [08](08-github-sync.md) |
 | `ISSUEYARD_GITHUB_APP_ID`, `ISSUEYARD_GITHUB_PRIVATE_KEY`, `ISSUEYARD_GITHUB_WEBHOOK_SECRET` | Never set | The team's own app | [14 §6](14-security.md#6-secrets) |
 | `ISSUEYARD_GITHUB_HOSTS` | Unset (`github.com`) | Unset, or the allowlisted Enterprise hosts | [14 §7](14-security.md#7-github-integration-hardening) |
+| `ISSUEYARD_WEBHOOK_HOSTS` | Unset | Unset, or services in the server's own network that webhooks may reach, such as `chat.internal:3773` | [14 §7](14-security.md#webhooks) |
 | `OTEL_*`, `PYROSCOPE_*` | Unset | Optional, set in the shell and not in `.env` | [Monitoring](#monitoring) |
 | `SENTRY_*` | Unset | Unset by default. An operator who sets `SENTRY_DSN` sends their own Switchboard's errors to their own Sentry; nothing goes to us, so D27 holds | [Monitoring](#monitoring) |
 | `ISSUEYARD_CONNECT_URL` | Unset | The public origin of the hosted Connect | Links from GitHub to an attachment's issue ([08](08-github-sync.md#body-rendering)); unset means no link |

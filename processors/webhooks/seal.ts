@@ -1,5 +1,5 @@
 /** Addresses, secrets and waiting messages lie sealed in the tables (14 §6). */
-import { decryptToken, encryptToken } from "../github-sync/crypto.js";
+import { decryptToken, encryptToken } from "../github-sync/index.js";
 
 export const sealText = (text: string, key: Buffer): string =>
   encryptToken(text, key);

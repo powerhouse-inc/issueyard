@@ -3,7 +3,7 @@
  * as the owner or admin who made it could open right now, and of restricted
  * projects only those that were picked by name.
  */
-import type { Access, WorkspaceAccess } from "../notifier/access.js";
+import type { Access, WorkspaceAccess } from "../notifier/index.js";
 import { webhookKey } from "./config.js";
 import { openText } from "./seal.js";
 import { idsIn, type WebhookRow } from "./store.js";

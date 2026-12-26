@@ -276,6 +276,22 @@ type Invite {
   createdBy: EthereumAddress! createdAt: DateTime! revokedAt: DateTime state: InviteState!
   url: String                           # only in the result of createInvite; the token is not stored
 }
+enum WebhookEvent { ISSUE_ADDED STATUS_CHANGED ASSIGNED COMMENTED FIELDS_CHANGED REMOVED }   # FIELDS_CHANGED: priority or due date; REMOVED: archived or deleted
+enum WebhookForm { CHAT JSON }
+enum WebhookStop { MAKER_LEFT ADDRESS_UNREADABLE }   # why it sends nothing although nobody paused it
+enum DeliveryResult { WAITING SENT FAILED }
+type OutgoingWebhook {
+  id: ID! name: String! host: String!   # host: all that is ever shown of the address
+  form: WebhookForm! events: [WebhookEvent!]! onlyDone: Boolean! internalComments: Boolean!
+  allProjects: Boolean! projectIds: [PHID!]! hiddenProjects: Int!   # hiddenProjects: how many of them the caller can't open
+  hasSecret: Boolean! paused: Boolean! stopped: WebhookStop madeBy: EthereumAddress! createdAt: DateTime!
+  lastAt: DateTime lastResult: DeliveryResult
+}
+type WebhookList { canKeepAddresses: Boolean! webhooks: [OutgoingWebhook!]! }   # canKeepAddresses: false without a key to encrypt with
+type WebhookDelivery {
+  id: ID! at: DateTime! event: String! issueId: PHID issueKey: String
+  result: DeliveryResult! status: Int reason: String tries: Int! nextAt: DateTime
+}
 type InvitePreview { state: InviteState! workspaceName: String workspaceIcon: String workspaceColor: String role: Role inviterName: String }
 type ServerInfo {
   version: String! minimumClientVersion: String!
@@ -335,6 +351,8 @@ type Query {
   myDevices: [OwnerDevice!]!                                    # the caller's rows in this owner's devices table
   agents(workspaceId: PHID!): [AgentInfo!]!
   invites(workspaceId: PHID!): [Invite!]!                       # admins
+  webhooks(workspaceId: PHID!): WebhookList!                    # admins
+  webhookDeliveries(workspaceId: PHID!, webhookId: ID!): [WebhookDelivery!]!   # admins; the last 50, newest first
   pendingUpgrades(workspaceId: PHID!): [PendingUpgrade!]!       # admins; the models with documents waiting for an upgrade
   invite(token: String!): InvitePreview!                        # no sign-in needed; an unknown token is REVOKED
   serverInfo: ServerInfo!                                       # no sign-in needed
@@ -383,6 +401,7 @@ Every other field reads only the tables of [03](03-domain-model.md#index-tables)
 | `myMemberships`, `membershipStatus` | Workspace documents and rosters; for `DELETED`, the slug reservation | `request.clients.read`; the allocator module |
 | `myDevices` | The owner's `devices` table | The devices module |
 | `invites`, `invite` | The owner's invites table, and the workspace document for the preview | The invitations module |
+| `webhooks`, `webhookDeliveries` | The webhooks' own tables, and the rosters the notifier follows for `stopped` and for the projects the caller can open | The webhooks module |
 | `pendingUpgrades` | One read of the `document` scope of the workspace's documents for every model in `MODEL_RELEASES`, after any pass in flight for the workspace; nothing once the owner found the workspace up to date | The upgrade gate (`subgraphs/issueyard/upgrade-gate.ts`), with the rosters, the owner's `devices` table and the documents whose last upgrade failed |
 | `inbox`, `inboxItem`, `inboxCount`, `inboxChanged` | The notifier's `notifications` rows, which the notifier's processor module owns ([03](03-domain-model.md#index-tables)) | The module's query builder over `subgraph.relationalDb`. `excerpt` joins `activity.summary`. |
 | `notifierStatus` | The notifier's `notifier_errors` rows, for the failed-job count, error and time | A function of the notifier module. Null for anyone but an owner or admin. |
@@ -401,7 +420,7 @@ A module's read function runs in the same process as the subgraph, like the writ
 | M5 | `cycles`, `cycle`, `unfinishedIssueIds`, `cycleAssignees`, `issueCycles`, `burnup`, `initiatives`, `initiative`, `activityFeed` (the initiative Progress tab reads it, [09](09-planning.md)) |
 | M6 | `inbox`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `statusHistory` |
 | M8 | `myMemberships`, `membershipStatus`, `myDevices`, `invites`, `invite` |
-| M9 | `pendingUpgrades` |
+| M9 | `pendingUpgrades`, `webhooks`, `webhookDeliveries` |
 
 Until M2 builds `issue_links`, `status_history` and `index_changes`, the M1 fields that read them answer with fixed values: `IssueRow.prStates` is `[]`, `statusEnteredAt` is null, and `indexStatus.cursor` is the sum of every `head_operation_index` as a string (`"0"` for an empty index), which changes whenever the index applies an operation. The M1 list refetches when the reactor subscription reports a change to a document it shows and when that cursor changes.
 
@@ -421,6 +440,10 @@ type SwitchboardRef { address: EthereumAddress appKey: String! url: URL }
 type MoveStatus { phase: MovePhase! switchboard: SwitchboardRef pendingOperations: Int! error: String }
 input SetRoleInput { workspaceId: PHID! address: EthereumAddress! role: Role! projectIds: [PHID!] }   # projectIds: restricted projects the member may read; null leaves them as they are
 input CreateInviteInput { workspaceId: PHID! role: Role! projectIds: [PHID!] expiresInDays: Int! = 7 maxUses: Int! = 1 }   # 1–30 days, 1–100 uses
+input WebhookInput {                    # a field that is left out stays as it is; an empty secret takes it away
+  name: String address: String secret: String form: WebhookForm events: [WebhookEvent!]
+  onlyDone: Boolean internalComments: Boolean allProjects: Boolean projectIds: [PHID!]
+}
 input AgentGrantInput { workspaceId: PHID! access: AgentAccess! mayPostToGitHub: Boolean! defaultProjectId: PHID projectIds: [PHID!] }   # projectIds: null for every project
 input ApproveAgentInput { pairingId: ID! fingerprint: String! grants: [AgentGrantInput!] }   # grants: the workspaces of a new agent; none for a renewal
 input AddGitHubConnectionInput { workspaceId: PHID! id: OID! grantId: ID! }       # grantId: a token grant the caller completed through the GitHub routes of 08
@@ -470,6 +493,13 @@ type Mutation {
   revokeAgent(workspaceId: PHID!, agentId: OID!): Boolean!
   addGitHubConnection(input: AddGitHubConnectionInput!): GitHubConnectionInfo!
   removeGitHubConnection(workspaceId: PHID!, id: OID!): Boolean!
+
+  # Webhooks (owner)
+  createWebhook(workspaceId: PHID!, input: WebhookInput!): OutgoingWebhook!
+  updateWebhook(workspaceId: PHID!, webhookId: ID!, input: WebhookInput!): OutgoingWebhook!
+  setWebhookPaused(workspaceId: PHID!, webhookId: ID!, paused: Boolean!): OutgoingWebhook!
+  testWebhook(workspaceId: PHID!, webhookId: ID!): WebhookDelivery!
+  removeWebhook(workspaceId: PHID!, webhookId: ID!): Boolean!
 
   # Sync (the Switchboard that holds the dead letter)
   clearDeadLetter(remoteName: String!, id: String!): Boolean!
@@ -526,6 +556,11 @@ Every mutation can also return `UNAUTHENTICATED`, `RATE_LIMITED` and `CLIENT_TOO
 | `revokeAgent` | Workspace id, agent id | The agent's member, or an admin | `REVOKE_AGENT` in that workspace, `invalidateCredential`, drops the agent's prepared batches there. | `AGENT_NOT_FOUND` | M4 |
 | `addGitHubConnection` | Connection id, grant id | Any member, for a grant they completed; an admin for an app installation | `ADD_GITHUB_CONNECTION` with host, kind, login and `secretRef` taken from the grant ([08](08-github-sync.md#authentication)). No token travels in GraphQL. | `GRANT_NOT_FOUND`, `DUPLICATE_CONNECTION` | M3 |
 | `removeGitHubConnection` | Connection id | The connection's owner, or an admin | `REMOVE_GITHUB_CONNECTION`; drops the token when no other connection uses it. Repositories bound through it pause ([08](08-github-sync.md#authentication)). | `CONNECTION_NOT_FOUND` | M3 |
+| `createWebhook` | A name (1–80), an address, the projects, and what else differs from a chat message of new issues, statuses, assignees and comments | Admin | Checks the address ([14 §7](14-security.md#webhooks)), seals it and stores the webhook in the caller's name. At most 25 a workspace. No answer ever holds the address or the secret. | `NAME_INVALID`, `INVALID_INPUT` (no event, no project), `PROJECT_NOT_FOUND`, `LIMIT_EXCEEDED`, `WEBHOOK_ADDRESS_INVALID`, `WEBHOOK_ADDRESS_UNKNOWN`, `WEBHOOK_SECRET_INVALID`, `WEBHOOK_NO_KEY` | M9 |
+| `updateWebhook` | Webhook id, the fields that change; none only takes it over | Admin | Changes the webhook, which from then on works for the caller. Projects the caller can't open are let go. | As `createWebhook`, and `WEBHOOK_NOT_FOUND` | M9 |
+| `setWebhookPaused` | Webhook id, `true` or `false` | Admin | Pauses the webhook, or lets it go on with what happens from then on. | `WEBHOOK_NOT_FOUND` | M9 |
+| `testWebhook` | Webhook id | Admin | Sends one test at once, without a second try, and returns its delivery. At most 5 a minute for a webhook. | `WEBHOOK_NOT_FOUND`, `WEBHOOK_NO_KEY` | M9 |
+| `removeWebhook` | Webhook id | Admin | Deletes the webhook and its deliveries. | `WEBHOOK_NOT_FOUND` | M9 |
 | `clearDeadLetter` | Remote name, dead letter id | An address in `ADMINS` | `this.syncManager.clearDeadLetter` ([14 §10](14-security.md#10-sync-safety)). | `DEAD_LETTER_NOT_FOUND` | M1: Q17 found the dead-letter model, which [05](05-issues.md#changes-that-didnt-apply) needs |
 | `setNotificationsRead`, `markAllNotificationsRead`, `snoozeNotifications`, `deleteNotifications`, `deleteNotificationsWhere` | See the SDL | Any member; they touch only the caller's rows, and ids of other people's rows are skipped | [11](11-notifications-and-dashboards.md#inbox). Delete is soft. Return the number of rows changed. | `LIMIT_EXCEEDED`, `INVALID_INPUT` (`until` in the past) | M6 |
 | `retryNotifier` | — | An owner or an admin | Reprocesses the failed operations of the notifier for the workspace ([11](11-notifications-and-dashboards.md#how-the-notifier-works)) and returns how many went through. It never rewinds a snapshot. | `FORBIDDEN` (`requiredRole: ADMIN`) | M6 |
@@ -535,6 +570,46 @@ Every mutation can also return `UNAUTHENTICATED`, `RATE_LIMITED` and `CLIENT_TOO
 A mutation that dispatches waits for `write.readable`, so a document read sent after it returns sees the change. Processor tables are eventually consistent and `readable` doesn't wait for them (docs, How the reactor stores documents), so the mutation then waits for the index too: it polls `head_operation_index` on the main row of each document it created or changed, for at most 2 seconds, and returns either way. A query sent after the mutation returns therefore finds the new project or workspace in the index in the normal case, and `indexStatus` brings a list up to date in the rare case that the wait ran out. Operations a client dispatches itself carry no such wait; lists pick them up through the refresh rules of [06](06-views-and-navigation.md#live-refresh). When a reducer refuses the operation, the mutation fails with the reducer error's own code.
 
 Creating a pairing code, the GitHub device flow, pasting a token and uploading files are HTTP routes, not fields of this subgraph ([10](10-agent-api.md#pairing), [08](08-github-sync.md#authentication), [05](05-issues.md#attachments)).
+
+## Webhook bodies
+
+What a webhook posts ([11](11-notifications-and-dashboards.md#webhooks)). Every delivery has the headers `X-Issueyard-Event` and `X-Issueyard-Delivery`; the delivery id is the same with each try. With a secret, `X-Hub-Signature-256` is `sha256=` and the HMAC-SHA256 of the body in hex, as GitHub signs.
+
+**Chat message.** The body goes by the address's host: Discord gets `{"content": …, "allowed_mentions": {"parse": []}, "flags": 4}`, Slack `{"text": …, "mrkdwn": false, …}`, and everybody else `{"text": …}` in Markdown, which Power Chat reads.
+
+**JSON.** Fields may be added; none is renamed or removed.
+
+```json
+{
+  "event": "issue.status_changed",
+  "events": ["issue.status_changed", "issue.commented"],
+  "delivery": "0b9c6f0e-…",
+  "at": "2026-12-01T10:00:00.000Z",
+  "workspace": { "id": "…", "name": "Acme", "slug": "acme" },
+  "project": { "id": "…", "key": "API", "name": "API" },
+  "issue": {
+    "id": "…", "key": "API-13", "title": "Fix login redirect",
+    "status": { "name": "Done", "category": "COMPLETED" },
+    "priority": "HIGH", "dueDate": "2027-01-05",
+    "assignees": [{ "name": "Bob", "handle": "bob" }],
+    "url": "https://connect.example/d/team#/acme/issue/API-13"
+  },
+  "actor": { "kind": "PERSON", "name": "Ann", "handle": "ann" },
+  "changes": {
+    "status": {
+      "before": { "name": "Todo", "category": "UNSTARTED" },
+      "after": { "name": "Done", "category": "COMPLETED" }
+    }
+  },
+  "comments": [{ "id": "…", "internal": false, "excerpt": "Works for me now." }]
+}
+```
+
+- `event` is the most telling of `events`: `issue.added`, `issue.status_changed`, `issue.assigned`, `issue.commented`, `issue.priority_changed`, `issue.due_date_changed`, `issue.archived`, `issue.deleted`. Changes one person makes to an issue within a few seconds are one delivery.
+- `changes` holds `status`, `priority` and `dueDate` with `before` and `after`, and `assignees.added`. `before` is missing when the server hadn't seen the issue before.
+- `actor.kind` is `PERSON`, `AGENT`, `GITHUB` or `ISSUEYARD`, which is an automation. No address of a wallet and no e-mail address is in it.
+- `issue.key` is null for an issue without a number, `issue.url` until somebody has opened the workspace, and for a deleted issue.
+- `{"event": "test", "delivery", "at", "workspace"}` is a test, and `{"event": "left_out", "delivery", "at", "workspace", "count"}` says how many changes were over the limit.
 
 ## Errors
 

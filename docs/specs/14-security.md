@@ -157,6 +157,7 @@ The grants in [04](04-identity-and-access.md#roles-as-rosters) are the first lin
 | Invite tokens | Hashed in the invitations table | 128 bits, 7 days, optional maximum uses, single use by default; the UI shows that a used link is spent. |
 | Pairing codes | Pairings table | [§5](#5-identity-agents-and-devices). |
 | Webhook endpoint tokens | Switchboard webhook registry | Rotated from Settings → GitHub. |
+| Addresses and secrets of outgoing webhooks, and messages that wait | The webhooks' tables, encrypted with a key made from the token-store key | The address is often the password itself: neither is in a document, an answer of the API, a delivery, a log or an error. Without a key nothing is stored, and the page says so. |
 | Renown session | Connect storage | [§5](#5-identity-agents-and-devices). |
 | Attachment hashes | Document state and history | A hash is a capability ([§8](#8-input-handling)). |
 
@@ -170,6 +171,15 @@ Data at rest on a desktop: the PGlite stores hold the full history of every sync
 - A team's GitHub App has one webhook endpoint per Switchboard. The handler matches `installation.id` to a known connection and `repository.id` to a repository bound through it before acting; anything else gets `200` and is dropped ([08](08-github-sync.md#hosted-switchboards)).
 - Tokens are used only for the repository they were bound to; a member's token posts only that member's comments. One exception, read-only: the state of a pull request linked from an issue but living in an unbound repository is read with a connection through which the workspace already binds another repository of the same host and owner ([08](08-github-sync.md#pull-requests)); with no such connection the link's snapshot isn't refreshed.
 - Nothing Issueyard writes to GitHub contains an attachment hash ([§8](#8-input-handling)).
+
+### Webhooks
+
+Outgoing webhooks ([11](11-notifications-and-dashboards.md#webhooks)) send the workspace's news to addresses that admins enter.
+
+- **Who.** Every query and mutation checks for an owner or admin of a workspace this Switchboard owns. Each message, and each try, checks that whoever the webhook works for still is one and can read every project the issue was in. "All open projects" never includes a restricted one: it is picked by name, by somebody who can open it. Another admin sees only how many projects of a webhook they can't open, and no issue of those in its deliveries.
+- **Where to.** Only `https` on port 443 or 1024 and up, to a public address. The name is looked up at each try and the connection goes to exactly the address that was checked. No redirect is followed; the answer's text is never read. `ISSUEYARD_WEBHOOK_HOSTS` names services in the server's own network that are exempt, by host and port. Reasons in the list of deliveries are our own words, never an error's.
+- **What.** Internal comments only when ticked, and then marked. No e-mail address (a member's name that is one gives way to the handle), no wallet address, no token, no private view. A comment is an excerpt of at most 500 characters; what a mention leads to is cut out.
+- **Text stays text.** Titles, names and comments are escaped for the service they go to, an `@` is followed by a character of no width, Discord is told to parse no mentions, and Slack to format nothing. So `@everyone`, `<!channel>` or a `](https://…)` in a title notifies nobody and breaks no link.
 
 ## 8. Input handling
 

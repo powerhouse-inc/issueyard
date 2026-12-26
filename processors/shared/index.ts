@@ -6,3 +6,4 @@ export * from "./documents.js";
 export * from "./clock.js";
 export * from "./moving.js";
 export * from "./client-version.js";
+export * from "./issue-news.js";

@@ -212,6 +212,28 @@ The inbox always receives every type; the toggles only control desktop notificat
 | Read state | One machine | The same on all of the user's devices |
 | Who notifies whom | Mostly agents, GitHub and automation, since the user's own actions never notify them | All members |
 
+## Webhooks
+
+An owner or admin has the workspace's news posted to another service: a channel of Power Chat, Discord or Slack, or anything that takes JSON. They set it up under Settings → Webhooks, which a drive that exists only in a browser doesn't have. At most 25 a workspace.
+
+| Setting | Choices |
+|---|---|
+| Name, address | The address is shown as its host only, once it is saved |
+| Projects | All open projects, or a list. Restricted projects are only ever told of when picked from the list |
+| Events | New issues, status changes (or only done and canceled), assignments, comments (without internal ones, unless ticked): ticked from the start. Priority or due date, archived or deleted: not ticked |
+| Form | A chat message, or JSON with an optional secret ([18](18-index-api.md#webhook-bodies)) |
+
+- **One meaning.** The webhooks read an operation through the same functions as the notifier (`processors/shared/issue-news.ts`), and ask the notifier's rosters who may read what.
+- **Several changes, one message.** What one person changes in an issue is gathered until nothing follows for 5 seconds, at most 30. A change that was taken back is none. A new issue waits up to 30 seconds for its number, and is told with the fields it has by then.
+- **Nothing old.** A webhook hears of nothing from before it was made, resumed or taken over. A change that happened over an hour before it arrives, such as offline or in a GitHub import, isn't told; an imported issue or comment goes by its time on GitHub. An operation that comes again changes nothing: `webhook_issues` holds the index of the last one.
+- **No flood.** 30 messages a minute for each webhook. One line then says how many changes were left out.
+- **Delivery.** From a table, in the background, in order for each webhook. After no answer within 10 seconds, `408`, `429` or `5xx` it is tried again after 20 seconds, 2 and 10 minutes, with the same id and body, and never later than 15 minutes. Anything else outside `2xx` fails at once. The page shows the last 50 deliveries of 30 days.
+- **Rights.** A webhook works for whoever made or last changed it, asked anew for each message and each try ([14 §7](14-security.md#webhooks)). When they stop being an owner or admin it stops, the page says why, and another admin can take it over.
+- **No loop.** A delivery writes to no document. What a bot or GitHub sync brings in is told like anything else.
+- Links lead to the Connect in which somebody last opened the drive, or to `ISSUEYARD_CONNECT_URL`. While neither is known, an issue's key and title are only bold.
+
+A move to another Switchboard and deleting the workspace remove its webhooks.
+
 ## Dashboards
 
 ### Model
@@ -415,7 +437,7 @@ Each criterion starts with the milestone that delivers it ([build order](README.
 
 ## Later
 
-- Email, Slack, Telegram, Discord and web push delivery (needs a hosted server and an outbound queue).
+- Email, Telegram and web push delivery of a person's own notifications (needs a hosted server and an outbound queue).
 - Desktop notifications while the app isn't running, raised by the desktop Switchboard.
 - Inbox grouping per issue; an archive separate from delete.
 - Notifications for initiative updates and cycle starts and ends.

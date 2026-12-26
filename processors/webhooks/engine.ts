@@ -7,6 +7,13 @@
 import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import {
+  DOCUMENT_TYPES,
+  actionType,
+  applied,
+  globalStateOf,
+  inputOf,
+  workspaceMoving,
+  type Clock,
   isBotChore,
   isForged,
   memberAssignees,
@@ -16,17 +23,8 @@ import {
   newlyAssigned,
   operatorOf,
   timeOf,
-} from "../shared/issue-news.js";
-import {
-  DOCUMENT_TYPES,
-  actionType,
-  applied,
-  globalStateOf,
-  inputOf,
-  workspaceMoving,
-  type Clock,
 } from "../shared/index.js";
-import type { Access, AgentInfo, WorkspaceAccess } from "../notifier/access.js";
+import type { Access, AgentInfo, WorkspaceAccess } from "../notifier/index.js";
 import { doerKey, isNothing, type Changes, type Doer } from "./changes.js";
 import { OLD_MS } from "./config.js";
 import { kindOf, logWebhooks } from "./log.js";

@@ -12,6 +12,7 @@ import {
   gatewayStarted,
 } from "../../processors/agent-gateway/index.js";
 import { githubSync } from "../../processors/github-sync/index.js";
+import { forgetWebhooks } from "../../processors/webhooks/index.js";
 
 export type Forgotten = {
   workspaceId: string;
@@ -41,4 +42,6 @@ export async function forgetWorkspace(entry: Forgotten): Promise<void> {
   // (`move-transfer.ts` isn't wired into the move yet): deleting them now
   // would lose the only copy.
   await forgetBindings(entry.workspaceId);
+  // The new server can't read what this one sealed: admins make them again there.
+  await forgetWebhooks(entry.workspaceId);
 }

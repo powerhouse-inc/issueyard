@@ -1,7 +1,7 @@
 /** Looks up what gathered changes are called: people, statuses, the issue's key and its address. */
 import { memberLabel } from "../../document-models/shared/handles.js";
-import { driveAddress } from "../agent-gateway/drive-address.js";
-import type { WorkspaceAccess } from "../notifier/access.js";
+import { driveAddress } from "../agent-gateway/index.js";
+import type { WorkspaceAccess } from "../notifier/index.js";
 import type { Changes, Doer } from "./changes.js";
 import type { News, Person, Status } from "./news.js";
 import { excerptOf } from "./text.js";

@@ -1,5 +1,5 @@
 import { hkdfSync } from "node:crypto";
-import { tokenKey } from "../github-sync/config.js";
+import { tokenKey } from "../github-sync/index.js";
 import { hostAndPort } from "./public-post.js";
 
 export const MAX_WEBHOOKS = 25;

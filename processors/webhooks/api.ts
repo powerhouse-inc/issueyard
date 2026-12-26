@@ -5,7 +5,7 @@
  * an address, a secret or a sealed text away.
  */
 import { randomUUID } from "node:crypto";
-import type { Access, WorkspaceAccess } from "../notifier/access.js";
+import type { Access, WorkspaceAccess } from "../notifier/index.js";
 import type { Clock, DocumentReader } from "../shared/index.js";
 import { plainAddress } from "./body.js";
 import {

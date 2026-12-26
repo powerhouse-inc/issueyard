@@ -4,7 +4,7 @@
  * twice; several servers on one database each take what another hasn't.
  */
 import { randomUUID } from "node:crypto";
-import type { Access, WorkspaceAccess } from "../notifier/access.js";
+import type { Access, WorkspaceAccess } from "../notifier/index.js";
 import { type Clock, type DocumentReader } from "../shared/index.js";
 import { bodyOf, eventOf, type Telling } from "./body.js";
 import {

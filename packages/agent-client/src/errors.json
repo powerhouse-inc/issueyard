@@ -30,7 +30,9 @@
         "ADD_CYCLE",
         "UPDATE_CYCLE",
         "createWorkspace",
-        "createProject"
+        "createProject",
+        "createWebhook",
+        "updateWebhook"
       ],
       "sentence": {
         "en": "Enter a name of the allowed length."
@@ -399,7 +401,9 @@
         "markAllNotificationsRead",
         "snoozeNotifications",
         "deleteNotifications",
-        "deleteNotificationsWhere"
+        "deleteNotificationsWhere",
+        "createWebhook",
+        "updateWebhook"
       ],
       "sentence": {
         "en": "Something in this change isn't valid. Check it and try again."
@@ -1114,7 +1118,7 @@
     },
     {
       "code": "PROJECT_NOT_FOUND",
-      "raisedBy": ["setRole", "createInvite"],
+      "raisedBy": ["setRole", "createInvite", "createWebhook", "updateWebhook"],
       "sentence": {
         "en": "This project doesn't exist or you can't see it."
       },
@@ -1130,7 +1134,9 @@
         "markAllNotificationsRead",
         "snoozeNotifications",
         "deleteNotifications",
-        "deleteNotificationsWhere"
+        "deleteNotificationsWhere",
+        "createWebhook",
+        "updateWebhook"
       ],
       "sentence": {
         "en": "This asks for more than the allowed amount at once."
@@ -1144,6 +1150,43 @@
       "raisedBy": ["revokeInvite"],
       "sentence": {
         "en": "This invitation doesn't exist."
+      }
+    },
+    {
+      "code": "WEBHOOK_NOT_FOUND",
+      "raisedBy": [
+        "updateWebhook",
+        "setWebhookPaused",
+        "testWebhook",
+        "removeWebhook",
+        "webhookDeliveries"
+      ],
+      "sentence": { "en": "This webhook doesn't exist any more." }
+    },
+    {
+      "code": "WEBHOOK_ADDRESS_INVALID",
+      "raisedBy": ["createWebhook", "updateWebhook"],
+      "sentence": {
+        "en": "This address can't be used. It has to begin with https:// and be open to the internet. Whoever runs this server can allow a service in its own network with ISSUEYARD_WEBHOOK_HOSTS."
+      }
+    },
+    {
+      "code": "WEBHOOK_ADDRESS_UNKNOWN",
+      "raisedBy": ["createWebhook", "updateWebhook"],
+      "sentence": {
+        "en": "This address can't be found. Check it for typing mistakes."
+      }
+    },
+    {
+      "code": "WEBHOOK_SECRET_INVALID",
+      "raisedBy": ["createWebhook", "updateWebhook"],
+      "sentence": { "en": "The secret needs 8 to 256 characters." }
+    },
+    {
+      "code": "WEBHOOK_NO_KEY",
+      "raisedBy": ["createWebhook", "updateWebhook", "testWebhook"],
+      "sentence": {
+        "en": "This server has no key to encrypt addresses with, so it can't keep any. Whoever runs it has to set ISSUEYARD_TOKEN_KEY or PH_WORKFLOWS_SECRETS_MASTER_KEY."
       }
     },
     {
