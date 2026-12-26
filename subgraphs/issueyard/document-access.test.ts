@@ -95,6 +95,14 @@ describe("keeping the tables in step", () => {
     expect(world.rows("i1", "ADD_COMMENT").size).toBe(0);
   });
 
+  it("passes the drive to an owner when whoever made it is no longer one", async () => {
+    world.owners.set("d1", "0xm");
+    await access.syncDrive("d1", people({ admins: ["0xm"], members: [] }));
+    expect(world.owners.get("d1")).toBe("0xm");
+    await access.syncDrive("d1", people({}));
+    expect(world.owners.get("d1")).toBe("0xo");
+  });
+
   it("asks the tables nothing while nothing changes", async () => {
     await access.sync(issue, people({}));
     world.fake.getOperationUserPermissions.mockClear();

@@ -110,6 +110,8 @@ export function rosterMembers(
   return members;
 }
 
+type DriveLevel = "READ" | "WRITE" | "ADMIN";
+
 export type SyncResult = { granted: string[]; revoked: string[] };
 
 /**
@@ -122,13 +124,13 @@ async function reconcile(
   workspace: OwnedWorkspace,
   driveId: string,
   addresses: Set<string>,
-  /** Who only reads the drive. */
-  readers: ReadonlySet<string> = new Set(),
+  /** Each address's level where the tables hold the roles; else all write. */
+  levels?: ReadonlyMap<string, DriveLevel>,
 ): Promise<SyncResult> {
   const keysOf = deps.deviceKeys ?? deviceKeysOf;
-  const wanted = new Map<string, "READ" | "WRITE">();
+  const wanted = new Map<string, DriveLevel>();
   for (const address of addresses) {
-    const level = readers.has(address) ? "READ" : "WRITE";
+    const level = levels?.get(address) ?? "WRITE";
     wanted.set(address, level);
     for (const key of await keysOf(address))
       wanted.set(key.toLowerCase(), level);
@@ -143,8 +145,8 @@ async function reconcile(
   const revoked: string[] = [];
   for (const [address, level] of wanted) {
     const now = held.get(address)?.permission;
-    // The drive's own administrators keep what they have.
-    if (now === level || (now === "ADMIN" && level === "WRITE")) continue;
+    // Without roles in the tables, whoever administers the drive keeps that.
+    if (now === level || (!levels && now === "ADMIN")) continue;
     await deps.tables.grantPermission(driveId, address, level, granter);
     granted.push(address);
   }
@@ -157,15 +159,20 @@ async function reconcile(
   return { granted, revoked };
 }
 
-/** The addresses only `role`'s roster holds: a higher role wins. */
-function onlyIn(
+/** What each role may do to the drive: owners and admins also give access to it. The highest role wins. */
+function driveLevels(
   byRoster: ReadonlyMap<keyof RosterIds, ReadonlySet<string>>,
-  role: keyof RosterIds,
-): Set<string> {
-  const others = new Set(
-    [...byRoster].flatMap(([name, held]) => (name === role ? [] : [...held])),
-  );
-  return new Set([...byRoster.get(role)!].filter((one) => !others.has(one)));
+): Map<string, DriveLevel> {
+  const levels = new Map<string, DriveLevel>();
+  for (const [role, level] of [
+    ["guests", "READ"],
+    ["bots", "WRITE"],
+    ["members", "WRITE"],
+    ["admins", "ADMIN"],
+    ["owners", "ADMIN"],
+  ] as const)
+    for (const address of byRoster.get(role)!) levels.set(address, level);
+  return levels;
 }
 
 /**
@@ -189,15 +196,18 @@ export async function syncWorkspace(
     workspace,
     workspace.driveId,
     everyone,
-    roles ? onlyIn(byRoster, "guests") : undefined,
+    roles ? driveLevels(byRoster) : undefined,
   );
-  if (roles)
-    await roles.access.sync(await roles.documents(workspace.driveId), {
+  if (roles) {
+    const people = {
       owners: byRoster.get("owners")!,
       admins: byRoster.get("admins")!,
       members: byRoster.get("members")!,
       guests: byRoster.get("guests")!,
-    });
+    };
+    await roles.access.syncDrive(workspace.driveId, people);
+    await roles.access.sync(await roles.documents(workspace.driveId), people);
+  }
   for (const drive of workspace.restricted ?? []) {
     const readers = new Set([
       ...(await fold(drive.rosterId)),

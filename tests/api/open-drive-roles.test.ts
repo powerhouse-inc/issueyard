@@ -337,6 +337,29 @@ describe.each([
       expect(await nameOf()).toBe("Website");
     }, 90_000);
 
+    it("lets an admin give access to the drive only while they are one", async () => {
+      if (policies) return;
+      const setRole = (role: string) =>
+        call(
+          "/issueyard",
+          `mutation ($input: SetRoleInput!) { setRole(input: $input) }`,
+          { input: { workspaceId, address: bob.address, role } },
+          alice,
+        );
+      const share = () =>
+        call(
+          "/auth",
+          `mutation ($d: String!, $a: String!) { grantDocumentPermission(documentId: $d, userAddress: $a, permission: READ) { permission } }`,
+          { d: driveId, a: "0x00000000000000000000000000000000000000c4" },
+          bob,
+        );
+      await expect(share()).rejects.toThrow();
+      await setRole("ADMIN");
+      await share();
+      await setRole("MEMBER");
+      await expect(share()).rejects.toThrow();
+    }, 60_000);
+
     it("keeps a removed member out, whoever gave them access", async () => {
       await call(
         "/issueyard",

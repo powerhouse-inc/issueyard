@@ -116,6 +116,17 @@ export class DocumentAccess {
     this.host = host;
   }
 
+  /**
+   * Whoever made the drive administers it whatever the tables say. When their
+   * role no longer allows that, the drive passes to an owner.
+   */
+  async syncDrive(driveId: string, people: People): Promise<void> {
+    const owner = await this.tables.getDocumentOwner(driveId);
+    if (!owner || people.owners.has(owner) || people.admins.has(owner)) return;
+    const [next] = people.owners;
+    if (next) await this.tables.setDocumentOwner(driveId, next);
+  }
+
   async sync(
     documents: readonly DriveDocument[],
     people: People,
