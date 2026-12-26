@@ -48,6 +48,10 @@ Agents reach Issueyard through `issueyard-mcp`, a local MCP server. It isn't on 
 
 Without `--install`, the bridge prints the MCP configuration for a project. [The agent API spec](docs/specs/10-agent-api.md#the-bridge) lists every option.
 
+## Ask a bot in a chat
+
+If an app such as Power Chat runs on the same Switchboard, its bots can use Issueyard: open the drive to the bot there, then ask it what is open in a project or give it issues to add. A bot never sees or does more than its owner may, and everybody who reads the answer must be in the workspace. [The agent API spec](docs/specs/10-agent-api.md#bots-of-other-apps) has the details.
+
 ## Develop
 
 Run `pnpm test`, `pnpm lint` and `pnpm tsc`. [AGENTS.md](AGENTS.md) has the CI rules.
