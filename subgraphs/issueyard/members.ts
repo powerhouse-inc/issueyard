@@ -12,6 +12,7 @@ import { Account } from "../../document-models/account/index.js";
 import { Workspace } from "../../document-models/workspace/index.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import { agentRevokedIn } from "../../processors/agent-gateway/index.js";
+import { forgetWebhooks } from "../../processors/webhooks/index.js";
 import {
   releaseKey,
   releaseSlug,
@@ -540,6 +541,7 @@ export async function deleteWorkspace(
   const drive = await driveOf(context, args.workspaceId);
   await revokeAgents(context, args.workspaceId, state.agents);
   await revokeInvitesOf(await sharing(), args.workspaceId, context.now());
+  await forgetWebhooks(args.workspaceId);
   for (const connection of state.githubConnections)
     await removeGitHubConnection(
       (documentId, actions) => run(context, documentId, actions),

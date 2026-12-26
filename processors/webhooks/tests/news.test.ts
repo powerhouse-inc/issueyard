@@ -1,0 +1,465 @@
+// 11 "Webhooks": what arrives, for whom, and how often.
+import {
+  ALICE,
+  AT,
+  BOB,
+  BOT_ADDRESS,
+  BOT_KEY,
+  CAROL,
+  AGENT_KEY,
+  PROJECT,
+  WORKSPACE,
+} from "../../../tests/harness/notifier/world.js";
+import {
+  webhookWorld,
+  type WebhookWorld,
+} from "../../../tests/harness/webhooks/index.js";
+import {
+  createWebhook,
+  listWebhooks,
+  pauseWebhook,
+  updateWebhook,
+} from "../api.js";
+import { EVENTS } from "../schema.js";
+
+let w: WebhookWorld;
+beforeEach(async () => {
+  w = await webhookWorld();
+});
+afterEach(() => w.end());
+
+const link = (title = "Fix login redirect", number = 13) =>
+  `[API-${number} ${title}](https://issues.example/acme/issue/API-${number})`;
+const RESTRICTED = { allProjects: false, projectIds: [PROJECT] };
+
+describe("messages", () => {
+  it("tells of a new issue once, with the number and the fields it got meanwhile", async () => {
+    await w.add();
+    await w.create(ALICE, {
+      priority: "HIGH",
+      dueDate: "2027-01-05",
+      assignees: [{ address: BOB }],
+    });
+    await w.pass(1_000);
+    expect(w.service.received).toEqual([]);
+    await w.pass();
+    await w.pass(60_000);
+    expect(w.service.texts()).toEqual([
+      `**Alice** added ${link()}\nTodo · High priority · Due Jan 5, 2027 · Assigned to Bob`,
+    ]);
+  });
+
+  it("waits for the number of a new issue, and not for ever", async () => {
+    await w.add();
+    const entry = await w.told(
+      await w.issue(
+        w.actions.issue.initIssue({
+          projectId: PROJECT,
+          title: "No number",
+          description: "",
+          revisionId: "r",
+          statusId: "todo",
+          sortKey: "a0",
+          priority: "NONE",
+          source: "NATIVE",
+          at: AT,
+        } as never),
+        ALICE,
+      ),
+    );
+    expect(entry.operation.error).toBeFalsy();
+    await w.pass(20_000);
+    expect(w.service.received).toEqual([]);
+    await w.pass(12_000);
+    expect(w.service.texts()).toEqual(["**Alice** added **No number**\nTodo"]);
+  });
+
+  it("writes one line for each kind of change", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add({ events: EVENTS });
+    const { issue } = w.actions;
+    await w.status("doing");
+    await w.pass();
+    await w.assign(BOB);
+    await w.pass();
+    await w.assign(ALICE);
+    await w.pass();
+    await w.comment("c-1", "Works **for me** now.\n\nThanks!", BOB);
+    await w.pass();
+    await w.issue(issue.setPriority({ priority: "URGENT", at: AT }), BOB);
+    await w.pass();
+    await w.issue(issue.setDates({ dueDate: "2027-01-05", at: AT }), BOB);
+    await w.pass();
+    await w.issue(issue.setDates({ dueDate: null, at: AT }), BOB);
+    await w.pass();
+    await w.status("done", ALICE, AGENT_KEY);
+    await w.pass();
+    await w.issue(issue.archive({ at: AT }), ALICE);
+    await w.pass();
+    expect(w.service.texts()).toEqual([
+      `**Alice** moved ${link()} from Todo to **In Progress**`,
+      `**Alice** assigned ${link()} to **Bob**`,
+      `**Alice** assigned ${link()} to themselves`,
+      `**Bob** commented on ${link()}\n> Works for me now. Thanks!`,
+      `**Bob** set the priority of ${link()} to **Urgent**`,
+      `**Bob** set the due date of ${link()} to **Jan 5, 2027**`,
+      `**Bob** removed the due date of ${link()}`,
+      `**Claude Code (for Alice)** moved ${link()} from In Progress to **Done**`,
+      `**Alice** archived ${link()}`,
+    ]);
+  });
+
+  it("makes one message of quick changes by one person, and another for somebody else's", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add({ events: EVENTS });
+    await w.status("doing");
+    await w.pass(2_000);
+    await w.assign(BOB);
+    await w.pass(2_000);
+    await w.issue(
+      w.actions.issue.setPriority({ priority: "HIGH", at: AT }),
+      ALICE,
+    );
+    await w.status("done");
+    await w.comment("c-1", "On it", BOB);
+    await w.comment("c-2", "Done soon", BOB);
+    expect(w.service.received).toEqual([]);
+    await w.pass();
+    expect(w.service.texts()).toEqual([
+      `**Alice** updated ${link()}: status Todo → **Done**, assigned to **Bob**, priority **High**`,
+      `**Bob** wrote 2 comments on ${link()}\n> On it\n> Done soon`,
+    ]);
+  });
+
+  it("doesn't put a message off for as long as somebody goes on", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add();
+    for (let i = 0; i < 9; i += 1) {
+      await w.status(i % 2 ? "done" : "doing");
+      await w.pass(4_000);
+    }
+    expect(w.service.received).toHaveLength(1);
+  });
+
+  it("says nothing of a change that was taken back", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add();
+    await w.status("done");
+    await w.status("todo");
+    await w.assign(BOB);
+    await w.issue(
+      w.actions.issue.removeAssignee({ address: BOB, at: AT }),
+      ALICE,
+    );
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+  });
+
+  it("tells only of what is ticked, and only of done ones when asked", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add({ events: ["STATUS_CHANGED"], onlyDone: true });
+    await w.status("doing");
+    await w.assign(BOB);
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+    await w.status("done");
+    await w.pass();
+    expect(w.service.texts()).toEqual([
+      `**Alice** moved ${link()} from In Progress to **Done**`,
+    ]);
+  });
+
+  it("keeps deleting and archiving to itself unless it is ticked", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add();
+    await w.issue(w.actions.issue.archive({ at: AT }), ALICE);
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+
+    await w.add({ events: ["REMOVED"] });
+    const { issueId } = w;
+    w.forget(issueId);
+    await w.told({
+      operation: {
+        id: "gone",
+        index: 0,
+        skip: 0,
+        hash: "",
+        timestampUtcMs: w.clock.iso(),
+        action: {
+          id: "gone",
+          type: "DELETE_DOCUMENT",
+          input: { documentId: issueId },
+          scope: "document",
+          timestampUtcMs: w.clock.iso(),
+        },
+      },
+      context: {
+        documentId: issueId,
+        documentType: "issueyard/issue",
+        scope: "document",
+        branch: "main",
+        ordinal: 99,
+      },
+    });
+    await w.pass();
+    expect(w.service.texts()).toEqual([
+      "**API-13 Fix login redirect** was deleted",
+    ]);
+  });
+
+  it("leaves internal comments out unless they are ticked", async () => {
+    await w.create();
+    await w.pass(60_000);
+    const { id } = await w.add();
+    await w.comment("c-1", "The customer is angry", BOB, { internal: true });
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+    await updateWebhook(WORKSPACE, id, { internalComments: true }, ALICE);
+    await w.comment("c-2", "Still angry", BOB, { internal: true });
+    await w.pass();
+    expect(w.service.texts()).toEqual([
+      `**Bob** wrote an internal comment on ${link()}\n> Still angry`,
+    ]);
+  });
+});
+
+describe("nothing old and nothing twice", () => {
+  it("sends nothing for what comes again, whichever processor or server brings it", async () => {
+    await w.add();
+    const created = await w.create();
+    const moved = await w.status("doing");
+    const said = await w.comment("c-1", "Hello", ALICE);
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+    const other = w.makeEngine();
+    await Promise.all(
+      [w.engine, other].map((engine) =>
+        engine.onOperations([created, moved, said]),
+      ),
+    );
+    // The same operation under a later index, as a merge brings it.
+    await w.told({
+      ...said,
+      operation: { ...said.operation, index: said.operation.index + 7 },
+    });
+    await w.pass(60_000);
+    expect(w.service.received).toHaveLength(1);
+  });
+
+  it("counts an operation once when two servers get it at the same moment", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add();
+    w.engine.onOperations = () => Promise.resolve();
+    const entry = await w.status("done");
+    await Promise.all(
+      [w.makeEngine(), w.makeEngine()].map((engine) =>
+        engine.onOperations([entry]),
+      ),
+    );
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+  });
+
+  it("tells a new webhook, or one that goes on, nothing of before", async () => {
+    await w.create();
+    const { id } = await w.add();
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+    await pauseWebhook(WORKSPACE, id, true, ALICE);
+    await w.status("doing");
+    await w.pass(1_000);
+    await pauseWebhook(WORKSPACE, id, false, ALICE);
+    await w.pass(60_000);
+    expect(w.service.received).toEqual([]);
+  });
+
+  it("is quiet about what GitHub had for long, and tells what is new there", async () => {
+    await w.add();
+    const github = (createdAt: string) => ({
+      source: "GITHUB",
+      createdAt,
+      createdBy: { githubLogin: "octo" },
+    });
+    const { clock } = w;
+    const bring = async (createdAt: string) => {
+      w.another();
+      const entry = await w.create(BOT_ADDRESS, github(createdAt), BOT_KEY);
+      expect(entry.operation.error).toBeFalsy();
+      await w.pass();
+    };
+    await bring("2024-05-01T00:00:00.000Z");
+    expect(w.service.received).toEqual([]);
+    await bring(clock.iso());
+    expect(w.service.texts()).toEqual([
+      `**octo on GitHub** added ${link(undefined, 14)}\nTodo`,
+    ]);
+    const say = (id: string, at: string) =>
+      w.issue(
+        w.actions.issue.importRemoteComment({
+          id,
+          body: "From GitHub",
+          internal: false,
+          github: {
+            commentId: 1,
+            url: "https://github.com/a/b",
+            authorLogin: "octo",
+            syncedBodyHash: "h",
+          },
+          at,
+        }),
+        BOT_ADDRESS,
+        BOT_KEY,
+      );
+    await say("g-1", "2024-05-01T00:00:00.000Z");
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+    await say("g-2", clock.iso());
+    await w.pass();
+    expect(w.service.texts()[1]).toBe(
+      `**octo on GitHub** commented on ${link(undefined, 14)}\n> From GitHub`,
+    );
+  });
+
+  it("leaves alone a workspace that belongs to another server", async () => {
+    await w.end();
+    w = await webhookWorld({ hostKey: "did:key:another" });
+    await expect(w.add()).rejects.toMatchObject({ code: "WEBHOOK_NOT_FOUND" });
+    await w.create();
+    expect(
+      await w.tables.selectFrom("webhook_issues").selectAll().execute(),
+    ).toEqual([]);
+  });
+
+  it("tells a flood as thirty messages and one line for the rest", async () => {
+    await w.add();
+    for (let i = 0; i < 42; i += 1) {
+      w.another();
+      await w.create(ALICE, { title: `Issue ${i}` });
+    }
+    await w.pass();
+    expect(w.service.received).toHaveLength(30);
+    await w.pass(61_000);
+    expect(w.service.texts().slice(30)).toEqual([
+      "12 more changes aren't shown, because there were too many at once.",
+    ]);
+    await w.status("done");
+    await w.pass();
+    expect(w.service.received).toHaveLength(32);
+  });
+});
+
+describe("rights", () => {
+  it("stops with the role of whoever made it, until another admin takes it over", async () => {
+    w.setRoster("admins", [BOB]);
+    await w.create();
+    await w.pass(60_000);
+    const { id } = await w.add({}, BOB);
+    await w.status("doing");
+    await w.pass(1_000);
+    await w.rosterOp("admins", "REMOVE_MEMBER", BOB, {
+      address: BOT_ADDRESS,
+      appKey: BOT_KEY,
+    });
+    await w.pass(60_000);
+    expect(w.service.received).toEqual([]);
+    expect(await listWebhooks(WORKSPACE, ALICE)).toMatchObject([
+      { stopped: "MAKER_LEFT", madeBy: BOB },
+    ]);
+
+    expect(await updateWebhook(WORKSPACE, id, {}, ALICE)).toMatchObject({
+      stopped: null,
+      madeBy: ALICE,
+    });
+    await w.pass(60_000);
+    expect(w.service.received).toEqual([]);
+    await w.status("done");
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+  });
+
+  it("doesn't deliver what waits once the role is gone", async () => {
+    w.setRoster("admins", [BOB]);
+    w.service.answer(() => ({ status: 503 }));
+    const { id } = await w.add({}, BOB);
+    await w.create();
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+    await w.rosterOp("admins", "REMOVE_MEMBER", BOB, {
+      address: BOT_ADDRESS,
+      appKey: BOT_KEY,
+    });
+    await w.pass(60_000);
+    expect(w.service.received).toHaveLength(1);
+    expect(await w.deliveries(id)).toMatchObject([
+      {
+        result: "FAILED",
+        reason: "Whoever made the webhook isn't an admin any more.",
+      },
+    ]);
+  });
+
+  it("tells of a restricted project only when it was picked by name", async () => {
+    w.restrict([ALICE]);
+    await w.add();
+    await w.create();
+    await w.pass();
+    expect(w.service.received).toEqual([]);
+    await w.add(RESTRICTED);
+    await w.status("done");
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+  });
+
+  it("lets nobody pick a project they can't open, nor hear of it by one that somebody else picked", async () => {
+    w.restrict([ALICE]);
+    w.setRoster("admins", [BOB]);
+    await expect(
+      createWebhook(
+        WORKSPACE,
+        { name: "x", address: w.service.url, ...RESTRICTED },
+        BOB,
+      ),
+    ).rejects.toMatchObject({ code: "PROJECT_NOT_FOUND" });
+    const { id } = await w.add(RESTRICTED);
+    await w.create();
+    await w.pass();
+    expect(w.service.received).toHaveLength(1);
+    expect(await listWebhooks(WORKSPACE, BOB)).toMatchObject([
+      { projectIds: [], hiddenProjects: 1 },
+    ]);
+    const { listDeliveries } = await import("../api.js");
+    expect(await listDeliveries(WORKSPACE, id, BOB)).toMatchObject([
+      { issueKey: null, issueId: null },
+    ]);
+    await expect(updateWebhook(WORKSPACE, id, {}, BOB)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+  });
+
+  it("never names an e-mail address or a wallet", async () => {
+    const { members } = w.workspace;
+    Object.assign(members[0], { displayName: "alice@example.com" });
+    await w.add({ form: "JSON" });
+    await w.create(ALICE, { assignees: [{ address: CAROL }] });
+    await w.comment("c-1", `Ask [@bob](mention:${BOB})`, ALICE);
+    await w.pass();
+    const [{ raw, body }] = w.service.received;
+    expect(body.actor).toEqual({
+      kind: "PERSON",
+      name: "alice",
+      handle: "alice",
+    });
+    expect(raw).not.toMatch(/example\.com"|0x[0-9a-f]{8}/i);
+    expect((body.comments as { excerpt: string }[])[0].excerpt).toBe(
+      "Ask @bob",
+    );
+  });
+});

@@ -136,6 +136,7 @@ Every key the product reads or relies on is in one of the three tables. A key th
 | `ISSUEYARD_GITHUB_CLIENT_ID`, `ISSUEYARD_GITHUB_APP_SLUG` | string | the config values | [08](08-github-sync.md) |
 | `ISSUEYARD_GITHUB_APP_ID`, `ISSUEYARD_GITHUB_PRIVATE_KEY`, `ISSUEYARD_GITHUB_WEBHOOK_SECRET` | string, PEM, string | none; hosted only | [08](08-github-sync.md#hosted-switchboards) |
 | `ISSUEYARD_GITHUB_HOSTS` | comma-separated hosts | `github.com` | [14](14-security.md#7-github-integration-hardening) |
+| `ISSUEYARD_WEBHOOK_HOSTS` | comma-separated hosts with their ports | none: only public addresses | [14](14-security.md#webhooks) |
 | `ISSUEYARD_ALLOWED_ACCOUNTS` | comma-separated addresses, compared in lowercase | empty: every authenticated account may create an account and workspaces. Hosted only; a desktop ignores it | [15](15-deployment-and-operations.md#run-your-own-home) |
 | `ISSUEYARD_ALLOWED_ORIGINS` | comma-separated origins | none. Required on a hosted Switchboard; a desktop ignores it and accepts its own Connect origin | [14](14-security.md#origin) |
 | `ISSUEYARD_SWITCHBOARD_PORT` | integer | `reactor.port` of `powerhouse.config.json` (`7879`). Desktop only | [15](15-deployment-and-operations.md#the-pinned-port) |

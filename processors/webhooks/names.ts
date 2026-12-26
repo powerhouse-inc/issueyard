@@ -1,0 +1,180 @@
+/** Looks up what gathered changes are called: people, statuses, the issue's key and its address. */
+import { memberLabel } from "../../document-models/shared/handles.js";
+import { driveAddress } from "../agent-gateway/index.js";
+import type { WorkspaceAccess } from "../notifier/index.js";
+import type { Changes, Doer } from "./changes.js";
+import type { News, Person, Status } from "./news.js";
+import { excerptOf } from "./text.js";
+
+const EXCERPT = 500;
+const EMAIL = /\S@\S+\.\S/;
+
+export type WorkspaceState = { name: string; slug: string };
+export type ProjectState = {
+  key: string;
+  name: string;
+  statuses: { id: string; name: string; category: string }[];
+};
+export type IssueState = {
+  projectId: string;
+  number?: number | null;
+  title: string;
+  statusId: string;
+  priority: string;
+  dueDate?: string | null;
+  assignees: { address?: string | null; githubLogin?: string | null }[];
+  comments: {
+    id: string;
+    body: string;
+    internal?: boolean;
+    deletedAt?: string | null;
+    redactedAt?: string | null;
+  }[];
+};
+
+/** Where people open the workspace, or undefined while nobody told this server. */
+function appAddress(workspaceId: string): string | undefined {
+  const drive = driveAddress(workspaceId);
+  if (drive) return `${drive}#`;
+  const own = process.env.ISSUEYARD_CONNECT_URL?.trim();
+  if (own) return own.replace(/\/+$/, "");
+  const port = process.env.ISSUEYARD_CONNECT_PORT;
+  return port ? `http://127.0.0.1:${port}` : undefined;
+}
+
+function issueUrl(workspaceId: string, slug: string, key: string | null) {
+  const app = appAddress(workspaceId);
+  return app && key ? `${app}/${slug}/issue/${encodeURIComponent(key)}` : null;
+}
+
+/** A name that is an e-mail address stays here. */
+const nameable = (name: string, otherwise: string) =>
+  EMAIL.test(name) ? otherwise : name;
+
+export function personOf(
+  address: string | null,
+  workspace: WorkspaceAccess,
+): Person {
+  const member = workspace.members.find((one) => one.address === address);
+  return member
+    ? {
+        name: nameable(memberLabel(member), member.handle),
+        handle: member.handle,
+      }
+    : { name: "Someone", handle: null };
+}
+
+function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
+  switch (doer.kind) {
+    case "PERSON":
+      return { kind: "PERSON", ...personOf(doer.address, workspace) };
+    case "AGENT": {
+      const agent = workspace.agents.find((one) => one.id === doer.id);
+      if (!agent) return { kind: "AGENT", name: "An agent", handle: null };
+      const { name } = personOf(agent.onBehalfOf, workspace);
+      const label = nameable(agent.label, "An agent");
+      return { kind: "AGENT", name: `${label} (for ${name})`, handle: null };
+    }
+    case "GITHUB":
+      return {
+        kind: "GITHUB",
+        name: doer.login ? `${doer.login} on GitHub` : "GitHub",
+        handle: doer.login,
+      };
+    case "ISSUEYARD":
+      return { kind: "ISSUEYARD", name: "Issueyard", handle: null };
+  }
+}
+
+/** The changes with names, from what the documents hold now. */
+export function newsOf(what: {
+  at: Date;
+  issueId: string;
+  doer: Doer;
+  changes: Changes;
+  workspaceId: string;
+  workspace: WorkspaceState;
+  access: WorkspaceAccess;
+  project: ProjectState & { id: string };
+  /** Undefined for one that was deleted. */
+  issue: IssueState | undefined;
+}): News {
+  const { access, changes, doer, issue, project, workspace } = what;
+  const status = (id: string): Status | undefined => {
+    const found = project.statuses.find((one) => one.id === id);
+    return found && { name: found.name, category: found.category };
+  };
+  const unknown: Status = { name: "another status", category: "UNSTARTED" };
+  const number = changes.deleted ? changes.deleted.number : issue?.number;
+  const key = number != null ? `${project.key}-${number}` : null;
+  const self = doer.kind === "PERSON" ? doer.address : null;
+  const people = (addresses: string[]) =>
+    addresses.map((address) => ({
+      ...personOf(address, access),
+      ...(address === self && { self: true }),
+    }));
+  const members = new Set(access.members.map((one) => one.address));
+  const assigned = (issue?.assignees ?? [])
+    .map((one) => one.address?.toLowerCase() ?? "")
+    .filter((address) => members.has(address));
+  // Whoever was taken off again meanwhile isn't news.
+  const added = changes.assigned?.filter((one) => assigned.includes(one)) ?? [];
+  const comments = (changes.comments ?? []).flatMap((one) => {
+    const comment = issue?.comments.find((held) => held.id === one.id);
+    return comment && !comment.deletedAt && !comment.redactedAt
+      ? [
+          {
+            id: one.id,
+            internal: !!comment.internal,
+            text: excerptOf(comment.body, EXCERPT),
+          },
+        ]
+      : [];
+  });
+  const before = changes.status?.from && status(changes.status.from);
+  return {
+    at: what.at.toISOString(),
+    workspace: {
+      id: what.workspaceId,
+      name: workspace.name,
+      slug: workspace.slug,
+    },
+    project: { id: project.id, key: project.key, name: project.name },
+    issue: {
+      id: what.issueId,
+      key,
+      title: changes.deleted?.title ?? issue?.title ?? "",
+      status: (issue && status(issue.statusId)) ?? null,
+      priority: issue?.priority ?? "NONE",
+      dueDate: issue?.dueDate ?? null,
+      assignees: people(assigned),
+      url: changes.deleted
+        ? null
+        : issueUrl(what.workspaceId, workspace.slug, key),
+    },
+    actor: actorOf(doer, access),
+    ...(changes.added && { added: true }),
+    ...(changes.status && {
+      status: {
+        ...(before && { before }),
+        after: status(changes.status.to) ?? unknown,
+      },
+    }),
+    ...(added.length > 0 && { assigned: people(added) }),
+    ...(changes.priority && {
+      priority: {
+        ...("from" in changes.priority && { before: changes.priority.from }),
+        after: changes.priority.to,
+      },
+    }),
+    ...(changes.dueDate && {
+      dueDate: {
+        ...("from" in changes.dueDate && { before: changes.dueDate.from }),
+        after: changes.dueDate.to,
+      },
+    }),
+    ...(comments.length > 0 && { comments }),
+    ...(changes.archived && { archived: true }),
+    ...(changes.deleted && { deleted: true }),
+  };
+}

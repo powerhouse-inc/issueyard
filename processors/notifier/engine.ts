@@ -25,10 +25,6 @@ import {
   workingSessions,
   type AgentSessionRow,
 } from "../../packages/agent-sessions/src/index.js";
-import { planOperations } from "../../document-models/plan/policy.js";
-import { projectOperations } from "../../document-models/project/policy.js";
-import { issueOperations } from "../../document-models/issue/policy.js";
-import { workspaceOperations } from "../../document-models/workspace/policy.js";
 import {
   DOCUMENT_TYPES,
   ROSTER_TYPE,
@@ -43,6 +39,15 @@ import {
   signerOf,
   workspaceMoving,
   type Clock,
+  isBotChore,
+  isForged,
+  memberAssignees,
+  memberOfLogin,
+  movedStatus,
+  newComment,
+  newlyAssigned,
+  operatorOf,
+  timeOf,
 } from "../shared/index.js";
 import {
   Access,
@@ -62,23 +67,6 @@ const GITHUB_BACKFILL_MS = DAY_MS;
 const SYNC_ERROR_MS = DAY_MS;
 const STUCK_AFTER_MS = 60 * 60 * 1000;
 
-const BOT_ONLY: Record<string, readonly string[]> = {
-  [DOCUMENT_TYPES.issue]: issueOperations.bot,
-  [DOCUMENT_TYPES.plan]: planOperations.bot,
-  [DOCUMENT_TYPES.project]: projectOperations.bot,
-  [DOCUMENT_TYPES.workspace]: workspaceOperations.bot,
-};
-
-/** The only bot-signed operations that notify (11 "Recipient rules"). */
-const BOT_NOTIFIES = new Set([
-  "APPLY_REMOTE",
-  "IMPORT_REMOTE_COMMENT",
-  "APPLY_REMOTE_COMMENT_EDIT",
-  "SET_STATUS",
-  "SET_CONFLICT",
-  "SET_SYNC_STATUS",
-]);
-
 const STALE = /stale[_ ]?revision/i;
 
 /** Agents never receive notifications (11 "Recipient rules" 2), whatever a roster holds. */
@@ -88,25 +76,6 @@ const isAgentIdentity = (workspace: WorkspaceAccess, address: string) =>
       agent.id.toLowerCase() === address ||
       agent.appKey.toLowerCase() === address,
   );
-
-/** The member addresses an operation's input assigns, lower case. */
-function assignedBy(type: string, input: Record<string, unknown>): string[] {
-  const values: unknown =
-    type === "ADD_ASSIGNEE"
-      ? [input]
-      : type === "APPLY_REMOTE"
-        ? input.addAssignees
-        : type === "INIT_ISSUE"
-          ? input.assignees
-          : undefined;
-  if (!Array.isArray(values)) return [];
-  return values.flatMap((value) => {
-    const address = (value as { address?: unknown } | null)?.address;
-    return typeof address === "string" && address !== ""
-      ? [address.toLowerCase()]
-      : [];
-  });
-}
 
 type Actor = { address?: string | null; appKey?: string | null } | null;
 
@@ -457,15 +426,6 @@ export class NotifierEngine {
 
   // ---- Context ----
 
-  /** The operation's own `at`, else its stored time. */
-  private timeOf(entry: OperationWithContext): Date {
-    const at = (inputOf<{ at?: string }>(entry) ?? {}).at;
-    const parsed = at ? new Date(at) : undefined;
-    return parsed && !Number.isNaN(parsed.getTime())
-      ? parsed
-      : operationTime(entry);
-  }
-
   /** The workspace of a document, only when this Switchboard owns it (Q27). */
   private async owned(workspaceId: string | undefined) {
     if (!workspaceId || workspaceMoving(workspaceId)) return undefined;
@@ -480,9 +440,7 @@ export class NotifierEngine {
     workspace: WorkspaceAccess,
     project: ProjectAccess | undefined,
   ): Promise<Draft> {
-    const signer = signerOf(entry);
-    const agent = workspace.agents.find((a) => a.appKey === signer.appKey);
-    const bot = signedByBot(signer, workspace.bot, operationTime(entry));
+    const operator = operatorOf(entry, workspace);
     const base = {
       workspace,
       project,
@@ -490,12 +448,12 @@ export class NotifierEngine {
         (await this.access.driveOf(entry.context.documentId)) ??
         workspace.driveId,
       operationId: entry.operation.id,
-      fresh:
-        this.clock.nowMs() - this.timeOf(entry).getTime() <= STALE_OPERATION_MS,
+      fresh: this.clock.nowMs() - timeOf(entry).getTime() <= STALE_OPERATION_MS,
       candidates: [],
       details: {},
     };
-    if (agent)
+    if (operator.kind === "AGENT") {
+      const { agent } = operator;
       return {
         ...base,
         bot: false,
@@ -508,7 +466,8 @@ export class NotifierEngine {
         },
         actor: { kind: "AGENT", address: null, human: agent.onBehalfOf },
       };
-    if (bot)
+    }
+    if (operator.kind === "BOT")
       return {
         ...base,
         bot: true,
@@ -519,23 +478,15 @@ export class NotifierEngine {
     return {
       ...base,
       bot: false,
-      human: signer.address,
+      human: operator.address,
       row: {
         actor_kind: "HUMAN",
-        actor_address: signer.address,
+        actor_address: operator.address,
         agent_id: null,
         actor_label: null,
       },
-      actor: { kind: "HUMAN", address: signer.address },
+      actor: { kind: "HUMAN", address: operator.address },
     };
-  }
-
-  private forgedBy(entry: OperationWithContext, bot: boolean): boolean {
-    return (
-      !bot &&
-      applied(entry) &&
-      (BOT_ONLY[entry.context.documentType] ?? []).includes(actionType(entry))
-    );
   }
 
   // ---- Writing ----
@@ -664,7 +615,7 @@ export class NotifierEngine {
     const known = await this.access.knownWorkspace(id);
     if (
       known &&
-      this.forgedBy(
+      isForged(
         entry,
         signedByBot(signerOf(entry), known.bot, operationTime(entry)),
       )
@@ -680,7 +631,7 @@ export class NotifierEngine {
     const workspace = await this.owned(state.workspaceId);
     if (!workspace) return;
     const draft = await this.draft(entry, workspace, undefined);
-    if (this.forgedBy(entry, draft.bot))
+    if (isForged(entry, draft.bot))
       return this.forged(entry, workspace, undefined, {});
     const project = await this.access.refreshProject(projectId, state);
     draft.project = project;
@@ -819,7 +770,7 @@ export class NotifierEngine {
         );
       return;
     }
-    if (this.forgedBy(entry, draft.bot))
+    if (isForged(entry, draft.bot))
       return this.forged(entry, workspace, project, { issue_id: issueId });
 
     const before = await this.db
@@ -832,40 +783,27 @@ export class NotifierEngine {
       before !== undefined && entry.operation.index <= before.head_index;
     if (behind && !replay) return;
     const input = inputOf<Record<string, unknown>>(entry);
-    const memberAddresses = new Set(workspace.members.map((m) => m.address));
-    const assignees = state.assignees
-      .map((a) => a.address?.toLowerCase())
-      .filter((a): a is string => !!a && memberAddresses.has(a));
-    const known = new Set(before?.assignees ?? []);
-    const added = [
-      ...new Set(
-        assignedBy(type, input).filter(
-          (a) => assignees.includes(a) && !known.has(a),
-        ),
-      ),
-    ];
+    const assignees = memberAssignees(state.assignees, workspace.members);
+    const added = newlyAssigned(
+      type,
+      input,
+      assignees,
+      before?.assignees ?? [],
+    );
     const watchers = () => this.watchers(state, workspace, readers);
     const comment = state.comments.find((c) => c.id === input.id);
     // Issues the bot creates (GitHub import) notify nobody; other bot writes only the listed ones.
-    const silent =
-      (draft.bot && !BOT_NOTIFIES.has(type)) ||
-      (draft.bot && type === "INIT_ISSUE");
+    const silent = isBotChore(type, draft.bot);
     const github =
       type === "IMPORT_REMOTE_COMMENT" || type === "APPLY_REMOTE_COMMENT_EDIT";
 
     if (!silent) {
-      if (
-        ["INIT_ISSUE", "ADD_ASSIGNEE", "APPLY_REMOTE"].includes(type) &&
-        added.length > 0
-      ) {
+      if (added.length > 0) {
         for (const address of added)
           draft.candidates.push({ address, type: "assigned" });
         draft.details.assigned = { issue_id: issueId, payload: {} };
       }
-      if (
-        (type === "SET_STATUS" || type === "APPLY_REMOTE") &&
-        (before ? before.status_id !== state.statusId : type === "SET_STATUS")
-      ) {
+      if (movedStatus(type, state.statusId, before?.status_id)) {
         for (const address of watchers())
           draft.candidates.push({ address, type: "status_changed" });
         draft.details.status_changed = {
@@ -904,10 +842,7 @@ export class NotifierEngine {
         };
       }
       if (github) {
-        if (
-          this.clock.nowMs() - this.timeOf(entry).getTime() >
-          GITHUB_BACKFILL_MS
-        )
+        if (this.clock.nowMs() - timeOf(entry).getTime() > GITHUB_BACKFILL_MS)
           draft.fresh = false;
         const login = comment?.github?.authorLogin;
         draft.row = {
@@ -920,16 +855,10 @@ export class NotifierEngine {
           kind: "GITHUB",
           address: null,
           mappedMember:
-            workspace.members.find(
-              (m) =>
-                login && m.githubLogin?.toLowerCase() === login.toLowerCase(),
-            )?.address ?? null,
+            memberOfLogin(login, workspace.members)?.address ?? null,
         };
       }
-      if (
-        (type === "ADD_COMMENT" || type === "IMPORT_REMOTE_COMMENT") &&
-        comment
-      ) {
+      if (newComment(type, input, state.comments) && comment) {
         for (const address of watchers())
           draft.candidates.push({ address, type: "commented" });
         draft.details.commented = {
@@ -1093,7 +1022,7 @@ export class NotifierEngine {
         await this.editNotApplied(draft, readers, ids, "plan");
       return;
     }
-    if (this.forgedBy(entry, draft.bot))
+    if (isForged(entry, draft.bot))
       return this.forged(entry, workspace, project, ids);
 
     const before = await this.db

@@ -1,4 +1,9 @@
-export { notifierFactoryBuilder, setNotifierClock } from "./factory.js";
+export {
+  notifierFactoryBuilder,
+  openNotifier,
+  setNotifierClock,
+} from "./factory.js";
+export type { Access, AgentInfo, WorkspaceAccess } from "./access.js";
 export { Notifier } from "./processor.js";
 export {
   deleteByIds,

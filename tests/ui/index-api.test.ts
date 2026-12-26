@@ -22,6 +22,7 @@ import { CYCLES_OPERATIONS } from "../../ui/screens/cycles/operations.js";
 import { DASHBOARD_OPERATIONS } from "../../ui/screens/dashboards/operations.js";
 import { INBOX_OPERATIONS } from "../../ui/screens/inbox/operations.js";
 import { INITIATIVES_OPERATIONS } from "../../ui/screens/initiatives/operations.js";
+import { WEBHOOK_OPERATIONS } from "../../ui/screens/settings/webhooks-operations.js";
 
 function contractSchema() {
   const read = readSubgraphProtocol(IssueyardSubgraph);
@@ -59,12 +60,13 @@ describe("the index API client", () => {
     },
   );
 
-  it("accepts every operation of the cycles, initiatives, inbox and dashboards screens", () => {
+  it("accepts every operation of the cycles, initiatives, inbox, dashboards and webhooks screens", () => {
     const screens = {
       ...CYCLES_OPERATIONS,
       ...INITIATIVES_OPERATIONS,
       ...INBOX_OPERATIONS,
       ...DASHBOARD_OPERATIONS,
+      ...WEBHOOK_OPERATIONS,
     } as Record<string, string>;
     for (const [name, operation] of Object.entries(screens)) {
       const document = parse(operation);

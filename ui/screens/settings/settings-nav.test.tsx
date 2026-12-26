@@ -97,6 +97,7 @@ describe("the workspace door", () => {
       `${t("settings.invites")} → /acme/settings/invites`,
       `${t("settings.agents")} → /acme/settings/agents`,
       `${t("settings.github")} → /acme/settings/github`,
+      `${t("settings.webhooks")} → /acme/settings/webhooks`,
       `${t("settings.projects")} → /acme/settings/projects`,
       `${t("settings.profile")} → /acme/settings/profile`,
       `${t("settings.cross.account.link")} → /acme/settings/preferences`,
@@ -111,6 +112,9 @@ describe("the workspace door", () => {
     const shown = await links();
     expect(shown).not.toContain(
       `${t("settings.invites")} → /acme/settings/invites`,
+    );
+    expect(shown).not.toContain(
+      `${t("settings.webhooks")} → /acme/settings/webhooks`,
     );
     expect(shown).toContain(`${t("settings.github")} → /acme/settings/github`);
   });

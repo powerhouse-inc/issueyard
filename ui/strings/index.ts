@@ -26,6 +26,7 @@ import { issueStrings } from "./issue.js";
 import { updateStrings } from "./update.js";
 import { views } from "./views.js";
 import { viewsActions } from "./views-actions.js";
+import { webhookStrings } from "./webhooks.js";
 
 export {
   formatDate,
@@ -58,6 +59,7 @@ export const messages = {
   ...initiativeStrings,
   ...notificationStrings,
   ...dashboardStrings,
+  ...webhookStrings,
   ...updateStrings,
   ...membersStrings,
   ...invitesStrings,
