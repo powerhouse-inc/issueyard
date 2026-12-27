@@ -11,7 +11,10 @@ class FakeSocket {
   constructor() {
     sockets.push(this);
   }
-  send() {}
+  readonly sent: string[] = [];
+  send(message: string) {
+    this.sent.push(message);
+  }
   close() {
     this.open = false;
     this.onclose?.();
@@ -102,6 +105,37 @@ it("tells a hidden page nothing, and once when it is looked at again", async () 
   expect(opened()).toBe(1);
   expect(heard[0]).toHaveLength(2);
   stop();
+  expect(opened()).toBe(0);
+});
+
+it("goes on from the last change it heard of when the page is looked at again", async () => {
+  const { stop } = await listen(1);
+  sockets[0].changes("41");
+  await show("hidden");
+  await vi.advanceTimersByTimeAsync(HIDDEN_CLOSE_MS);
+  await show("visible");
+  sockets[1].says({ type: "connection_ack" });
+  expect(sockets[1].sent.at(-1)).toContain('"cursor":"41"');
+  stop();
+});
+
+it("makes a connection of their own for somebody who signs in on the same page", async () => {
+  const signIn = (address: string) =>
+    vi.stubGlobal("window", { ph: { renown: { user: { address } } } });
+  signIn("0xA");
+  const { heard, stop } = await listen(1);
+  signIn("0xB");
+  const theirs: ChangeBatch[] = [];
+  const stopTheirs = client().watchChanges({ workspaceId: "w" }, (batch) =>
+    theirs.push(batch),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sockets).toHaveLength(2);
+  sockets[0].changes("i1");
+  expect(heard[0]).toHaveLength(1);
+  expect(theirs).toEqual([]);
+  stop();
+  stopTheirs();
   expect(opened()).toBe(0);
 });
 

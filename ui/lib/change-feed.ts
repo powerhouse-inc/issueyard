@@ -2,6 +2,7 @@
  * The index's change feed (06 "Live refresh"): one connection for a page,
  * however many of its parts listen, and none for a page nobody looks at.
  */
+import { getPHStore } from "@powerhousedao/reactor-browser";
 import type { ChangeBatch, IndexStatus } from "./index-api.js";
 
 type FeedOptions = {
@@ -14,16 +15,20 @@ type FeedOptions = {
   poll: () => Promise<IndexStatus>;
 };
 type OnBatch = (batch: ChangeBatch) => void;
+/** The last change heard of: a connection made later goes on from there. */
+type Place = { cursor: string | null };
 
 /**
  * The `graphql-transport-ws` protocol over one socket, with reconnects and
  * backoff. While the socket is down it polls `indexStatus` while the tab is
  * visible, and reports a changed cursor as a reset batch.
  */
-function openFeed(options: FeedOptions & { onBatch: OnBatch }): () => void {
+function openFeed(
+  options: FeedOptions & { onBatch: OnBatch; place: Place },
+): () => void {
+  const { place } = options;
   let stopped = false;
   let socket: WebSocket | undefined;
-  let cursor: string | null = null;
   let backoff = 1000;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -39,13 +44,17 @@ function openFeed(options: FeedOptions & { onBatch: OnBatch }): () => void {
       if (visible && !connected) {
         try {
           const status = await options.poll();
-          if (cursor !== null && status.cursor !== cursor && !connected)
+          if (
+            place.cursor !== null &&
+            status.cursor !== place.cursor &&
+            !connected
+          )
             options.onBatch({
               cursor: status.cursor,
               changes: [],
               reset: true,
             });
-          cursor = status.cursor;
+          place.cursor = status.cursor;
         } catch {
           // Polling again is the retry.
         }
@@ -95,14 +104,17 @@ function openFeed(options: FeedOptions & { onBatch: OnBatch }): () => void {
             type: "subscribe",
             payload: {
               query: options.query,
-              variables: { workspaceId: options.workspaceId, cursor },
+              variables: {
+                workspaceId: options.workspaceId,
+                cursor: place.cursor,
+              },
             },
           }),
         );
       } else if (message.type === "next") {
         const batch = message.payload?.data?.indexChanges;
         if (batch) {
-          cursor = batch.cursor;
+          place.cursor = batch.cursor;
           options.onBatch(batch);
         }
       } else if (message.type === "ping") {
@@ -117,7 +129,11 @@ function openFeed(options: FeedOptions & { onBatch: OnBatch }): () => void {
       socket = undefined;
       if (stopped) return;
       if (wasConnected)
-        options.onBatch({ cursor: cursor ?? "", changes: [], reset: true });
+        options.onBatch({
+          cursor: place.cursor ?? "",
+          changes: [],
+          reset: true,
+        });
       schedulePoll();
       reconnectTimer = setTimeout(() => void connect(), backoff);
       backoff = Math.min(backoff * 2, 30_000);
@@ -139,8 +155,14 @@ export const HIDDEN_CLOSE_MS = 30_000;
 
 type Feed = { listeners: Set<{ onBatch: OnBatch }>; close: () => void };
 
-/** The feeds open now, by who asks: another token is another person's view. */
+/** The feeds open now, by who asks. */
 const feeds = new Map<FeedOptions["token"], Map<string, Feed>>();
+
+/** Who is signed in: all clients of a page ask through one token function. */
+const person = () =>
+  typeof window === "undefined"
+    ? undefined
+    : getPHStore()?.renown?.user?.address.toLowerCase();
 
 const isHidden = () =>
   typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -152,6 +174,7 @@ const isHidden = () =>
  */
 function sharedFeed(options: FeedOptions): Feed {
   const listeners: Feed["listeners"] = new Set();
+  const place: Place = { cursor: null };
   let missed = false;
   let closing: ReturnType<typeof setTimeout> | undefined;
   const tell = (batch: ChangeBatch) => {
@@ -160,6 +183,7 @@ function sharedFeed(options: FeedOptions): Feed {
   const open = () =>
     openFeed({
       ...options,
+      place,
       onBatch: (batch) => {
         if (isHidden()) missed ||= batch.reset || batch.changes.length > 0;
         else tell(batch);
@@ -200,7 +224,7 @@ export function listenToChanges(
   options: FeedOptions,
   onBatch: OnBatch,
 ): () => void {
-  const key = `${options.origin}\n${options.workspaceId}`;
+  const key = `${options.origin}\n${options.workspaceId}\n${person() ?? ""}`;
   const mine = feeds.get(options.token) ?? new Map<string, Feed>();
   feeds.set(options.token, mine);
   const feed = mine.get(key) ?? sharedFeed(options);
