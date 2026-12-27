@@ -41,7 +41,7 @@ Why two files: package tokens are namespaced so that a stock Connect that loads 
 Rules:
 
 - **Never import a compiled stylesheet** (`@powerhousedao/connect/style.css`, any package's `dist/style.css`). A second build re-emits the utilities in a different order. CI fails if `style.css` or `ui/style.css` imports either.
-- **In a drive, the package's classes are `!important` and apply only inside `.iy-app`.** A stock Connect ranks its own `utilities` layer above `external-packages`, so its `.hidden` beat our `md:flex` and the sidebar was gone. `scripts/package-style.ts`, the second step of `pnpm build`, compiles `dist/style.css` that way; our own Connect's page build doesn't change. Two things follow for components:
+- **In a drive, the package's classes are `!important` and apply only inside `.iy-app`.** A stock Connect ranks its own `utilities` layer above `external-packages`, so its `.hidden` beat our `md:flex` and the sidebar was gone. `scripts/package-style.ts`, the second step of `bun run build`, compiles `dist/style.css` that way; our own Connect's page build doesn't change. Two things follow for components:
   - What renders outside the app's box, such as a Radix portal or a drag preview, renders into `portalContainer()` (`ui/lib/portal.ts`). Outside `.iy-app` it has no styles.
   - An inline style loses to a class that sets the same property, on the element or from its parent, such as a menu's icon color. Pass the value as a custom property and read it in a class: `text-(--status-color)`.
 - **Set every semantic token twice**, on `:root` and on `:root.dark`. A `:root` value alone ties with the design system's `.dark` block, comes later, and wins in dark mode too. `:root.dark` (specificity 0,2,0) beats the design system's `.dark` (0,1,0).

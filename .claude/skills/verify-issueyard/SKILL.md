@@ -49,8 +49,8 @@ Feature map: [features/README.md](features/README.md). A proof that drives one e
 
 Everything lands in `.verify/<run-id>/` and survives cleanup:
 
-- `results/<test>/`: the journey's named screenshots, `test-finished-1.png`, `video.webm`, `trace.zip` (`pnpm exec playwright show-trace <path>`).
-- `report/index.html`: the HTML report with attachments (`pnpm exec playwright show-report .verify/<run-id>/report`).
+- `results/<test>/`: the journey's named screenshots, `test-finished-1.png`, `video.webm`, `trace.zip` (`bunx playwright show-trace <path>`).
+- `report/index.html`: the HTML report with attachments (`bunx playwright show-report .verify/<run-id>/report`).
 - `report.json`: machine-readable results, including `testInfo.attach` bodies (base64) such as Switchboard state.
 - `run.env`: ports, start time, git revision and modified-file count.
 

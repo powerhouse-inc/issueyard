@@ -19,7 +19,7 @@ The six chunks replace a pull request per topic. The milestones, their acceptanc
 The Criteria column counts the numbered acceptance criteria tagged with the chunk's milestones, 358 in total. The `criteria` check prints the count per milestone:
 
 ```sh
-pnpm criteria
+bun run criteria
 ```
 
 ```mermaid
@@ -131,9 +131,9 @@ The Later spikes lane is what lets chunks 3 and 4 start without a spike gate. Q7
 
 Entry: chunk 1 merged and the spike decisions recorded.
 
-Exit: the reference screenshots of the issue panel, the General settings page and the board are approved, and `MILESTONE` is 2. The 10-minute budget of `pnpm test` moved to the tuning pass.
+Exit: the reference screenshots of the issue panel, the General settings page and the board are approved, and `MILESTONE` is 2. The 10-minute budget of `bun run test` moved to the tuning pass.
 
-Walk-through: create a workspace and a project, create and edit issues with sub-issues, relations, comments and attachments, undo an edit, then run `pnpm seed --issues 2000 --projects 1 --seed 7` and use the board, the table, a saved view, search and the command palette. The [budgets of 06](specs/06-views-and-navigation.md#performance-budgets) are measured at the [tuning pass](#tuning-pass).
+Walk-through: create a workspace and a project, create and edit issues with sub-issues, relations, comments and attachments, undo an edit, then run `bun run seed --issues 2000 --projects 1 --seed 7` and use the board, the table, a saved view, search and the command palette. The [budgets of 06](specs/06-views-and-navigation.md#performance-budgets) are measured at the [tuning pass](#tuning-pass).
 
 ## Chunk 3: GitHub, plans and agents
 
@@ -235,21 +235,21 @@ Entry: Q22, Q25, Q35 and Q36 have results. A domain, a certificate, Postgres and
 
 Exit: the seven `[manual]` and `[staging]` criteria of M8 and the three of M9 pass, and `MILESTONE` is 9.
 
-Status on 2026-12-06: built against local stand-ins and not closed. `MILESTONE` is 9 in `ci.yml` and `MILESTONE=9 pnpm criteria` reports no missing test, so every automated criterion of M8 and M9 has one. The release shape is the first row of the table above, applied by default: replicas run on a reactor that a desktop plugin builds (S1 passed, [13](specs/13-open-questions.md#already-checked-on-630-dev17)), and the product owner has not yet confirmed it (B1 in the table below). Q36 passed. Q35 failed, and its fallback is built: a replica's attachment routes proxy to the owner. Q22 and Q25 were not run: the image build and the second hosted Switchboard needed a day on a quiet machine that the chunk did not have, and each README says how to run it. The cross-process half of the workspace move does not work on a Postgres-backed cloud, because of a platform defect ([13](specs/13-open-questions.md#platform-defects-found-on-630-dev17)); the in-process and jsdom halves pass, and `tests/topology/move.test.ts` stays `it.fails` until a release fixes it. The chunk closes when the seven `[manual]` and `[staging]` criteria of M8 and the three of M9 pass on a real deployment (the release checklist that the `criteria` check writes, [16](specs/16-testing-and-verification.md#milestone-tags-on-criteria), still lists the manual ones). `deploy/rehearsal/RESULTS.md` holds what the local rehearsal showed. The staging job and its secrets are ready and have not run on GitHub.
+Status on 2026-12-06: built against local stand-ins and not closed. `MILESTONE` is 9 in `ci.yml` and `MILESTONE=9 bun run criteria` reports no missing test, so every automated criterion of M8 and M9 has one. The release shape is the first row of the table above, applied by default: replicas run on a reactor that a desktop plugin builds (S1 passed, [13](specs/13-open-questions.md#already-checked-on-630-dev17)), and the product owner has not yet confirmed it (B1 in the table below). Q36 passed. Q35 failed, and its fallback is built: a replica's attachment routes proxy to the owner. Q22 and Q25 were not run: the image build and the second hosted Switchboard needed a day on a quiet machine that the chunk did not have, and each README says how to run it. The cross-process half of the workspace move does not work on a Postgres-backed cloud, because of a platform defect ([13](specs/13-open-questions.md#platform-defects-found-on-630-dev17)); the in-process and jsdom halves pass, and `tests/topology/move.test.ts` stays `it.fails` until a release fixes it. The chunk closes when the seven `[manual]` and `[staging]` criteria of M8 and the three of M9 pass on a real deployment (the release checklist that the `criteria` check writes, [16](specs/16-testing-and-verification.md#milestone-tags-on-criteria), still lists the manual ones). `deploy/rehearsal/RESULTS.md` holds what the local rehearsal showed. The staging job and its secrets are ready and have not run on GitHub.
 
 ## Tuning pass
 
 Measures and tunes the budgets once every feature of the specification exists (the third decision of 2026-12-02, under chunk 2). It is milestone M10, after M9, so the `criteria` check enforces its criteria only when `MILESTONE` is 10.
 
-M10 holds only the criteria whose whole content is a time or size budget: [06 criterion 26](specs/06-views-and-navigation.md#acceptance-criteria), the `perf` job, and [16 criterion 1](specs/16-testing-and-verification.md#acceptance-criteria), the 10-minute `pnpm test`. A criterion that mixes a budget with behaviour keeps its own milestone.
+M10 holds only the criteria whose whole content is a time or size budget: [06 criterion 26](specs/06-views-and-navigation.md#acceptance-criteria), the `perf` job, and [16 criterion 1](specs/16-testing-and-verification.md#acceptance-criteria), the 10-minute `bun run test`. A criterion that mixes a budget with behaviour keeps its own milestone.
 
-Exit: the `perf` job passes every CI budget, `pnpm test` runs in under 10 minutes on the reference machine, and `MILESTONE` is 10.
+Exit: the `perf` job passes every CI budget, `bun run test` runs in under 10 minutes on the reference machine, and `MILESTONE` is 10.
 
-Status on 2026-12-08: both criteria have tests, so `MILESTONE=10 pnpm criteria` reports none missing. `MILESTONE` stays 9 until the reference machine has run them.
+Status on 2026-12-08: both criteria have tests, so `MILESTONE=10 bun run criteria` reports none missing. `MILESTONE` stays 9 until the reference machine has run them.
 - **06-26.** `tests/perf/server` times the index queries on PGlite snapshots of the 2,000 and 10,000-issue datasets, and `tests/perf/ui` times the browser rows. The `perf` job runs them as two shards. Every CI row passes on a 14-core laptop under load. On GitHub's 4-vCPU runners, some rows pass on one host and fail on a slower one. Since 2026-12-08, an overrun warns there instead of failing (16 "Reference machine"); tuning for the runners comes next.
 - **What the tuning changed.** `issueGroups` answers in one windowed query instead of one query per group. The index analyzes its tables as it grows, because PGlite has no autovacuum. Full-text search ranks before it reads snippets. Live refresh coalesces on the leading edge, so one drop reaches another open view in about 0.7 s instead of 1.1 to 1.5 s.
 - **A Connect bug the browser rows found.** Connect sent `Authorization` in the `indexChanges` connection payload, where reactor-api reads `authorization`. Live refresh and the inbox count had silently fallen back to polling.
-- **16-1.** `pnpm test:duration` times a whole `pnpm test` in the `slow` job. On the same laptop the suite took 11.5 minutes on a quiet run and 15.7 minutes with other containers busy. The reference machine's numbers decide 16-1. Until the suite meets it, the product owner accepted on 2026-12-08 that a run over 10 minutes warns instead of failing; `ISSUEYARD_ENFORCE_BUDGETS=1` makes it fail again.
+- **16-1.** `bun run test:duration` times a whole `bun run test` in the `slow` job. On the same laptop the suite took 11.5 minutes on a quiet run and 15.7 minutes with other containers busy. The reference machine's numbers decide 16-1. Until the suite meets it, the product owner accepted on 2026-12-08 that a run over 10 minutes warns instead of failing; `ISSUEYARD_ENFORCE_BUDGETS=1` makes it fail again.
 
 ## Order and overlap
 
@@ -278,7 +278,7 @@ The Status column repeats [13](specs/13-open-questions.md#prerequisites), with t
 | Start of chunk 3 | The plan-anchor sources, copied into this repository | Done on 2026-12-03 |
 | Start of chunk 5 | The production GitHub App: its client id and slug, for `powerhouse.config.json` | Not created; no M7 criterion waits on it |
 | Start of chunk 5 | The final desktop app identifier and product name, for `hosts/desktop/app.json` and `hosts/desktop/host.js` | Done on 2026-12-08: `com.cabyas.issueyard`, product name `Issueyard`, in `app.json` and the desktop host profile |
-| Start of chunk 5 | The Tauri update key pair: `pnpm exec tauri signer generate`, the public key in `app.json` `updates.pubkey`, the private key and its password in the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Done on 2026-12-08: a new pair, made before the first release, replaced the earlier one, whose private half wasn't on the lead's Mac. The public key is in `app.json`, the private key and its password are in `~/.tauri/` on the lead's Mac, and both GitHub secrets are set ([release](operations/release.md#the-github-secrets)) |
+| Start of chunk 5 | The Tauri update key pair: `bunx tauri signer generate`, the public key in `app.json` `updates.pubkey`, the private key and its password in the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Done on 2026-12-08: a new pair, made before the first release, replaced the earlier one, whose private half wasn't on the lead's Mac. The public key is in `app.json`, the private key and its password are in `~/.tauri/` on the lead's Mac, and both GitHub secrets are set ([release](operations/release.md#the-github-secrets)) |
 | Start of chunk 5 | The release feed: a public repository for `updates.github`, or an https host. Releases of this private repository can't feed the updater | Done on 2026-12-08: this repository's releases (`updates.github` is `YasielCabrera/issueyard`), and the repository is public. `.github/workflows/desktop-release.yml` publishes each release with its feed files |
 | Start of chunk 5 | Windows code signing: a certificate in a cloud signing service (Azure Trusted Signing is wired, and swappable), and its credentials as secrets | Out of scope until publish (2026-12-08). Gates 14-23 and the exit |
 | Start of chunk 5 | An Apple Developer ID Application certificate and notarization credentials, as the `APPLE_*` secrets | Out of scope until publish (2026-12-08). Gates 14-23, 15-15 on macOS and the exit |

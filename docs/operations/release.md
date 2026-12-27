@@ -11,7 +11,7 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/ticket-landia.key
 gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD < ~/.tauri/ticket-landia.key.password
 ```
 
-Run the same two commands to set them again, for example in a new repository. Reading the files from stdin keeps the values out of the shell history and the terminal. Without both secrets, every run of the workflow stops in its first job and names the missing secret. Only the step that builds the desktop app receives them; `pnpm install` and the other steps don't.
+Run the same two commands to set them again, for example in a new repository. Reading the files from stdin keeps the values out of the shell history and the terminal. Without both secrets, every run of the workflow stops in its first job and names the missing secret. Only the step that builds the desktop app receives them; `bun install` and the other steps don't.
 
 Keep the private key out of the repository and out of messages. A lost key strands every installed app: they accept updates signed by this key only, so their users would have to download a new installer by hand.
 
@@ -28,13 +28,13 @@ Each system's files, the installers and the feed, are uploaded as the run artifa
 To build the installers of this computer's system instead, run the workflow's steps in its order:
 
 ```sh
-pnpm exec ph-cli run connect build
-pnpm exec ph-cli build
-pnpm bridge:build
-pnpm exec ph-cli run desktop build
+bunx ph-cli run connect build
+bunx ph-cli build
+bun run bridge:build
+bunx ph-cli run desktop build
 ```
 
-`pnpm bridge:build` bundles the `issueyard-mcp` agent bridge into `hosts/desktop/bridge/issueyard-mcp.mjs`. The desktop build stages `hosts/` into the app, so the app carries the bridge and runs it with its own Node. A build without that step has no bridge: Settings → Your agents then shows the `issueyard-mcp` command without the app's paths, and can't connect Claude Code itself.
+`bun run bridge:build` bundles the `issueyard-mcp` agent bridge into `hosts/desktop/bridge/issueyard-mcp.mjs`. The desktop build stages `hosts/` into the app, so the app carries the bridge and runs it with its own Node. A build without that step has no bridge: Settings → Your agents then shows the `issueyard-mcp` command without the app's paths, and can't connect Claude Code itself.
 
 ## Cut a release
 

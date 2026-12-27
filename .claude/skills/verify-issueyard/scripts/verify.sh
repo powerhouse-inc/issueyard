@@ -49,9 +49,9 @@ PH_NO_TELEMETRY=1 \
   ISSUEYARD_TEST_SWITCHBOARD_PORT="$SWITCHBOARD_PORT" \
   ISSUEYARD_TEST_CONNECT_PORT="$CONNECT_PORT" \
   VERIFY_RUN_DIR="$RUN_DIR" \
-  pnpm exec playwright test -c "$SKILL/playwright.config.ts" "$@" || status=$?
+  bunx playwright test -c "$SKILL/playwright.config.ts" "$@" || status=$?
 
 echo "verify: exit $status"
-echo "verify: report   ${RUN_DIR#"$ROOT"/}/report/index.html (pnpm exec playwright show-report ${RUN_DIR#"$ROOT"/}/report)"
+echo "verify: report   ${RUN_DIR#"$ROOT"/}/report/index.html (bunx playwright show-report ${RUN_DIR#"$ROOT"/}/report)"
 echo "verify: results  ${RUN_DIR#"$ROOT"/}/results/ (screenshots, video.webm, trace.zip per test)"
 exit "$status"

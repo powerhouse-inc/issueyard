@@ -13,10 +13,10 @@ Some spike steps run against the real `https://www.renown.id` and need a browser
 
 ## 0. Before you start
 
-You need: this repository at the branch with this file, Node and pnpm, a desktop browser with a wallet extension (MetaMask or similar) on Ethereum mainnet (chain 1; nothing is sent on chain), and a network you can switch off.
+You need: this repository at the branch with this file, Node and Bun, a desktop browser with a wallet extension (MetaMask or similar) on Ethereum mainnet (chain 1; nothing is sent on chain), and a network you can switch off.
 
 ```sh
-pnpm install
+bun install
 node tests/desktop/stack.ts --keep
 ```
 

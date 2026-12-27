@@ -1,6 +1,6 @@
-// pnpm seed --issues 200 --projects 2 --seed 7 [--members 1] [--cycles] [--initiatives] [--burnup] [--desktop [--keep]]
-// pnpm seed --dataset documents --count 10000 --seed 7 [--data-dir <dir>]
-// pnpm seed --dataset registry --count 10000 --seed 7 [--data-dir <dir>]
+// bun run seed --issues 200 --projects 2 --seed 7 [--members 1] [--cycles] [--initiatives] [--burnup] [--desktop [--keep]]
+// bun run seed --dataset documents --count 10000 --seed 7 [--data-dir <dir>]
+// bun run seed --dataset registry --count 10000 --seed 7 [--data-dir <dir>]
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { RenownDouble } from "../../tests/harness/renown/index.js";

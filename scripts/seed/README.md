@@ -1,12 +1,12 @@
 # Seed generator
 
-`pnpm seed` builds a dataset from a seed number into an in-process Switchboard. The same seed gives the same document ids on every machine. It grows with the milestones ([16 "Shared harnesses"](../../docs/specs/16-testing-and-verification.md#shared-harnesses)); at M0 it has the throwaway datasets the spikes need.
+`bun run seed` builds a dataset from a seed number into an in-process Switchboard. The same seed gives the same document ids on every machine. It grows with the milestones ([16 "Shared harnesses"](../../docs/specs/16-testing-and-verification.md#shared-harnesses)); at M0 it has the throwaway datasets the spikes need.
 
 ```sh
-pnpm seed --issues 200 --projects 2 --seed 7                 # the tracker dataset, in-process Switchboard
-pnpm seed --issues 200 --projects 2 --seed 7 --desktop       # the same in a desktop stack in CI mode
-pnpm seed --dataset documents --count 10000 --seed 7 --data-dir tests/.data/q24   # Q24: one drive, 10,000 documents
-pnpm seed --dataset registry --count 10000 --seed 7                              # one document, 10,000 registry operations
+bun run seed --issues 200 --projects 2 --seed 7                 # the tracker dataset, in-process Switchboard
+bun run seed --issues 200 --projects 2 --seed 7 --desktop       # the same in a desktop stack in CI mode
+bun run seed --dataset documents --count 10000 --seed 7 --data-dir tests/.data/q24   # Q24: one drive, 10,000 documents
+bun run seed --dataset registry --count 10000 --seed 7                              # one document, 10,000 registry operations
 ```
 
 It prints the drive id, the first document ids, `idsDigest` (sha256 over every id in creation order) and the time taken. Two runs with the same seed and count print the same ids and digest.

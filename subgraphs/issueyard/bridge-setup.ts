@@ -12,7 +12,7 @@ export const SETUP_CLIENTS = ["claude", "codex", "cursor"] as const;
 const HOST =
   /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net(?::\d+)?|127\.0\.0\.1:\d+)$/;
 
-/** The bundle `pnpm bridge:build` writes, staged into the app's stack. */
+/** The bundle `bun run bridge:build` writes, staged into the app's stack. */
 export function bridgeBundle(root = process.cwd()): string {
   return join(root, "hosts/desktop/bridge/issueyard-mcp.mjs");
 }

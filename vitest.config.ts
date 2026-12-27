@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     globals: true,
     // Vetra Code sources kept as reference for packages/plan-anchors.
-    // `*.staging.*` reach the GitHub sandbox; only `pnpm test:staging`
+    // `*.staging.*` reach the GitHub sandbox; only `bun run test:staging`
     // (the nightly job) runs them, so CI's other jobs never reach the network.
     exclude: [
       ...configDefaults.exclude,
@@ -14,9 +14,9 @@ export default defineConfig({
       // node:test files the release workflow runs with `node --test`.
       ".github/**",
       ...(process.env.ISSUEYARD_STAGING ? [] : ["**/*.staging.*"]),
-      // The perf suites time queries, so they run alone: `pnpm test:perf`
+      // The perf suites time queries, so they run alone: `bun run test:perf`
       // (the `perf` job) sets ISSUEYARD_PERF. The suite-duration test
-      // runs `pnpm test` itself: `pnpm test:duration` (the `slow` job).
+      // runs `bun run test` itself: `bun run test:duration` (the `slow` job).
       ...(process.env.ISSUEYARD_PERF ? [] : ["tests/perf/server/**"]),
       ...(process.env.ISSUEYARD_SUITE_DURATION ? [] : ["tests/duration/**"]),
     ],
@@ -32,12 +32,12 @@ export default defineConfig({
     // repository's ubuntu-latest, 2 cores with SMT). The suites are
     // CPU-bound: four workers ran them 0-12% faster but made the longest
     // file, tests/api/members.test.ts, take twice as long (48 s to 106 s).
-    // A test that does real work there shares its core, and `pnpm test`
+    // A test that does real work there shares its core, and `bun run test`
     // runs two workers next to the stacks the slow tests start, so both get
     // 15 s instead of the 5 s default.
     testTimeout: 15_000,
     // An afterAll that stops several reactors one by one ran past the 10 s
-    // default under a loaded `pnpm test` (tests/sync/numbers.test.ts).
+    // default under a loaded `bun run test` (tests/sync/numbers.test.ts).
     hookTimeout: 30_000,
     ...(process.env.CI ? { maxWorkers: 2 } : {}),
     coverage: {

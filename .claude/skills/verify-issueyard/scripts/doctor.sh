@@ -16,11 +16,11 @@ warn() { echo "warn  $*"; }
 
 node_major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
 [ "$node_major" -ge 24 ] && ok "node $(node -v)" || bad "node 24+ needed to run tests/desktop/stack.ts (found $(node -v 2>/dev/null))"
-[ -x node_modules/.bin/ph-cli ] && [ -x node_modules/.bin/playwright ] && ok "dependencies installed" || bad "run pnpm install"
+[ -x node_modules/.bin/ph-cli ] && [ -x node_modules/.bin/playwright ] && ok "dependencies installed" || bad "run bun install"
 [ "${PH_NO_TELEMETRY:-}" = 1 ] && ok "PH_NO_TELEMETRY=1" || warn "PH_NO_TELEMETRY unset in this shell (verify.sh sets it for the run)"
 
 chrome="$(node -e 'const {chromium}=require("@playwright/test");const p=chromium.executablePath();process.stdout.write(require("fs").existsSync(p)?p:"")' 2>/dev/null)"
-[ -n "$chrome" ] && ok "Playwright Chromium installed" || bad "run: pnpm exec playwright install chromium --no-shell"
+[ -n "$chrome" ] && ok "Playwright Chromium installed" || bad "run: bunx playwright install chromium --no-shell"
 
 stale="$(node --input-type=module -e "import {buildIsStale} from './tests/desktop/stack.ts'; console.log(buildIsStale())" 2>/dev/null)"
 case "$stale" in

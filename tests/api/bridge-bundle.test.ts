@@ -1,4 +1,4 @@
-// The bridge the desktop app carries (10 "The bridge"): `pnpm bridge:build`'s
+// The bridge the desktop app carries (10 "The bridge"): `bun run bridge:build`'s
 // single file, run by Node from a folder with no node_modules, pairs with an
 // in-process Switchboard and serves the tools, as the installed app runs it.
 import { spawn, spawnSync } from "node:child_process";

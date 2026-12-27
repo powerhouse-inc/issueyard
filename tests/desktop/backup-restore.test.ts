@@ -6,8 +6,8 @@
 // made after it. The
 // shell's restart is the test's stop and start here; the window half is on
 // the release checklist (15-23, 15-29). Five stack starts, so it runs
-// locally and in the nightly `slow` job. Opt-in like stack.test.ts: `pnpm
-// test:desktop` sets ISSUEYARD_STACK_TESTS=1.
+// locally and in the nightly `slow` job. Opt-in like stack.test.ts: `bun
+// run test:desktop` sets ISSUEYARD_STACK_TESTS=1.
 import {
   cpSync,
   existsSync,

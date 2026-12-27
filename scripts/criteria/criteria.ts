@@ -80,7 +80,7 @@ export function renderChecklist(criteria: Criterion[]): string {
   const lines = [
     "# Release checklist",
     "",
-    "Written by `pnpm criteria` from the `[manual]` acceptance criteria in `docs/specs/`. Tick each item when a person has checked it.",
+    "Written by `bun run criteria` from the `[manual]` acceptance criteria in `docs/specs/`. Tick each item when a person has checked it.",
     "",
   ];
   for (const criterion of manual) {

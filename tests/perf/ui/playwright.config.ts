@@ -1,9 +1,9 @@
 // The browser rows of 06 "Performance budgets" (AC 06-26), against the
 // desktop host in CI mode with the seeded 2,000- and 10,000-issue workspace
-// (./world.ts). `pnpm test:perf:ui` builds first, like `pnpm e2e`.
+// (./world.ts). `bun run test:perf:ui` builds first, like `bun run e2e`.
 import { defineConfig } from "@playwright/test";
 
-// Its own ports, so a run beside `pnpm e2e` doesn't collide; the variables
+// Its own ports, so a run beside `bun run e2e` doesn't collide; the variables
 // still move them.
 process.env.ISSUEYARD_TEST_SWITCHBOARD_PORT ??= "17979";
 process.env.ISSUEYARD_TEST_CONNECT_PORT ??= "16979";

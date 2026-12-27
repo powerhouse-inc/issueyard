@@ -8,7 +8,7 @@
 // builds the last `v*` tag starts once a second release exists, and
 // installer-over-installer is on the release checklist. Five stack starts, so
 // it runs locally and in the nightly `slow` job. Opt-in like stack.test.ts:
-// `pnpm test:desktop` sets ISSUEYARD_STACK_TESTS=1.
+// `bun run test:desktop` sets ISSUEYARD_STACK_TESTS=1.
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

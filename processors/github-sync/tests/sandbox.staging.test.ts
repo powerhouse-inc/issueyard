@@ -2,7 +2,7 @@
  * The nightly GitHub suite (16 "CI jobs", `nightly`): github-sync against
  * the sandbox repository, through the `GH_CLI` token source, recording the
  * import, a quiet poll and a title edit for the CI replay in
- * `replay.test.ts`. It runs only under `pnpm test:staging`; CI's other
+ * `replay.test.ts`. It runs only under `bun run test:staging`; CI's other
  * jobs never reach github.com. Locally `gh` must be logged in to an account
  * that can write to the sandbox; the nightly job passes the
  * `ISSUEYARD_SANDBOX_TOKEN` secret instead.

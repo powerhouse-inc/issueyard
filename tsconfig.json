@@ -16,7 +16,7 @@
       "subgraphs/*": ["./subgraphs/*/index.ts"],
       "@issueyard/plan-anchors": ["./packages/plan-anchors/src/index.ts"],
       // Connect's routes plus ui/routes/, once ui/route-tree.mjs (run by
-      // `pnpm tsc`) generates the tree. The drive editor shows the same pages.
+      // `bun run tsc`) generates the tree. The drive editor shows the same pages.
       "@powerhousedao/connect-core/route-tree": ["./.ph/ui/routes.gen.ts"],
       "@powerhousedao/connect/route-tree": ["./.ph/ui/routes.gen.ts"]
     },

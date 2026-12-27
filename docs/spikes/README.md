@@ -8,7 +8,7 @@ The scripts were removed from the repository on 2026-12-09. They are in commit [
 
 ## What checks each finding again on an upgrade
 
-On every Powerhouse upgrade, the tests below run with the slow tests included (16 "Spikes", "Again on upgrade"). "slow" marks a test that CI skips. "desktop" means it runs only with `pnpm test:desktop`, and "topology" means it runs only with `pnpm test:topology`.
+On every Powerhouse upgrade, the tests below run with the slow tests included (16 "Spikes", "Again on upgrade"). "slow" marks a test that CI skips. "desktop" means it runs only with `bun run test:desktop`, and "topology" means it runs only with `bun run test:topology`.
 
 | Spike | What the code and specs rely on | Tests |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ On every Powerhouse upgrade, the tests below run with the slow tests included (1
 | [Q8](q08/README.md) | Credential lifetimes | By hand: the [wallet checklist](wallet-checklist.md) |
 | [Q13](q13/README.md) | The Web Notification API is the desktop's only notification path | [`signals.test.tsx`](../../ui/screens/inbox/signals.test.tsx); the toast and badge by hand |
 | [Q14](q14/README.md) | Our own Inter, with `cv05`, `cv08` and `zero` | [`theme.e2e.ts`](../../tests/e2e/theme.e2e.ts) |
-| [Q16](q16/README.md) | `tsvector` full-text search on the read model | [`search.test.ts`](../../tests/perf/server/search.test.ts) (`pnpm test:perf`, PGlite); Postgres by hand |
+| [Q16](q16/README.md) | `tsvector` full-text search on the read model | [`search.test.ts`](../../tests/perf/server/search.test.ts) (`bun run test:perf`, PGlite); Postgres by hand |
 | [Q17](q17/README.md) | Concurrent offline edits re-run by timestamp; the loser is stored with its error | [`q17.test.ts`](../../tests/sync/q17.test.ts) (fixtures 3 and 4 slow), [`description-conflict.test.ts`](../../tests/sync/description-conflict.test.ts), [`initiative-description.test.ts`](../../tests/sync/initiative-description.test.ts) |
 | [Q18](q18/README.md) | Reducers read the verified signer; processors get `resultingState` | [`created-by.test.ts`](../../tests/sync/created-by.test.ts), [`agent-tools.test.ts`](../../tests/api/agent-tools.test.ts) |
 | [Q19](q19/README.md) | A processor factory's outer function runs once per process; the hosted image serves `/graphql` | [`multi-drive-processors.test.ts`](../../tests/api/multi-drive-processors.test.ts) (slow), [`images.test.ts`](../../tests/topology/images.test.ts) (slow, topology) |

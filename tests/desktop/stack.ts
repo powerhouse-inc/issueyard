@@ -145,7 +145,7 @@ function run(args: string[]): void {
 }
 
 /**
- * `ph run connect build`, then `pnpm build`'s two steps, in that order, because
+ * `ph run connect build`, then `bun run build`'s two steps, in that order, because
  * a Connect build empties `dist/`. Skipped while the build is fresh, unless forced.
  */
 export function buildDesktopStack(force = false): boolean {

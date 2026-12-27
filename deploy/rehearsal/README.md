@@ -29,7 +29,7 @@ deploy/rehearsal/run.sh --down     # the stack and its volumes
 ## Against a real deployment
 
 A staging run reads, from the environment of the process that runs
-`pnpm test:staging`:
+`bun run test:staging`:
 
 | Variable                                                 | What                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
