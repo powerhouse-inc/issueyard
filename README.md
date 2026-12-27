@@ -18,7 +18,7 @@ Pre-release. It runs from source in a browser. The desktop installer doesn't sta
 You need Node.js 24+, pnpm 12.8.1 and the Powerhouse CLI, `ph`:
 
 ```sh
-pnpm add -g ph-cmd@6.3.12
+pnpm add -g ph-cmd@6.3.13
 ```
 
 Then build and start the app:
