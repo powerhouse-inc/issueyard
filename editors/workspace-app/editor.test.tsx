@@ -64,8 +64,13 @@ beforeEach(() => {
   world.origin = "https://switchboard.example";
   world.files = [WORKSPACE];
   forgetOpenedDrives();
+  localStorage.clear();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("opening a drive", () => {
   it("asks its Switchboard once, and shows the app in the drive", async () => {
@@ -96,6 +101,57 @@ describe("opening a drive", () => {
     vi.spyOn(api, "openDrive").mockRejectedValue(new Error("offline"));
     open(api);
     await screen.findByText(APP);
+  });
+
+  it("closes a workspace it has to somebody who was removed, and loads the page again to try again", async () => {
+    const api = new FakeIndexApi();
+    vi.spyOn(api, "openDrive").mockRejectedValue(
+      new IndexApiError("FORBIDDEN", "no"),
+    );
+    const reload = vi
+      .spyOn(window.location, "reload")
+      .mockImplementation(() => undefined);
+    open(api);
+    await screen.findByText(t("embedded.drive.noAccess.title"));
+    expect(screen.queryByText(APP)).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: t("onboarding.retry") }),
+    );
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  // Connect lists no sync for a drive that was refused when the page loaded.
+  it("asks the Switchboard a drive was synced with before, and closes the workspace when it refuses", async () => {
+    const asked: string[] = [];
+    let answer = () =>
+      Promise.resolve(
+        Response.json({
+          data: null,
+          errors: [{ message: "no", extensions: { code: "FORBIDDEN" } }],
+        }),
+      );
+    vi.stubGlobal("fetch", (url: string | URL | Request) => {
+      asked.push(url instanceof Request ? url.url : String(url));
+      return answer();
+    });
+    open(null);
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    cleanup();
+    forgetOpenedDrives();
+    asked.length = 0;
+
+    world.origin = undefined;
+    open(null);
+    await screen.findByText(t("embedded.drive.noAccess.title"));
+    expect(asked[0]).toMatch(/^https:\/\/switchboard\.example\//);
+    cleanup();
+
+    // It can't be reached: the drive is shown as it is here.
+    asked.length = 0;
+    answer = () => Promise.reject(new TypeError("offline"));
+    open(null);
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    expect(screen.queryByText(t("embedded.drive.noAccess.title"))).toBeNull();
   });
 
   it("asks a signed-out person to sign in, and sets nothing up", async () => {
