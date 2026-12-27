@@ -5,6 +5,7 @@
 // subgraphs/issueyard/schema.ts produces, so a field renamed in the
 // contract fails a test. Tests render screens against the fake in
 // ui/screens/testing/fake-index-api.ts.
+import { listenToChanges } from "./change-feed.js";
 import { clientVersionHeaders, updateRequiredFor } from "./client-gate.js";
 
 export type StatusCategory =
@@ -845,142 +846,20 @@ export function graphqlIndexApi(options: {
         after: input.after ?? null,
       }),
     watchChanges(input, onBatch) {
-      return watchChanges({
-        origin: options.origin,
-        token: options.token,
-        pollMs,
-        workspaceId: input.workspaceId,
+      return listenToChanges(
+        {
+          origin: options.origin,
+          token: options.token,
+          pollMs,
+          workspaceId: input.workspaceId,
+          query: INDEX_OPERATIONS.indexChanges,
+          poll: () => call<IndexStatus>("indexStatus", input),
+        },
         onBatch,
-        poll: () => call<IndexStatus>("indexStatus", input),
-      });
+      );
     },
   };
 }
 
 const isLoopback = (origin: string) =>
   /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|$)/.test(origin);
-type WatchOptions = {
-  origin: string;
-  token: () => Promise<string | undefined>;
-  pollMs: number;
-  workspaceId: string;
-  onBatch: (batch: ChangeBatch) => void;
-  poll: () => Promise<IndexStatus>;
-};
-
-/**
- * The `graphql-transport-ws` protocol over one socket, with reconnects and
- * backoff. While the socket is down it polls `indexStatus` while the tab is
- * visible, and reports a changed cursor as a reset batch.
- */
-function watchChanges(options: WatchOptions): () => void {
-  let stopped = false;
-  let socket: WebSocket | undefined;
-  let cursor: string | null = null;
-  let backoff = 1000;
-  let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-  let connected = false;
-
-  const schedulePoll = () => {
-    if (stopped || connected || pollTimer) return;
-    pollTimer = setTimeout(async () => {
-      pollTimer = undefined;
-      const visible =
-        typeof document === "undefined" ||
-        document.visibilityState !== "hidden";
-      if (visible && !connected) {
-        try {
-          const status = await options.poll();
-          if (cursor !== null && status.cursor !== cursor && !connected)
-            options.onBatch({
-              cursor: status.cursor,
-              changes: [],
-              reset: true,
-            });
-          cursor = status.cursor;
-        } catch {
-          // Polling again is the retry.
-        }
-      }
-      schedulePoll();
-    }, options.pollMs);
-  };
-
-  const connect = async () => {
-    if (stopped) return;
-    if (typeof WebSocket === "undefined") {
-      schedulePoll();
-      return;
-    }
-    const token = await options.token();
-    const url = `${options.origin.replace(/^http/, "ws")}/graphql/subscriptions`;
-    let ws: WebSocket;
-    try {
-      ws = new WebSocket(url, "graphql-transport-ws");
-    } catch {
-      schedulePoll();
-      return;
-    }
-    socket = ws;
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          type: "connection_init",
-          // reactor-api reads `connectionParams.authorization`, lowercase.
-          payload: token ? { authorization: `Bearer ${token}` } : {},
-        }),
-      );
-    };
-    ws.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as {
-        type: string;
-        payload?: { data?: { indexChanges?: ChangeBatch }; message?: string };
-      };
-      if (message.type === "connection_ack") {
-        connected = true;
-        backoff = 1000;
-        ws.send(
-          JSON.stringify({
-            id: "index",
-            type: "subscribe",
-            payload: {
-              query: INDEX_OPERATIONS.indexChanges,
-              variables: { workspaceId: options.workspaceId, cursor },
-            },
-          }),
-        );
-      } else if (message.type === "next") {
-        const batch = message.payload?.data?.indexChanges;
-        if (batch) {
-          cursor = batch.cursor;
-          options.onBatch(batch);
-        }
-      } else if (message.type === "ping") {
-        ws.send(JSON.stringify({ type: "pong" }));
-      } else if (message.type === "error" || message.type === "complete") {
-        ws.close();
-      }
-    };
-    ws.onclose = () => {
-      const wasConnected = connected;
-      connected = false;
-      socket = undefined;
-      if (stopped) return;
-      if (wasConnected)
-        options.onBatch({ cursor: cursor ?? "", changes: [], reset: true });
-      schedulePoll();
-      reconnectTimer = setTimeout(() => void connect(), backoff);
-      backoff = Math.min(backoff * 2, 30_000);
-    };
-  };
-
-  void connect();
-  schedulePoll();
-  return () => {
-    stopped = true;
-    clearTimeout(pollTimer);
-    clearTimeout(reconnectTimer);
-    socket?.close();
-  };
-}

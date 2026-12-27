@@ -153,6 +153,8 @@ function watchCount(
   const connect = async () => {
     if (stopped || typeof WebSocket === "undefined") return;
     const token = await socket.token();
+    // Nobody is left to close a connection made now.
+    if (stopped) return;
     try {
       ws = new WebSocket(
         `${socket.origin.replace(/^http/, "ws")}/graphql/subscriptions`,

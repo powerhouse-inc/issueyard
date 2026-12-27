@@ -102,7 +102,10 @@ export function useWidgetData<T>(
 
   useEffect(() => {
     if (!options.clock) return;
-    const timer = setInterval(refresh, CLOCK_REFRESH_MS);
+    // A hidden page is read again when it gets the focus.
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") refresh();
+    }, CLOCK_REFRESH_MS);
     return () => clearInterval(timer);
   }, [options.clock, refresh]);
 
