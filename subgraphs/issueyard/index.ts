@@ -416,17 +416,18 @@ export class IssueyardSubgraph extends Subgraph {
         resolve: async ({ args, request, subgraph }) => {
           const context = subgraph.adminContext(request);
           const drive = await subgraph.assertCanRead(args.driveId, request);
-          const canWrite = await subgraph
-            .assertCanWrite(args.driveId, request)
-            .then(
+          const mayWrite = async () => {
+            await subgraph.assertCanRead(args.driveId, request);
+            return subgraph.assertCanWrite(args.driveId, request).then(
               () => true,
               () => false,
             );
+          };
           const { header } = await context.botRead.get(drive.fetchIdentifier);
           const opened = await openDrive(
             context,
             header.id,
-            canWrite,
+            mayWrite,
             args.displayName,
           );
           await rememberAddress(request, opened, args.appUrl);

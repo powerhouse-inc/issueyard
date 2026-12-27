@@ -365,6 +365,38 @@ describe.each([
     expect(await onDrive("heidi")).toBe(level.MEMBER);
   }, 60_000);
 
+  it("doesn't let somebody back in who opens the drive while they are being removed", async () => {
+    await ok(add("alice", ["judy"], "MEMBER"));
+    await ok(open("judy"));
+    // The removal stops where the role is gone and the drive isn't yet.
+    let goOn = () => {};
+    const gate = new Promise<void>((resolve) => (goOn = resolve));
+    const revokePermission = tables.revokePermission.bind(tables);
+    const revoke = vi
+      .spyOn(tables, "revokePermission")
+      .mockImplementation(async (...args) => {
+        await gate;
+        return revokePermission(...args);
+      });
+    const removal = remove("alice", "judy");
+    await vi.waitFor(
+      async () =>
+        expect(await rosterOf("members")).not.toContain(lower("judy")),
+      { timeout: 10_000 },
+    );
+    expect(await onDrive("judy")).toBe(level.MEMBER);
+    const opening = open("judy");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    goOn();
+    await ok(removal);
+    revoke.mockRestore();
+    expect((await opening).errors ?? []).not.toEqual([]);
+    for (const role of ["members", "guests"] as const)
+      expect(await rosterOf(role)).not.toContain(lower("judy"));
+    expect(await profiles()).not.toContain(lower("judy"));
+    expect(await onDrive("judy")).toBeNull();
+  }, 60_000);
+
   it("finishes on a second try when the drive couldn't be taken from somebody who hadn't come, and refuses an address that is gone", async () => {
     await ok(add("alice", ["ivan"], "MEMBER"));
     // Access somebody gave by hand, which the regular sync leaves alone.
