@@ -5,6 +5,10 @@
 import type { EditorModule } from "document-model";
 
 import { lazy } from "react";
+import { noteAskedPage } from "./asked-page.js";
+
+// Before anything opens the drive a second time without it.
+noteAskedPage();
 
 /** Document editor module for the "powerhouse/document-drive" document type */
 export const WorkspaceApp: EditorModule = {

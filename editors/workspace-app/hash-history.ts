@@ -2,9 +2,11 @@ import {
   createBrowserHistory,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { restoreAskedPage } from "./asked-page.js";
 
 /** The app's place in the browser's history: what follows the `#`. */
 export function hashHistory() {
+  restoreAskedPage();
   const { location, history } = window;
   // A link to another page of the drive, or an edited address, makes an entry
   // without the state both routers keep in each, and they fail on it. This
