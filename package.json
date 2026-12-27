@@ -2,6 +2,9 @@
   "name": "@powerhousedao/issueyard",
   "version": "1.0.20",
   "license": "AGPL-3.0-only",
+  "workspaces": [
+    "packages/*"
+  ],
   "files": [
     "/dist"
   ],
@@ -66,6 +69,7 @@
     "./style.css": "./dist/style.css"
   },
   "scripts": {
+    "prepare": "node scripts/check-toolchain.mjs",
     "test": "vitest run --passWithNoTests --maxWorkers=2",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage document-models/",
@@ -79,7 +83,7 @@
     "format:check": "oxfmt --check",
     "tsc": "ph-cli generate connect-routes && node ui/route-tree.mjs && tsc && tsc -p hosts && tsc -p ui/routes/tsconfig.json",
     "tsc:watch": "tsc --watch",
-    "check-circular-imports": "npx dpdm -T ./index.ts",
+    "check-circular-imports": "bunx dpdm -T ./index.ts",
     "generate": "ph-cli generate",
     "connect": "ph-cli run connect",
     "build": "ph-cli build && node scripts/package-style.ts",
@@ -234,9 +238,9 @@
     "@solana-program/system": "0.10.0",
     "@solana-program/token": "0.9.0",
     "@solana/kit": "5.5.1",
-    "date-fns": "$date-fns",
-    "rolldown": "$rolldown",
-    "vite": "$vite"
+    "date-fns": "4.3.0",
+    "rolldown": "1.2.19",
+    "vite": "8.3.8"
   },
   "devEngines": {
     "runtime": {
@@ -248,7 +252,7 @@
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "bun@1.4.5",
   "trustedDependencies": [
     "@apollo/protobufjs",
     "@datadog/pprof",
