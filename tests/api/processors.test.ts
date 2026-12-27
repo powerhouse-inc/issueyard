@@ -75,8 +75,8 @@ describe("processors", () => {
         replayState,
       })),
     ).toEqual([
-      { id: "issue-index", startFrom: "beginning", replayState: "exact" },
-      { id: "allocator", startFrom: "beginning", replayState: "latest" },
+      { id: "issue-index", startFrom: "current", replayState: "exact" },
+      { id: "allocator", startFrom: "current", replayState: "latest" },
       { id: "automation", startFrom: "current", replayState: "latest" },
       { id: "agent-gateway", startFrom: "current", replayState: "latest" },
       { id: "github-sync", startFrom: "current", replayState: "latest" },
@@ -99,7 +99,7 @@ describe("processors", () => {
       "webhooks",
     ]);
 
-    // A code change in Vetra drops the cursors and replays every operation.
+    // The host may deliver again what the index has.
     const docs = documents();
     const index = records[0].processor as IssueIndex;
     const history = [

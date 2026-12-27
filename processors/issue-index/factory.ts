@@ -51,8 +51,6 @@ function resolverOf(module: IProcessorHostModule): IndexResolver {
 const NAMESPACE = IssueIndex.getNamespace("");
 
 let opened: Promise<IRelationalDb<DB>> | undefined;
-let history: History | undefined;
-let caughtUp: Promise<void> | undefined;
 /** The store `opened` belongs to: a restart in one process brings a new one. */
 let openedFor: unknown;
 
@@ -75,13 +73,16 @@ export async function indexErrors(documentIds?: readonly string[]) {
   return query.execute();
 }
 
-export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
-  (module: IProcessorHostModule) => async (driveHeader: PHDocumentHeader) => {
+export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
+  module: IProcessorHostModule,
+) => {
+  // The host calls this once each time it loads the package.
+  let history: History | undefined;
+  let caughtUp: Promise<void> | undefined;
+  return async (driveHeader: PHDocumentHeader) => {
     if (openedFor !== module.relationalDb) {
       openedFor = module.relationalDb;
       opened = undefined;
-      history = undefined;
-      caughtUp = undefined;
       latencyStore = undefined;
     }
     opened ??= module.relationalDb.createNamespace<DB>(NAMESPACE);
@@ -124,15 +125,23 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
       history,
     );
     await processor.initAndUpgrade();
-    // Once per process, whatever the drives (02 "Recovery"). It starts here
-    // and not in the outer function: the host has fixed by now where a new
-    // version's deliveries begin, so no operation falls between the two. In
-    // the background: a delivery meanwhile brings its own document up to date.
-    caughtUp ??= runRecovery(() =>
-      catchUp(store, module.read, strictDocumentViewReader(module), processor),
-    ).catch((error: unknown) =>
-      console.warn(`Bringing the index up to date failed: ${String(error)}`),
-    );
+    const refill = () =>
+      runRecovery(() =>
+        catchUp(
+          store,
+          module.read,
+          strictDocumentViewReader(module),
+          processor,
+        ),
+      ).catch((error: unknown) =>
+        console.warn(`Bringing the index up to date failed: ${String(error)}`),
+      );
+    processor.refill = refill;
+    // Once, whatever the drives (02 "Recovery"). It starts here and not in
+    // the outer function: the host has fixed by now where a new version's
+    // deliveries begin, so no operation falls between the two. In the
+    // background: a delivery meanwhile brings its own document up to date.
+    caughtUp ??= refill();
     return [
       {
         processor,
@@ -146,6 +155,7 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
       },
     ];
   };
+};
 
 /**
  * Lookups the automation job reads from the index in this process

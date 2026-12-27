@@ -12,6 +12,14 @@ import { inTurn } from "../shared/index.js";
  */
 export class Allocator extends RelationalDbProcessor<AllocatorDB> {
   service: AllocatorService | undefined;
+  /** Fills the tables from the documents; the factory sets it. */
+  refill: (() => Promise<void>) | undefined;
+
+  /** An admin's rerun: the host would replay only what came since the install. */
+  override async clear(): Promise<void> {
+    await super.clear();
+    await this.refill?.();
+  }
 
   override onOperations(operations: OperationWithContext[]): Promise<void> {
     return this.service?.onOperations(operations) ?? Promise.resolve();

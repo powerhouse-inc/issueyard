@@ -8,7 +8,7 @@
  * with the state it left, so activity, status history and plan revisions
  * follow too.
  */
-import type { DocumentOperations, OperationWithContext } from "document-model";
+import type { OperationWithContext } from "document-model";
 import {
   createReducer,
   garbageCollect,
@@ -108,11 +108,11 @@ export function statesOf(
       if (position !== undefined)
         note((state as { global?: unknown }).global, position);
       return apply(state, action, dispatch);
-    }) as Reducer;
+    });
   };
   const replayed = replayDocumentVersioned(
     document.state as never,
-    { document: structuredClone(spine), global: live } as DocumentOperations,
+    { document: structuredClone(spine), global: live },
     {
       upgradeManifest,
       reducers: Object.fromEntries(
@@ -145,6 +145,11 @@ export class History {
   constructor(db: IndexDb, source: HistorySource) {
     this.db = db;
     this.source = source;
+  }
+
+  /** The rows are gone: every document has to be looked at again. */
+  restart(): void {
+    this.followed.clear();
   }
 
   /** The operations between a document's row and `entry`, for its first delivery. */

@@ -58,6 +58,8 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
   private readonly instanceDrive: string;
   /** What the index missed while it didn't run; the instances share one. */
   private readonly history: History | undefined;
+  /** Fills the tables from the documents; the factory sets it. */
+  refill: (() => Promise<void>) | undefined;
 
   constructor(
     namespace: string,
@@ -183,6 +185,13 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
 
   onDisconnect(): Promise<void> {
     return Promise.resolve();
+  }
+
+  /** An admin's rerun: the host would replay only what came since the install. */
+  override async clear(): Promise<void> {
+    await super.clear();
+    this.history?.restart();
+    await this.refill?.();
   }
 
   /** One namespace for every drive (02 "Processor instances"). */

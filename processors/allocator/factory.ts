@@ -32,7 +32,6 @@ let opened:
   | Promise<{ db: IRelationalDb<AllocatorDB>; service: AllocatorService }>
   | undefined;
 let sweepTimer: ReturnType<typeof setInterval> | undefined;
-let caughtUp: Promise<void> | undefined;
 /** The store `opened` belongs to: a restart in one process brings a new one. */
 let openedFor: unknown;
 
@@ -213,7 +212,6 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
   if (openedFor !== module.relationalDb) {
     openedFor = module.relationalDb;
     opened = undefined;
-    caughtUp = undefined;
     clearInterval(sweepTimer);
     sweepTimer = undefined;
   }
@@ -246,6 +244,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
   })();
   opened.catch(() => undefined);
 
+  let caughtUp: Promise<void> | undefined;
   return async (driveHeader: PHDocumentHeader) => {
     const { db, service } = await opened!;
     const filter: ProcessorFilter = {
@@ -264,14 +263,30 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     }, REDISPATCH_AFTER_MS);
     // A browser's timers have no unref.
     sweepTimer.unref?.();
-    // Once per process, and here rather than in the outer function: the host
-    // has fixed by now where a new version's deliveries begin, so no operation
-    // falls between the two (02 "Recovery").
-    caughtUp ??= runRecovery(() =>
-      catchUp(db, module.read, strictDocumentViewReader(module), service),
-    ).catch((error: unknown) =>
-      console.warn(`Allocator catch-up failed: ${String(error)}`),
-    );
+    const refill = () =>
+      runRecovery(async () => {
+        const hostKey = module.host?.key;
+        // Only an admin's rerun with `clear` finds the tables empty here.
+        const repairs = hostKey
+          ? await recoverIfLost(db, module.read, hostKey, () =>
+              deletedKeys(module),
+            )
+          : null;
+        if (repairs) await service.dispatchRepairs(repairs);
+        await catchUp(
+          db,
+          module.read,
+          strictDocumentViewReader(module),
+          service,
+        );
+      }).catch((error: unknown) =>
+        console.warn(`Allocator catch-up failed: ${String(error)}`),
+      );
+    processor.refill = refill;
+    // Once, and here rather than in the outer function: the host has fixed by
+    // now where a new version's deliveries begin, so no operation falls
+    // between the two (02 "Recovery").
+    caughtUp ??= refill();
     return [
       {
         processor,

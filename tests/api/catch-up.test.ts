@@ -47,17 +47,21 @@ const at = () => new Date().toISOString();
 const DOWN = "issueyard.test-processors-down";
 /** The operations the host gave the index and the allocator since the last start. */
 const DELIVERED = "issueyard.test-delivered";
+/** The processors of the last start, by their id; one drive's each. */
+const PROCESSORS = "issueyard.test-processors";
 /** While set, the index waits before the issues, and the allocator behind it. */
 const HOLD = "issueyard.test-hold";
 const shared = globalThis as unknown as {
   [DOWN]: boolean;
   [HOLD]?: Promise<void>;
   [DELIVERED]: Map<string, Set<string>>;
+  [PROCESSORS]: Map<string, { clear(): Promise<void> }>;
 };
 
 const start = async (issueyardRuns = true) => {
   shared[DOWN] = !issueyardRuns;
   shared[DELIVERED] = new Map();
+  shared[PROCESSORS] = new Map();
   const processors = join(away, "processors.ts");
   writeFileSync(
     processors,
@@ -79,6 +83,7 @@ export const processorFactory = async (module) => {
   return async (header) => {
     const records = await factory(header);
     for (const { id, processor } of records) {
+      globalThis["${PROCESSORS}"].set(id, processor);
       const handle = processor.onOperations.bind(processor);
       processor.onOperations = (entries) => {
         const seen = globalThis["${DELIVERED}"];
@@ -342,14 +347,13 @@ describe("an update of the package", () => {
         d.plans.length === 2 &&
         d.plans.every((row) => row.number !== null),
     );
-    expect(now.issues.map((row) => row.id).sort()).toEqual(
-      [ids.one, ids.two, ids.four, ids.five].sort(),
+    expect(new Set(now.issues.map((row) => row.id))).toEqual(
+      new Set([ids.one, ids.two, ids.four, ids.five]),
     );
     expect(historyOf(now, ids.four)).toEqual(["UNSTARTED", "STARTED"]);
-    expect(now.plans.map((row) => row.title).sort()).toEqual([
-      "Late plan",
-      "Plan, renamed",
-    ]);
+    expect(new Set(now.plans.map((row) => row.title))).toEqual(
+      new Set(["Late plan", "Plan, renamed"]),
+    );
     expect(now.issue_keys.filter((row) => row.state === "DELETED")).toEqual([
       expect.objectContaining({ issue_id: ids.three, number: 3 }),
     ]);
@@ -417,4 +421,19 @@ describe("an update of the package", () => {
       [],
     );
   }, 120_000);
+
+  it("fills tables an admin's rerun cleared, and goes on counting", async () => {
+    const full = await settled((d) => d.issues.length === 4);
+    await shared[PROCESSORS].get("issue-index")!.clear();
+    expect(await dump()).toEqual(full);
+    await shared[PROCESSORS].get("allocator")!.clear();
+    const id = await tracker.createIssue(workspace, projectId, "six");
+    expect(
+      await until(
+        () => numberOf(id),
+        (number) => number !== null,
+        10_000,
+      ),
+    ).toBe(6);
+  });
 });
