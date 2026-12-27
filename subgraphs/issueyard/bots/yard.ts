@@ -63,8 +63,14 @@ export type Yard = {
   owner: string;
 };
 
+/**
+ * Nobody can choose these in the bot's settings, since some are private. The
+ * shared ones only sort issues: whoever may see issues may see and make them.
+ */
+export const SORTS_ISSUES: readonly string[] = [VIEW, DASHBOARD];
+
 export const isOpen = ({ types }: BotContext, type: string) =>
-  types?.includes(type) ?? true;
+  types?.includes(SORTS_ISSUES.includes(type) ? ISSUE : type) ?? true;
 
 /** An admin of the chat chooses what the bot sees; the rest it can't tell of. */
 export function needs(ctx: BotContext, ...types: string[]): void {

@@ -802,6 +802,28 @@ describe("making what isn't a project", () => {
     ).toMatch(/Shows: priority high\nAs: board/);
   });
 
+  // The settings of a bot name neither, so that nobody can give it these.
+  it("makes and shows both for a bot that was given what can be chosen", async () => {
+    const chosen = { types: ["issueyard/project", "issueyard/issue"] };
+    const ctx = () => ctxFor([alice, bob], chosen);
+    const forAll = { name: "Lately", everybody: true };
+    await done("issueyard_view", forAll, { ctx: ctx() });
+    await done(
+      "issueyard_dashboard",
+      { name: "Lately on", add: [{ show: "issue_count" }] },
+      { ctx: ctx() },
+    );
+    const told = await tell("issueyard_overview", {}, ctx());
+    expect(told).toContain("Lately");
+    expect(told).toContain("Lately on");
+    const view = { kind: "view", name: "Lately" };
+    expect(await tell("issueyard_saved", view, ctx())).toContain("Shows:");
+    const blind = ctxFor([alice], { types: ["issueyard/project"] });
+    expect(await tell("issueyard_saved", view, blind)).toContain(
+      "wasn't given views",
+    );
+  });
+
   it("makes a dashboard, and changes what is on it", async () => {
     const name = "issueyard_dashboard";
     const { answer, id } = await done(name, {

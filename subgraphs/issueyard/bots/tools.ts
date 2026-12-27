@@ -50,6 +50,7 @@ import {
   projectIn,
   resolved,
   statusOf,
+  SORTS_ISSUES,
   VIEW,
   WORKSPACE,
   yardOf,
@@ -349,12 +350,8 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
         id,
         title: `${key} ${called}`,
       })),
-      ...[...initiatives, ...views, ...dashboards].map(
-        ({ id, name: title }) => ({
-          id,
-          title,
-        }),
-      ),
+      // The chat takes no answer that names a view or a dashboard.
+      ...initiatives.map(({ id, name: title }) => ({ id, title })),
     ],
   };
 }
@@ -369,7 +366,9 @@ async function savedInFull(args: Values, ctx: BotContext): Promise<Answer> {
   const name = await namesFor(ctx, yard);
   const answer = (one: Saved<SavedType>, lines: string[]): Answer => ({
     text: [`${CALLED[type]} ${savedLine(one)}`, ...lines].join("\n"),
-    documents: [{ id: one.id, title: one.name }],
+    documents: SORTS_ISSUES.includes(type)
+      ? []
+      : [{ id: one.id, title: one.name }],
   });
   if (type === INITIATIVE) {
     const one = await savedIn(ctx, yard, INITIATIVE, str(args.name));

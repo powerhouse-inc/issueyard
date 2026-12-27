@@ -243,5 +243,6 @@ export async function carryOut(
     by: { bot: "Helper", owner: "Owner", ...by },
     changeId,
   });
-  return answerFrom(answer, await lyingIn(tracker, ctx.driveId), ctx.types);
+  const lying = await lyingIn(tracker, ctx.driveId);
+  return answerFrom(answer, lying, ctx.types, true);
 }

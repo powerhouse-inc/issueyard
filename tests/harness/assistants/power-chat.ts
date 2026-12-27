@@ -250,11 +250,16 @@ const shownOf = ({ title, lines, touches, basis }: ChangePlan) =>
 const MOST_TEXT = 16_000;
 const MOST_DOCUMENTS = 500;
 
+/** What no bot is given, whatever an admin chose (`bots/known-apps.ts`). */
+const NEVER_NAMED = /^issueyard\/(?:view|dashboard|account)$/;
+
 /** An answer, if all that it names lies in the drive and is open there. */
 export function answerFrom(
   given: unknown,
   lying: ReadonlyMap<string, string>,
   types: readonly string[] | null,
+  /** Of what a change made, the card only leaves out what isn't open. */
+  isMade = false,
 ): AssistantAnswer {
   const { text, documents, links } = isObject(given) ? given : {};
   const isWhole =
@@ -271,8 +276,11 @@ export function answerFrom(
   if (!isWhole) throw new Error("its answer has another shape");
   for (const { id } of documents as AssistantAnswer["documents"]) {
     const type = lying.get(id);
-    if (type === undefined || !(types?.includes(type) ?? true))
-      throw new Error("it names what isn't open here");
+    const isOpen =
+      type !== undefined &&
+      !NEVER_NAMED.test(type) &&
+      (types?.includes(type) ?? true);
+    if (!isOpen && !isMade) throw new Error("it names what isn't open here");
   }
   return {
     text: text.slice(0, MOST_TEXT),
