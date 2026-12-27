@@ -78,6 +78,8 @@ async function show(px: number) {
 
 const drawer = () => document.querySelector("[data-mobile=true]");
 const fullView = () => document.querySelector("[data-iy-full-view]") !== null;
+const withApps = () =>
+  document.querySelector("[data-iy-sidebar-open]") !== null;
 const button = () =>
   screen.getByRole("button", { name: t("header.toggleSidebar") });
 
@@ -111,17 +113,20 @@ describe("the sidebar on a phone", () => {
     swipe(page(), 120);
     expect(drawer()).not.toBeNull();
     expect(fullView()).toBe(false);
+    expect(withApps()).toBe(true);
     swipe(screen.getByText("Inbox"), 120);
     expect(fullView()).toBe(false);
     swipe(screen.getByText("Inbox"), -120);
     await isClosed();
     expect(fullView()).toBe(true);
+    expect(withApps()).toBe(false);
   });
 
   it("opens with the header's button, and closes with a tap beside it", async () => {
     await show(390);
     fireEvent.click(button());
     expect(fullView()).toBe(false);
+    expect(withApps()).toBe(true);
     expect(
       document
         .querySelector("[data-slot=shell-content]")!

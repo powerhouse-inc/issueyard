@@ -41,6 +41,8 @@ export function SidebarDrawer(props: {
         {...beside}
         aria-hidden
         data-slot="sidebar-scrim"
+        // Connect's apps then show in a bar under the app (style.css).
+        data-iy-sidebar-open={open ? "" : undefined}
         onClick={close}
         className={cn(
           "fixed inset-0 z-50 bg-black/50 motion-safe:transition-opacity motion-safe:duration-250",

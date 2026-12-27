@@ -389,19 +389,74 @@
     transparent;
 }
 
-/* On a phone Connect puts its bar of apps under the page. The app takes that
-   room while its header has the button that opens the sidebar; the bar comes
-   with the sidebar. Power Chat does the same with a mark of its own,
-   [data-full-view]: neither rule touches the other app. `!important`, as
-   Connect's utilities are in a later layer. */
-@media (width < 40rem) {
-  [data-connect-sidebar]:has(~ * [data-iy-full-view]) {
-    display: none !important;
-  }
-  [data-connect-sidebar]
-    ~ *
-    [data-slot="shell-content"]:has([data-iy-full-view]) {
-    padding-bottom: env(safe-area-inset-bottom);
+/* On a phone the app has the whole screen while its header has the button that
+   opens the sidebar; Connect's apps come with the sidebar, in a bar under it.
+   Up to 6.3.16 Connect has that bar itself. Since then it has a row above the
+   page, which hides the apps behind the name of the open one, or for who chose
+   that a dock, which folds up while a page scrolls. Nothing Connect offers says
+   how its apps show, so this goes by data-connect-sidebar, data-phone and the
+   <nav> in it. Should they change, Connect's own look is what shows. Power Chat
+   does the same with marks of its own: neither's rules touch the other app.
+   `!important`, as Connect's utilities are in a later layer: an earlier one's
+   come first then, also before what Connect itself marks so. */
+@layer external-packages {
+  @media (width < 40rem) {
+    [data-connect-sidebar]:has(~ * [data-iy-full-view]) {
+      display: none !important;
+    }
+    [data-connect-sidebar]
+      ~ *
+      [data-slot="shell-content"]:has([data-iy-full-view]) {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    /* With its row above, Connect keeps the edges of the screen free itself:
+       the upper one in the row, the lower one under the page. */
+    [data-connect-sidebar][data-phone="top"] ~ *:has([data-iy-full-view]) {
+      margin-bottom: calc(-1 * env(safe-area-inset-bottom));
+    }
+    [data-connect-sidebar][data-phone="top"]
+      ~ *:has([data-iy-full-view], [data-iy-sidebar-open]) {
+      padding-top: env(safe-area-inset-top);
+    }
+
+    [data-connect-sidebar][data-phone="top"]:has(~ * [data-iy-sidebar-open]) {
+      order: 1;
+      padding-top: 0 !important;
+      border-width: 1px 0 0 !important;
+    }
+    [data-connect-sidebar][data-phone]:has(~ * [data-iy-sidebar-open]) {
+      /* The name of the open app, what the dock folds up to. */
+      > :has(> button[aria-expanded]):not(:last-child),
+      > button {
+        display: none !important;
+      }
+      /* The way home, which goes when the dock folds up. */
+      &[data-slim] > :first-child {
+        display: flex !important;
+      }
+      > :has(> nav) {
+        position: static !important;
+        display: block !important;
+        flex: 1 1 0% !important;
+        min-width: 0;
+        padding: 0 !important;
+        overflow: auto hidden !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+      > * > nav {
+        display: flex !important;
+        flex-direction: row !important;
+        width: max-content;
+      }
+    }
+    [data-connect-sidebar][data-phone="top"]:has(~ * [data-iy-sidebar-open])
+      > *
+      > nav
+      > * {
+      width: 4.25rem;
+      flex: none;
+    }
   }
 }
 /* Connect's page is 100vh high, which a phone's browser counts as if its
