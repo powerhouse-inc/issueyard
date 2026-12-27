@@ -1020,6 +1020,30 @@ describe("what the app fills in as well", () => {
     await expect(follow({ ids: [id] }, ctxFor([alice, eve]))).rejects.toThrow();
   });
 
+  it("answers in the 500 letters that a chat shows, with what is still to come", async () => {
+    const title = "Long ".repeat(100).trim();
+    const { answer, id } = await done("issueyard_add_issue", {
+      project: "PLN",
+      title,
+    });
+    expect(answer.text.length).toBeLessThanOrEqual(500);
+    await indexed(id, "PLN");
+    const { answer: changed } = await done("issueyard_update_issue", {
+      issue: id,
+      title: `${title.slice(0, 490)} again`,
+      priority: "high",
+    });
+    expect(changed.text).toMatch(/…, Priority high/);
+    expect(changed.text.length).toBeLessThanOrEqual(500);
+
+    const { follow } = CHANGES.find(
+      ({ name }) => name === "issueyard_add_issue",
+    ) as { follow: NonNullable<BotChange["follow"]> };
+    // The index doesn't know it yet: no "1 issues", and no empty list.
+    const { text } = await follow({ ids: [generateId()] }, ctxFor([alice]));
+    expect(text).toMatch(/^Added the issue\. /);
+  });
+
   it("says that a duplicate stays open, and how to close it", async () => {
     const [first, second] = [
       await add({ title: "Twice" }),

@@ -233,8 +233,9 @@ async function creatorOf(ctx: ChangeContext, yard: Yard) {
 
 // ---- Cards ----
 
-const quoted = (words: string, most: number) =>
-  `“${words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words}”`;
+const short = (words: string, most: number) =>
+  words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words;
+const quoted = (words: string, most: number) => `“${short(words, most)}”`;
 const cardTitle = (before: string, title: string, after = "") =>
   `${before}${quoted(title, MOST_TITLE - before.length - after.length - 2)}${after}`;
 
@@ -714,20 +715,32 @@ async function addAll(
   };
 }
 
+/** An answer has 500 letters, and what is still to come or to do is last. */
+const MOST_SAID = 150;
+
 function addedSaid(ids: readonly string[], added: readonly Issue[]) {
   const waiting =
     ids.length - added.filter(({ state }) => state.number != null).length;
+  const isOne = ids.length === 1;
+  const keys = added.map(({ key }) => key).join(", ");
+  const first = added.at(0);
   const text = [
-    ids.length === 1 && added.length === 1
-      ? `Added as ${added[0].key}: ${added[0].state.title}.`
-      : `Added ${ids.length} issues: ${added.map(({ key }) => key).join(", ")}.`,
+    isOne
+      ? first
+        ? `Added as ${first.key}: ${short(first.state.title, MOST_SAID)}.`
+        : "Added the issue."
+      : `Added ${ids.length} issues${keys ? `: ${keys}` : ""}.`,
     ...(waiting > 0
       ? [
           `${waiting === 1 ? "The number" : "Some numbers"} will still come: Issueyard gives them a moment later.`,
         ]
       : []),
     ...(added.some(({ project }) => publishes(project))
-      ? ["It isn't on GitHub: a member can publish it in Issueyard."]
+      ? [
+          isOne
+            ? "It isn't on GitHub: a member can publish it in Issueyard."
+            : "They aren't on GitHub: a member can publish them in Issueyard.",
+        ]
       : []),
   ].join(" ");
   return { text, isWhole: waiting === 0 };
@@ -1142,7 +1155,7 @@ const updateIssue: Kind = {
           makers.map((make) => make(at, sortKey)),
         );
         return {
-          text: `Changed ${key}: ${lines.map(({ label, after }) => `${label} ${after}`).join(", ")}.`,
+          text: `Changed ${key}: ${lines.map(({ label, after }) => `${label} ${short(after, MOST_SAID)}`).join(", ")}.`,
           documents: [{ id: issue.id, title: `${key} ${title}` }],
         };
       },
