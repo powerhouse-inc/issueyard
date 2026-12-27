@@ -28,10 +28,13 @@ export function cut(text: string, most: number): string {
     .trimEnd()}…`;
 }
 
-/** Several lines of Markdown that mention nobody. */
+/**
+ * Several lines of Markdown that mention nobody. It is cut before anything is
+ * looked for in it: what the cut leaves open, such as code, is what will be
+ * read, and what is cut off costs nothing.
+ */
 export function outsideText(text: string, most: number): string {
-  const words = plain(text)
-    .trim()
+  const words = cut(plain(text).trim(), most)
     // Also one that leads nowhere would look like somebody.
     .replace(/\bmention:(?=0x|agent:)/gi, `mention${NOTHING}:`);
   // An @ in code is left alone, so that it can still be copied.

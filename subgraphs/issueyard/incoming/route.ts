@@ -4,7 +4,7 @@
  * trusts anything, the order of the checks is the point, and no error may
  * leave this file: the platform would log it with the address in it.
  */
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import {
@@ -22,13 +22,16 @@ import { numbered } from "../bots/changes.js";
 import { afresh } from "../bots/yard.js";
 import { CarryOut, yardFor, type Outcome, type World } from "./carry-out.js";
 import {
+  A_DAY,
   A_MINUTE,
   BODY_MS,
+  DAY_MS,
   Lines,
   MOST_BYTES,
   Pace,
   Places,
   SENDER_A_MINUTE,
+  TRIES_A_MINUTE,
 } from "./limits.js";
 import { read, Unreadable } from "./read.js";
 
@@ -142,7 +145,15 @@ export class IncomingRoute {
   /** What asks and writes in the name of `address`. */
   private readonly worldFor: (address: string) => Omit<World, "signal">;
   private readonly senders = new Pace(SENDER_A_MINUTE);
+  private readonly tries = new Pace(TRIES_A_MINUTE);
   private readonly hooks = new Pace(A_MINUTE);
+  private readonly days = new Pace(A_DAY, DAY_MS);
+  /**
+   * Digests of addresses that were right last time. Who knows one isn't held
+   * up by others who seem to come from the same place, as everybody does
+   * behind two proxies.
+   */
+  private readonly right = new Set<string>();
   private readonly places = new Places();
   private readonly lines = new Lines();
 
@@ -158,7 +169,8 @@ export class IncomingRoute {
     let hook: Incoming | undefined;
     let give: (() => void) | undefined;
     try {
-      if (!this.senders.take(senderOf(req)))
+      const digest = createHash("sha256").update(token).digest("hex");
+      if (!this.right.has(digest) && !this.senders.take(senderOf(req)))
         throw new Refused(429, "Too many deliveries. Try again in a minute.", {
           headers: LATER,
         });
@@ -167,7 +179,16 @@ export class IncomingRoute {
           headers: { "retry-after": "10" },
         });
       hook = TOKEN.test(token) ? await incomingAt(token) : undefined;
-      if (!hook) throw new Refused(404, NOT_HERE);
+      if (!hook) {
+        this.right.delete(digest);
+        throw new Refused(404, NOT_HERE);
+      }
+      this.right.add(digest);
+      if (!this.tries.take(hook.row.id))
+        throw new Refused(429, "Too many deliveries. Try again in a minute.", {
+          headers: LATER,
+          isNoted: false,
+        });
       give = this.places.take(hook.row.id);
       if (!give)
         throw new Refused(429, "Too many deliveries at the same time.", {
@@ -218,6 +239,10 @@ export class IncomingRoute {
     const items = read(text, header(req, "content-type"));
     if (items.length > 1 && !this.hooks.take(row.id, items.length - 1))
       throw tooMany();
+    if (!this.days.take(row.id, items.length))
+      throw new Refused(429, `This webhook takes ${A_DAY} a day.`, {
+        headers: { "retry-after": "3600" },
+      });
 
     const gone = new AbortController();
     res.once("close", () => gone.abort());

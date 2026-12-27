@@ -210,6 +210,35 @@ describe("words from outside", () => {
     );
   });
 
+  it("mention nobody where the cut leaves code open", () => {
+    const text = `\`${"a".repeat(20)} @bob ${"b".repeat(40)}\``;
+    const kept = outsideText(text, 40);
+    expect(kept).toContain("bob");
+    expect(parseMentions(kept)).toEqual([]);
+  });
+
+  it("take no longer than they are long", () => {
+    const most = 250_000;
+    const fence = "`".repeat(most / 2);
+    for (const text of [
+      "[".repeat(most),
+      "![a](".repeat(most / 5),
+      `x${fence}${"a".repeat(most / 2)}`,
+      "> # a ".repeat(most / 6),
+    ])
+      for (const body of [
+        text,
+        JSON.stringify({ text }),
+        JSON.stringify({ title: "a", description: text }),
+        JSON.stringify({ id: "a", comment: text }),
+      ]) {
+        const start = performance.now();
+        const [item] = read(body, "application/octet-stream");
+        parseMentions(item.description);
+        expect(performance.now() - start, body.slice(0, 30)).toBeLessThan(1500);
+      }
+  });
+
   it("hide nothing", () => {
     const hidden = "a\u202Eb\u200Bc\u{E0041}d\u0007e\uFEFFf\u2066g";
     expect(outsideText(hidden, 100)).toBe("abcdefg");

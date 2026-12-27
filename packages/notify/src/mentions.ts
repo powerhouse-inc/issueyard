@@ -13,8 +13,43 @@ export type MentionMember = {
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
+/**
+ * What a stranger wrote is read here as well, so nothing may take longer than
+ * its length: a label holds no `[` of its own, and an address has an end.
+ */
 const TOKEN =
-  /\[([^\]\n]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\)|@(0x[0-9a-fA-F]{40}(?![0-9A-Za-z_])|[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)/g;
+  /\[([^[\]\n]*)\]\(([^)\s]{0,2000})(?:\s+"[^"]*")?\)|@(0x[0-9a-fA-F]{40}(?![0-9A-Za-z_])|[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*)/g;
+
+/**
+ * Blanks inline code: from a run of backticks to the next run as long. Each
+ * run is looked at once, however many there are.
+ */
+function withoutSpans(text: string): string {
+  const runs = Array.from(text.matchAll(/`+/g), ({ 0: { length }, index }) => ({
+    length,
+    index,
+  }));
+  const closers: (number | undefined)[] = [];
+  const later = new Map<number, number>();
+  for (let i = runs.length - 1; i >= 0; i--) {
+    closers[i] = later.get(runs[i].length);
+    later.set(runs[i].length, i);
+  }
+  const kept: string[] = [];
+  let end = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const closer = closers[i];
+    if (closer === undefined) continue;
+    const { index, length } = runs[closer];
+    kept.push(
+      text.slice(end, runs[i].index),
+      " ".repeat(index + length - runs[i].index),
+    );
+    end = index + length;
+    i = closer;
+  }
+  return kept.join("") + text.slice(end);
+}
 
 /** Fenced code blocks and inline code spans hold no mentions. */
 function withoutCode(markdown: string): string {
@@ -35,9 +70,7 @@ function withoutCode(markdown: string): string {
       kept.push("");
     } else kept.push(line);
   }
-  return kept
-    .join("\n")
-    .replace(/(`+)[\s\S]*?\1/g, (span) => " ".repeat(span.length));
+  return withoutSpans(kept.join("\n"));
 }
 
 /** The mentions of `markdown`, each once, in order of appearance. */

@@ -43,6 +43,8 @@ const MOST_LABELS = 20;
 const MOST_COMMENT = 10_000;
 /** A longer first line is a text and not a title. */
 const LONG_TITLE = 200;
+/** A title is looked for in so much of the first line. */
+const TITLE_WITHIN = 2_000;
 
 type Values = Record<string, unknown>;
 
@@ -146,6 +148,7 @@ function textForm(given: string): Item {
   const first = end < 0 ? text : text.slice(0, end).trimEnd();
   const words = outsideLine(
     first
+      .slice(0, TITLE_WITHIN)
       .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
       .replace(/^\s*(?:#{1,6}\s+|>\s?)+/, "")
       .replace(/\*\*|__|~~|`/g, ""),

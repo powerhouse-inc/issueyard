@@ -6,7 +6,11 @@ export const MOST_BYTES = 256 * 1024;
 export const BODY_MS = 10_000;
 /** Things a minute for one webhook. */
 export const A_MINUTE = 60;
-/** Requests a minute from one sender, right address or not. */
+/** Things a day for one webhook, so that a leaked address can't fill a project. */
+export const A_DAY = 2_000;
+/** Requests a minute to one webhook, whether they are taken or not. */
+export const TRIES_A_MINUTE = 300;
+/** Requests a minute from one sender to addresses that aren't known to be right. */
 export const SENDER_A_MINUTE = 120;
 /** Deliveries at the same time, on all of the server and for one webhook. */
 export const MOST_OPEN = 20;
@@ -15,21 +19,26 @@ export const MOST_OPEN_EACH = 5;
 /** So many senders are told apart; the others share one count. */
 const MOST_SENDERS = 10_000;
 
-/** Counts by name within the running minute. */
+const MINUTE_MS = 60_000;
+export const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/** Counts by name within the running minute, or another stretch of time. */
 export class Pace {
   private readonly most: number;
+  private readonly stretch: number;
   private readonly counts = new Map<string, number>();
-  private minute = 0;
+  private running = 0;
 
-  constructor(most: number) {
+  constructor(most: number, stretch = MINUTE_MS) {
     this.most = most;
+    this.stretch = stretch;
   }
 
   /** Whether `count` more are within the limit; they count only then. */
   take(name: string, count = 1, now = Date.now()): boolean {
-    const minute = Math.floor(now / 60_000);
-    if (minute !== this.minute) {
-      this.minute = minute;
+    const running = Math.floor(now / this.stretch);
+    if (running !== this.running) {
+      this.running = running;
       this.counts.clear();
     }
     const known =

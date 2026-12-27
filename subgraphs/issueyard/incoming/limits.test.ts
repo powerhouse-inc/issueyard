@@ -14,6 +14,13 @@ it("lets so many through in a minute, each name for itself", () => {
   expect(pace.take("a", 1, 60_000)).toBe(true);
 });
 
+it("counts for longer than a minute", () => {
+  const pace = new Pace(1, 60_000 * 60);
+  expect(pace.take("a", 1, 0)).toBe(true);
+  expect(pace.take("a", 1, 60_000)).toBe(false);
+  expect(pace.take("a", 1, 60_000 * 60)).toBe(true);
+});
+
 it("gives strangers beyond number one count together", () => {
   const pace = new Pace(1);
   for (let n = 0; n < 10_000; n++) pace.take(`s${n}`, 1, 0);

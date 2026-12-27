@@ -587,6 +587,17 @@ describe("incoming webhooks on a Switchboard", () => {
       ]);
   });
 
+  it("aren't held up by strangers who come from the same place", async () => {
+    const { token } = await make({ name: "Neighbour" });
+    const from = { "x-forwarded-for": "203.0.113.9" };
+    expect((await post(token, "Before", from)).status).toBe(200);
+    const strangers = await Promise.all(
+      Array.from({ length: 260 }, () => post("x".repeat(43), "hello", from)),
+    );
+    expect(strangers.some(({ status }) => status === 429)).toBe(true);
+    expect((await post(token, "During", from)).body.result).toBe("added");
+  });
+
   it("check a signature when they have a secret", async () => {
     const secret = "sign-it-please";
     const { token, webhook } = await make({ name: "Signed", secret });

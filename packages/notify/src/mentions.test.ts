@@ -29,6 +29,32 @@ describe("parseMentions", () => {
     expect(parseMentions(text)).toEqual([{ kind: "handle", handle: "carol" }]);
   });
 
+  it("ends code at the next run of backticks as long", () => {
+    const names = (text: string) =>
+      parseMentions(text).map((mention) =>
+        mention.kind === "handle" ? mention.handle : "",
+      );
+    expect(names("``a ` @bob`` @carol")).toEqual(["carol"]);
+    expect(names("`` @bob ` @carol `")).toEqual(["bob"]);
+    expect(names("x``` @bob")).toEqual(["bob"]);
+  });
+
+  it("takes no longer than the text is long", () => {
+    const long = 100_000;
+    for (const text of [
+      "[".repeat(long),
+      "[a](".repeat(long / 4),
+      '[a](b "'.repeat(long / 7),
+      `x${"`".repeat(long / 2)}${"a".repeat(long / 2)}`,
+      Array.from({ length: 440 }, (_, n) => "`".repeat(n + 1)).join(" "),
+      "@a.".repeat(long / 3),
+    ]) {
+      const start = performance.now();
+      parseMentions(text);
+      expect(performance.now() - start, text.slice(0, 8)).toBeLessThan(1000);
+    }
+  });
+
   it("lists a person once", () => {
     expect(parseMentions("@Bob @bob @BOB")).toHaveLength(1);
   });

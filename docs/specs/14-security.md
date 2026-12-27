@@ -220,7 +220,7 @@ Incoming webhooks ([11](11-notifications-and-dashboards.md#coming-in)) are an ad
 | Mutations | 120 per minute per address; `SET_PREFERENCE` on the account document takes keys from the known list and values ≤ 16 KB (reducer) |
 | MCP | 60 writes per minute per session (`iy_issue_create_many` counts one per item); bodies ≤ 1 MiB except attachment uploads |
 | Operations a signer syncs to an owner | 600 per minute and 20,000 per day per signer address and workspace; the bot is exempt ([§10](#10-sync-safety)) |
-| Incoming webhooks | 256 KB, which arrive within 10 s; 60 things a minute for each webhook; 120 requests a minute from one sender, whatever the address; 5 deliveries at the same time for a webhook and 20 for the server; 25 alerts in one delivery; 25 webhooks a workspace |
+| Incoming webhooks | 256 KB, which arrive within 10 s; 60 things a minute and 2,000 a day for each webhook, and 300 requests a minute to it; 120 requests a minute from one sender to addresses that weren't right last time; no check of the text takes longer than its length; 5 deliveries at the same time for a webhook and 20 for the server; 25 alerts in one delivery; 25 webhooks a workspace |
 | SQL | `statement_timeout` 5 s on index queries |
 
 Exceeding a limit returns a typed error, and the client backs off and says so. GraphQL answers `LIMIT_EXCEEDED` for an argument over its size and `RATE_LIMITED` with `retryAfter` for a rate ([18](18-index-api.md#errors)). The MCP server answers `rate_limited` with the seconds to wait ([10](10-agent-api.md#errors)).
