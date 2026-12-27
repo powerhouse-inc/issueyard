@@ -25,6 +25,10 @@ import {
   TITLE_MAX,
   titleOf,
 } from "../../../document-models/issue/v2/rules.js";
+import type {
+  Policy,
+  RosterIds,
+} from "../../../document-models/shared/policy.js";
 import { ACTOR_LABEL_MAX } from "../../../document-models/shared/rules.js";
 import { postingDenial } from "../../../processors/agent-gateway/index.js";
 import type {
@@ -81,13 +85,17 @@ import {
 } from "./yard.js";
 
 /** What a change comes to, worked out but not done. */
-type Worked = {
+export type Worked = {
   title: string;
   lines: CardLine[];
-  /** The issue that changes; null when issues are added to the drive. */
-  on: Issue | null;
+  /** The document that changes; null when something is added to the drive. */
+  on: { id: string } | null;
+  /** The others that change with it. */
+  with?: readonly { id: string }[];
   /** What it goes by, besides what the lines show. */
   from: unknown;
+  /** What was chosen while planning, and is to stay so when it is carried out. */
+  chosen?: Values;
   carryOut(ctx: Carrying, at: string): Promise<Done>;
 };
 
@@ -115,12 +123,19 @@ export type WriteContext = BotContext & {
   changeId: string;
 };
 
-type Carrying = ChangeContext & WriteContext;
+export type Carrying = ChangeContext & WriteContext;
 
-type Kind = Omit<BotChange, "plan" | "run"> & {
+/** While it is planned there is no id yet; a repeat finds its own work by it. */
+export type Working = BotContext & Partial<Pick<WriteContext, "changeId">>;
+
+export type Kind = Omit<BotChange, "plan" | "run" | "may"> & {
   /** The role it takes in Issueyard. */
   least: Role;
-  work(args: Values, ctx: BotContext, yard: Yard): Promise<Worked>;
+  /** Where an admin does it in the app; for what only admins may. */
+  where?: string;
+  /** The types an admin of the chat has to have opened; projects and issues if left out. */
+  types?: readonly string[];
+  work(args: Values, ctx: Working, yard: Yard): Promise<Worked>;
 };
 
 /** All that carrying it out needs, as JSON. */
@@ -133,7 +148,7 @@ type Todo = {
 };
 
 const MOST_TITLE = 120;
-const MOST_IN_A_LINE = 2_000;
+export const MOST_IN_A_LINE = 2_000;
 const MOST_PIECES = 10;
 export const MOST_ISSUES = 25;
 /** An issue takes 20,000 letters; the rest is for who asked. */
@@ -168,7 +183,11 @@ const serverOf = async (ctx: BotContext) =>
     )) as { serverInfo: ServerInfo }
   ).serverInfo;
 
-async function mayChange(ctx: BotContext, yard: Yard, least: Role) {
+async function mayChange(
+  ctx: BotContext,
+  yard: Yard,
+  { least, where }: Pick<Kind, "least" | "where">,
+) {
   const { workspace, owner } = yard;
   if ((await serverOf(ctx)).appKey !== workspace.switchboard.appKey)
     throw new Refusal(NOT_OURS);
@@ -176,10 +195,12 @@ async function mayChange(ctx: BotContext, yard: Yard, least: Role) {
     throw new Refusal(
       "This workspace is just moving to another Switchboard. Try again when it is there.",
     );
-  if (!holds(yard, owner, least))
-    throw new Refusal(
-      "Whoever this bot belongs to is a guest in the Issueyard workspace. Guests can read and comment, but not change issues, so the bot can't either.",
-    );
+  if (holds(yard, owner, least)) return;
+  throw new Refusal(
+    least === "ADMIN"
+      ? `Only admins and owners of the Issueyard workspace can do that. Whoever this bot belongs to is neither, so the bot can't do it for anybody. One of them does it in Issueyard: ${where ?? "in its settings"}.`
+      : "Whoever this bot belongs to is a guest in the Issueyard workspace. Guests can read and comment, but not change anything, so the bot can't either.",
+  );
 }
 
 /** The people of this chat who have that name in it. */
@@ -198,21 +219,21 @@ async function wasAllowed(ctx: ChangeContext, yard: Yard, least: Role) {
     !people.every((person) => holds(yard, person, least))
   )
     throw new Refusal(
-      `Nothing was changed: ${ctx.by.decided} may not change this in Issueyard, so somebody else has to allow it.`,
+      `Nothing was changed: ${ctx.by.decided} may not change this in Issueyard, so ${least === "ADMIN" ? "an admin or owner of the workspace" : "somebody else"} has to allow it.`,
     );
 }
 
-const plainName = (name: string) =>
+export const plainName = (name: string) =>
   name.replace(/[\p{C}\s`*_[\]<>@]+/gu, " ").trim();
-const throughBot = ({ by }: ChangeContext) =>
+export const throughBot = ({ by }: ChangeContext) =>
   `through the bot ${plainName(by.bot)}`;
-const labelled = (words: string) => words.slice(0, ACTOR_LABEL_MAX);
+export const labelled = (words: string) => words.slice(0, ACTOR_LABEL_MAX);
 
 /**
  * Whom an issue is by: whoever asked, or let it happen, if they could have
  * added it themselves, and else whoever answers for the bot.
  */
-async function creatorOf(ctx: ChangeContext, yard: Yard) {
+export async function creatorOf(ctx: ChangeContext, yard: Yard) {
   for (const name of [ctx.by.asker, ctx.by.decided]) {
     const people = await called(ctx, name);
     if (people.length === 1 && holds(yard, people[0], "MEMBER"))
@@ -233,14 +254,15 @@ async function creatorOf(ctx: ChangeContext, yard: Yard) {
 
 // ---- Cards ----
 
-const short = (words: string, most: number) =>
+export const short = (words: string, most: number) =>
   words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words;
-const quoted = (words: string, most: number) => `“${short(words, most)}”`;
-const cardTitle = (before: string, title: string, after = "") =>
+export const quoted = (words: string, most: number) =>
+  `“${short(words, most)}”`;
+export const cardTitle = (before: string, title: string, after = "") =>
   `${before}${quoted(title, MOST_TITLE - before.length - after.length - 2)}${after}`;
 
 /** A long text over several lines: a card shows all of it or isn't made. */
-function pieces(label: string, words: string): CardLine[] {
+export function pieces(label: string, words: string): CardLine[] {
   const lines: CardLine[] = [];
   for (let from = 0; from < words.length;) {
     const isSplit = /[\uD800-\uDBFF]/.test(
@@ -279,13 +301,17 @@ function titleIn(value: unknown): string {
   return title;
 }
 
-const membersIn = async (ctx: BotContext, yard: Yard, refs: string[]) => {
+export const membersIn = async (
+  ctx: BotContext,
+  yard: Yard,
+  refs: string[],
+) => {
   const members = [];
   for (const ref of refs) members.push(await memberIn(ctx, yard, ref));
   return [...new Map(members.map((one) => [one.address, one])).values()];
 };
 
-const notArchived = (project: Project) => {
+export const notArchived = (project: Project) => {
   if (project.archivedAt)
     throw new Refusal(
       `The project ${project.key} is archived, so nothing in it changes.`,
@@ -293,7 +319,7 @@ const notArchived = (project: Project) => {
 };
 
 /** An issue that may be changed, with what GitHub keeps from bots. */
-async function changeable(ctx: BotContext, yard: Yard, ref: unknown) {
+export async function changeable(ctx: BotContext, yard: Yard, ref: unknown) {
   const issue = await issueIn(ctx, yard, str(ref));
   notArchived(issue.project);
   if (issue.state.archivedAt)
@@ -308,7 +334,11 @@ async function changeable(ctx: BotContext, yard: Yard, ref: unknown) {
  * what is synced would only be here. The rules are the ones for an agent that
  * may not post.
  */
-function notOnGitHub(issue: Issue, fields: string[], status?: StatusRecord) {
+export function notOnGitHub(
+  issue: Issue,
+  fields: string[],
+  status?: StatusRecord,
+) {
   const denial = postingDenial({
     tool: "iy_issue_update",
     agent: {
@@ -346,6 +376,34 @@ async function mutate(ctx: ChangeContext, mutation: string, values: Values) {
     )
       throw new Refusal(ONLY_ADMINS);
     throw error;
+  }
+}
+
+/** Refuses where writes are closed to a bot, before anything else is done. */
+export async function mayWriteHere(ctx: ChangeContext): Promise<void> {
+  try {
+    await mutate(
+      ctx,
+      `mutation IssueyardMayWrite($jobs: [ExecutionJobInput!]!) {
+        executeBatch(jobs: $jobs) { jobs { key } }
+      }`,
+      {
+        // Whether somebody may write is asked for each document.
+        jobs: [
+          {
+            key: "nothing",
+            documentIdOrSlug: ctx.driveId,
+            scope: "global",
+            branch: "main",
+            dependsOn: [],
+            actions: [],
+          },
+        ],
+      },
+    );
+  } catch (error) {
+    // That there is nothing to do is no reason.
+    if (error instanceof Refusal) throw error;
   }
 }
 
@@ -457,10 +515,15 @@ export async function topKey(
   return key;
 }
 
-/** An empty issue as the app makes one, with an id that a repeat has too. */
-async function newIssue(
+type Model = Parameters<typeof headNewDocument>[0];
+type PolicyOf = (rosters: RosterIds, bot: string) => Policy;
+
+/** An empty document as the app makes one, with an id that a repeat has too. */
+export async function newDocument(
   ctx: WriteContext,
   yard: Yard,
+  { type, model, policy }: { type: string; model: unknown; policy: PolicyOf },
+  /** What it is called among those that this change makes. */
   name: string,
   title: string,
   at: string,
@@ -468,12 +531,12 @@ async function newIssue(
   const [{ createDefaults }, { trustedTeamMode }] = await Promise.all([
     ctx.ask(
       null,
-      `query IssueyardDefaults($driveId: String!) {
-        createDefaults(parentIdOrSlug: $driveId, documentType: "${ISSUE}") {
+      `query IssueyardDefaults($driveId: String!, $type: String!) {
+        createDefaults(parentIdOrSlug: $driveId, documentType: $type) {
           signaturePolicy protocolVersions
         }
       }`,
-      { driveId: ctx.driveId },
+      { driveId: ctx.driveId, type },
     ) as Promise<{
       createDefaults: {
         signaturePolicy: "legacy" | "v2-required";
@@ -485,15 +548,15 @@ async function newIssue(
   const { signaturePolicy, protocolVersions } = createDefaults;
   const nonce = idFrom(ctx.changeId, name);
   const document = headNewDocument(
-    IssueModel as unknown as Parameters<typeof headNewDocument>[0],
+    model as Model,
     { name: title, id: nonce },
     signaturePolicy,
     protocolVersions,
   ) as PHDocument;
-  // Where the reactor enforces no policies, the app gives an issue none.
+  // Where the reactor enforces no policies, the app gives a document none.
   if (!trustedTeamMode) {
     const { rosters, switchboard } = yard.workspace;
-    (document.state as { auth?: unknown }).auth = issuePolicy(
+    (document.state as { auth?: unknown }).auth = policy(
       rosters,
       switchboard.address ?? "",
     );
@@ -503,7 +566,7 @@ async function newIssue(
     signaturePolicy === "legacy"
       ? nonce
       : deriveDocumentId({
-          documentType: ISSUE,
+          documentType: type,
           createdAtUtcIso: at,
           nonce,
           protocolVersions: header.protocolVersions ?? {},
@@ -522,7 +585,10 @@ async function newIssue(
   };
 }
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const AN_ISSUE = { type: ISSUE, model: IssueModel, policy: issuePolicy };
+
+export const pause = (ms: number) =>
+  new Promise((done) => setTimeout(done, ms));
 
 /** The issues as they are once their numbers are there, or after a while. */
 export async function numbered(
@@ -544,7 +610,7 @@ export async function numbered(
   }
 }
 
-const named = ({ id, key, state }: Issue) => ({
+export const named = ({ id, key, state }: Issue) => ({
   id,
   title: `${key} ${state.title}`,
 });
@@ -607,12 +673,12 @@ function projectFor(yard: Yard, ref: unknown): Project {
   );
 }
 
-async function newIssueFrom(
+export async function newIssueFrom(
   args: Values,
   ctx: BotContext,
   yard: Yard,
+  project = projectFor(yard, args.project),
 ): Promise<NewIssue> {
-  const project = projectFor(yard, args.project);
   notArchived(project);
   const parent = str(args.parent)
     ? await issueIn(ctx, yard, str(args.parent))
@@ -642,11 +708,11 @@ async function newIssueFrom(
   };
 }
 
-const cycleName = (project: Project, id: string | null | undefined) =>
+export const cycleName = (project: Project, id: string | null | undefined) =>
   project.cycles.find((cycle) => cycle.id === id)?.name ?? "";
 
 /** Which of its fields a card names, in the words of the app. */
-function fieldsOf(issue: NewIssue, name: (address: string) => string) {
+export function fieldsOf(issue: NewIssue, name: (address: string) => string) {
   const { labels, parent } = issue;
   return [
     ["Status", issue.status.name],
@@ -660,6 +726,26 @@ function fieldsOf(issue: NewIssue, name: (address: string) => string) {
   ].filter(([, value]) => value !== "");
 }
 
+/** Issues of a list, a line for each. */
+export const linesOf = (
+  issues: readonly NewIssue[],
+  name: (address: string) => string,
+): CardLine[] =>
+  issues.map((issue, index) => {
+    const after = [
+      issue.title,
+      fieldsOf(issue, name)
+        .map(([label, value]) => `${label}: ${value}`)
+        .join(" · "),
+      ...(issue.description ? [issue.description] : []),
+    ].join("\n");
+    if (after.length > MOST_IN_A_LINE)
+      throw new Refusal(
+        `${quoted(issue.title, 80)} has too long a description for a list. Add that one by itself.`,
+      );
+    return { label: `Issue ${index + 1}`, after };
+  });
+
 const publishes = ({ repositories }: Project) =>
   repositories.some(
     (one) =>
@@ -667,7 +753,7 @@ const publishes = ({ repositories }: Project) =>
   );
 const NOT_PUBLISHED = "Not published; a member can do that in Issueyard";
 
-const basisOf = (issue: NewIssue) => [
+export const basisOf = (issue: NewIssue) => [
   issue.project.id,
   issue.status.id,
   issue.assignees,
@@ -680,12 +766,12 @@ const basisOf = (issue: NewIssue) => [
   ],
 ];
 
-async function addAll(
+export async function addAll(
   ctx: Carrying,
   yard: Yard,
   issues: readonly NewIssue[],
   at: string,
-): Promise<Answer> {
+): Promise<Done> {
   const createdBy = await creatorOf(ctx, yard);
   // The first of a list ends up on top, so the last gets its place first.
   const tops = new Map<string, string>();
@@ -716,7 +802,7 @@ async function addAll(
 }
 
 /** An answer has 500 letters, and what is still to come or to do is last. */
-const MOST_SAID = 150;
+export const MOST_SAID = 150;
 
 function addedSaid(ids: readonly string[], added: readonly Issue[]) {
   const waiting =
@@ -747,7 +833,10 @@ function addedSaid(ids: readonly string[], added: readonly Issue[]) {
 }
 
 /** Whether issues that were added have their numbers by now. */
-async function numbersCame(what: unknown, given: BotContext): Promise<Reached> {
+export async function numbersCame(
+  what: unknown,
+  given: BotContext,
+): Promise<Reached> {
   const ctx = afresh(given);
   needs(ctx, PROJECT, ISSUE);
   const yard = await yardOf(ctx);
@@ -757,7 +846,11 @@ async function numbersCame(what: unknown, given: BotContext): Promise<Reached> {
     ids,
     issues.filter((issue) => issue !== undefined),
   );
-  return { state: isWhole ? "WELL" : "WAITING", text };
+  const { made } = what as { made?: string };
+  return {
+    state: isWhole ? "WELL" : "WAITING",
+    text: made ? `${made} ${text}` : text,
+  };
 }
 
 export async function addOne(
@@ -773,7 +866,14 @@ export async function addOne(
 ): Promise<string> {
   const { project, parent } = issue;
   const name = `issue ${index}`;
-  const document = await newIssue(ctx, yard, name, issue.title, at);
+  const document = await newDocument(
+    ctx,
+    yard,
+    AN_ISSUE,
+    name,
+    issue.title,
+    at,
+  );
   const { id } = document.header;
   if (!(await lyingHere(ctx, [id])).has(id))
     await ctx.writer.add(document, ctx.driveId);
@@ -810,7 +910,7 @@ export async function addOne(
 
 // ---- The changes ----
 
-const NEW_ISSUE = {
+export const NEW_ISSUE = {
   title: text("One line that says what it is about"),
   description: text(
     "Markdown: what was said, with steps, links and names, and nothing made up",
@@ -828,8 +928,10 @@ const NEW_ISSUE = {
   cycle: text("A cycle by name, or active; only if said"),
   parent: text("The key of the issue that this is a part of"),
 };
-const WHICH_PROJECT = text("Key or name of the project; ask if it isn't clear");
-const WHICH_ISSUE = text("Its key, such as API-12");
+export const WHICH_PROJECT = text(
+  "Key or name of the project; ask if it isn't clear",
+);
+export const WHICH_ISSUE = text("Its key, such as API-12");
 
 const addIssue: Kind = {
   name: "issueyard_add_issue",
@@ -895,20 +997,6 @@ const addIssues: Kind = {
       );
     const name = await namesFor(ctx, yard);
     const [{ project }] = issues;
-    const lines = issues.map((issue, index) => {
-      const after = [
-        issue.title,
-        fieldsOf(issue, name)
-          .map(([label, value]) => `${label}: ${value}`)
-          .join(" · "),
-        ...(issue.description ? [issue.description] : []),
-      ].join("\n");
-      if (after.length > MOST_IN_A_LINE)
-        throw new Refusal(
-          `${quoted(issue.title, 80)} has too long a description for a list. Add that one by itself.`,
-        );
-      return { label: `Issue ${index + 1}`, after };
-    });
     return {
       title:
         `Add ${issues.length} issues to ${project.key} ${project.name}`.slice(
@@ -917,7 +1005,7 @@ const addIssues: Kind = {
         ),
       lines: [
         { label: "Project", after: `${project.key} ${project.name}` },
-        ...lines,
+        ...linesOf(issues, name),
         ...(publishes(project)
           ? [{ label: "GitHub", after: NOT_PUBLISHED }]
           : []),
@@ -935,7 +1023,8 @@ const NOTHING_TO_DO = (key: string) =>
 const isClosed = (status?: StatusRecord) =>
   status?.category === "COMPLETED" || status?.category === "CANCELED";
 
-const isGone = (value: unknown) => /^(none|no|remove)$/i.test(str(value));
+export const isGone = (value: unknown) =>
+  /^(none|no|remove)$/i.test(str(value));
 
 const updateIssue: Kind = {
   name: "issueyard_update_issue",
@@ -1389,7 +1478,7 @@ const relateIssues: Kind = {
   },
 };
 
-const KINDS = [
+export const ISSUE_KINDS: Kind[] = [
   addIssue,
   addIssues,
   updateIssue,
@@ -1400,10 +1489,12 @@ const KINDS = [
 
 // ---- Planning and carrying out ----
 
-async function workedOut(kind: Kind, args: Values, ctx: BotContext) {
-  needs(ctx, PROJECT, ISSUE);
+const typesOf = ({ types = [PROJECT, ISSUE] }: Kind) => types;
+
+async function workedOut(kind: Kind, args: Values, ctx: Working) {
+  needs(ctx, ...typesOf(kind));
   const yard = await yardOf(ctx);
-  await mayChange(ctx, yard, kind.least);
+  await mayChange(ctx, yard, kind);
   const worked = await kind.work(args, ctx, yard);
   const { title, lines, on, from } = worked;
   return { worked, basis: hash([title, lines, on?.id ?? null, from]) };
@@ -1412,9 +1503,9 @@ async function workedOut(kind: Kind, args: Values, ctx: BotContext) {
 async function planned(kind: Kind, args: Values, given: BotContext) {
   const ctx = afresh(given);
   const { worked, basis } = await workedOut(kind, args, ctx);
-  const { title, lines, on } = worked;
+  const { title, lines, on, chosen } = worked;
   const todo: Todo = {
-    args,
+    args: { ...args, ...chosen },
     basis,
     at: new Date(ctx.now).toISOString(),
     on: on?.id ?? null,
@@ -1422,29 +1513,40 @@ async function planned(kind: Kind, args: Values, given: BotContext) {
   return {
     title,
     lines,
-    touches: [on?.id ?? ctx.driveId],
+    touches: [
+      on?.id ?? ctx.driveId,
+      ...(worked.with ?? []).map(({ id }) => id),
+    ],
     basis,
     todo,
   } satisfies Plan;
 }
 
-/** Whether this very change is on the issue already. */
-export async function wasDone(
+/** Whether actions that `send` sent under this name are on a document already. */
+export async function wasSent(
   ctx: WriteContext,
-  { on, at }: Pick<Todo, "on" | "at">,
-) {
-  if (on === null) return false;
-  const [first] = actionIds(ctx.changeId, "change", 1);
+  on: string,
+  name: string,
+  /** When the change was planned. */
+  since: string,
+): Promise<boolean> {
+  const [first] = actionIds(ctx.changeId, name, 1);
   const operations = await operationsOf<{
     action: { id: string };
     error: string | null;
     deniedReason: string | null;
-  }>(ctx, on, at);
+  }>(ctx, on, since);
   return operations.some(
     ({ action, error, deniedReason }) =>
       action.id === first && !error && !deniedReason,
   );
 }
+
+/** Whether this very change is on its document already. */
+export const wasDone = async (
+  ctx: WriteContext,
+  { on, at }: Pick<Todo, "on" | "at">,
+) => on !== null && wasSent(ctx, on, "change", at);
 
 async function carriedOut(
   kind: Kind,
@@ -1452,9 +1554,9 @@ async function carriedOut(
   given: ChangeContext,
 ): Promise<Done> {
   const ctx = { ...afresh(given), writer: throughChat(given) };
-  needs(ctx, PROJECT, ISSUE);
+  needs(ctx, ...typesOf(kind));
   const yard = await yardOf(ctx);
-  await mayChange(ctx, yard, kind.least);
+  await mayChange(ctx, yard, kind);
   await wasAllowed(ctx, yard, kind.least);
   if (await wasDone(ctx, todo)) {
     const issue = await issueById(ctx, yard, todo.on!);
@@ -1471,9 +1573,10 @@ async function carriedOut(
   return worked.carryOut(ctx, todo.at);
 }
 
-export const CHANGES: BotChange[] = KINDS.map((kind) => {
+/** What the chat may do with a kind of change. */
+export function changeOf(kind: Kind): BotChange {
   const { name, label, about, description, parameters: takes, careful } = kind;
-  const { follow } = kind;
+  const { follow, least } = kind;
   return {
     name,
     label,
@@ -1484,5 +1587,12 @@ export const CHANGES: BotChange[] = KINDS.map((kind) => {
     plan: (args, ctx) => planned(kind, args, ctx),
     run: (todo, ctx) => carriedOut(kind, todo as Todo, ctx),
     ...(follow ? { follow } : {}),
+    // Whoever may write in the drive needn't be an admin: the card says so then.
+    ...(least === "ADMIN"
+      ? {
+          may: async (who: string, _: unknown, ctx: BotContext) =>
+            holds(await yardOf(ctx), who.toLowerCase(), least),
+        }
+      : {}),
   };
-});
+}

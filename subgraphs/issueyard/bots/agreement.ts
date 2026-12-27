@@ -47,8 +47,15 @@ export type Answer = {
   documents: { id: string; title: string }[];
 };
 
-/** What `run` gives back; with `follow` where Issueyard goes on by itself. */
-export type Done = Answer & { follow?: unknown };
+/**
+ * What `run` gives back; with `follow` where Issueyard goes on by itself, and
+ * with up to three pages of Issueyard as buttons: `at` is what follows the
+ * drive's address in Connect.
+ */
+export type Done = Answer & {
+  follow?: unknown;
+  links?: { label: string; at: string }[];
+};
 
 /** How far that got: WAITING until it is over, well or not. */
 export type Reached = { state: "WAITING" | "WELL" | "STUCK"; text: string };
@@ -84,6 +91,11 @@ export type BotChange = {
   careful: boolean;
   plan(args: Values, ctx: BotContext): Promise<Plan>;
   run(todo: unknown, ctx: ChangeContext): Promise<Done>;
+  /**
+   * Whether somebody may do this, by their role; else it goes by whether they
+   * may write to what it touches. An older Power Chat never asks.
+   */
+  may?(who: string, todo: unknown, ctx: BotContext): Promise<boolean>;
   /** Asked again and again for a few minutes with what `run` left; reads only. An older Power Chat never asks. */
   follow?(what: unknown, ctx: BotContext): Promise<Reached>;
 };

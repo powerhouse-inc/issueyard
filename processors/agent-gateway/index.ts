@@ -24,6 +24,7 @@ export { consumeSearch, resetRates } from "./rate.js";
 export type { DB } from "./schema.js";
 export { tailnet, type Tailnet, type TailnetStatus } from "./tailnet.js";
 export { cycleLines } from "./planning.js";
+export { defaultLabelColor } from "./label-tools.js";
 export { postingDenial } from "./posting.js";
 export {
   issueRef,

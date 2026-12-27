@@ -38,7 +38,7 @@ import type {
   ProjectState,
   WorkspaceState,
 } from "../../../processors/agent-gateway/index.js";
-import { CHANGES } from "./changes.js";
+import { CHANGES } from "./all-changes.js";
 import type { BotChange, BotContext, Values } from "./agreement.js";
 
 let tracker: Tracker;
@@ -220,6 +220,7 @@ describe("the offer", () => {
       ["issueyard_rewrite_description", true],
       ["issueyard_comment", false],
       ["issueyard_relate_issues", false],
+      ["issueyard_add_project", true],
     ]);
     // Power Chat puts an offer of more than 6,000 letters behind a call.
     const letters = JSON.stringify([

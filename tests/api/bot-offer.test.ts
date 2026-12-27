@@ -197,6 +197,33 @@ describe.each([
       ).toContain("(completed)");
     }, 60_000);
 
+    it("makes a project with an issue for an admin", async () => {
+      const ctx = ctxFor(alice, bob, gina);
+      const args = { name: "Timetracking", issues: [{ title: "Timesheets" }] };
+      const plan = await propose(ctx, "issueyard_add_project", args);
+      const answer = await allow(
+        { switchboard },
+        ctx,
+        "issueyard_add_project",
+        args,
+        plan,
+        "change-3",
+        { asker: "Bob", decided: "Alice" },
+      );
+      expect(answer.text).toBe(
+        "Made the project TIME Timetracking. Added as TIME-1: Timesheets.",
+      );
+      const { text } = await look(
+        { switchboard },
+        ctxFor(bob),
+        "issueyard_overview",
+      );
+      expect(text).toContain("TIME Timetracking");
+      await expect(
+        propose(ctxFor(bob), "issueyard_add_project", { name: "Mine" }),
+      ).rejects.toThrow("Only admins and owners");
+    }, 60_000);
+
     it("changes nothing for a guest, and tells nothing to strangers", async () => {
       await expect(
         propose(ctxFor(gina), "issueyard_add_issue", { title: "Mine" }),
@@ -243,6 +270,29 @@ describe("bots on Issueyard's own host", () => {
       ).rejects.toThrow(
         "takes changes for others only from its administrators",
       );
+      // A project isn't left there without the issues it was for.
+      const cara = await tracker.identity("cara");
+      await tracker.addMember(workspace, cara, "admins");
+      const hers = botContext(tracker, {
+        driveId: workspace.driveId,
+        readers: [cara],
+        names: { [cara.address]: "Cara" },
+      });
+      const wish = { name: "Timetracking", issues: [{ title: "Timesheets" }] };
+      await expect(
+        allow(
+          tracker,
+          hers,
+          "issueyard_add_project",
+          wish,
+          await propose(hers, "issueyard_add_project", wish),
+          "change",
+          { asker: "Cara", decided: "Cara" },
+        ),
+      ).rejects.toThrow("Nothing was changed: this Switchboard");
+      expect(
+        (await look(tracker, hers, "issueyard_overview")).text,
+      ).not.toContain("Timetracking");
     } finally {
       await tracker.stop();
     }
