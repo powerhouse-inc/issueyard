@@ -13,6 +13,10 @@ import {
   shortAddress,
 } from "../../../document-models/shared/handles.js";
 import {
+  FROM_OUTSIDE,
+  webhookOf,
+} from "../../../document-models/shared/webhook-label.js";
+import {
   issueRef,
   type IssueState,
   type ProjectRecord,
@@ -336,6 +340,8 @@ export async function actorsFor(ctx: BotContext, yard: Yard) {
   ]);
   return (actor: Actor | null | undefined): string => {
     if (!actor) return "somebody";
+    const webhook = webhookOf(actor, [switchboard, ...formerSwitchboards]);
+    if (webhook !== null) return `the webhook ${webhook} ${FROM_OUTSIDE}`;
     const agent = agents.find(({ appKey }) => appKey === actor.appKey);
     if (agent) return `an agent of ${name(agent.onBehalfOf)}`;
     if (actor.githubLogin) return `@${actor.githubLogin} on GitHub`;

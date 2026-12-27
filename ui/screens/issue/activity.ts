@@ -3,6 +3,7 @@
 // client replays the operations from INIT_ISSUE: each entry knows the value
 // a field had before, which 05 says the history alone can't give, because
 // the replay starts from the creation input.
+import { webhookDoing } from "../../../document-models/shared/webhook-label.js";
 import { ruleText } from "../../../packages/activity/src/index.js";
 import {
   V1_AGENT_ROW_ID,
@@ -55,6 +56,8 @@ export type Entry = {
   groupKey: string;
   at: number;
   signer: Signer;
+  /** The incoming webhook the bot signed it for. */
+  webhook?: string | null;
   verb: string;
   values: Record<string, string>;
   commentId?: string;
@@ -142,13 +145,24 @@ export function activityEntries(
   let rows: AgentSessionRow[] = [];
   const named = new Map<string, AgentSessionRow>();
   let v1Agent: string | null = null;
+  const comments: Parameters<typeof webhookDoing>[2][number][] = [];
   for (const operation of operations) {
     if (operation.error) continue;
     const input = (operation.action.input ?? {}) as Input;
+    const { type } = operation.action;
+    const signer = signerOf(operation);
+    if (type === "ADD_COMMENT")
+      comments.push({
+        author: { label: str(input.actorLabel) },
+        createdAt: str(input.at),
+      });
     const base = {
       id: operation.action.id ?? `op-${operation.index}`,
       at: timeOf(operation),
-      signer: signerOf(operation),
+      signer,
+      webhook: names.isBot?.(signer)
+        ? webhookDoing(type, input, comments)
+        : null,
     };
     const push = (
       family: Family,
@@ -169,7 +183,7 @@ export function activityEntries(
         push("fields", "cleared", { field: label });
       else push("fields", "set", { field: label, value: format(after) });
     };
-    switch (operation.action.type) {
+    switch (type) {
       case "INIT_ISSUE":
         Object.assign(fields, input);
         assignees = ((input.assignees as Input[] | undefined) ?? []).map((a) =>
@@ -476,6 +490,7 @@ export function groupEntries(entries: readonly Entry[]): Row[] {
       entry.family !== "created" &&
       entry.groupKey === last.groupKey &&
       sameActor(entry.signer, last.signer) &&
+      entry.webhook === last.webhook &&
       entry.at - last.at <= FIVE_MINUTES &&
       entry.at - run[0].at <= THIRTY_MINUTES;
     if (!merges) flush();

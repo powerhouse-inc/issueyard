@@ -40,7 +40,12 @@ export function actorName(item: InboxItem, source: NameSource = NONE) {
   if (actor.kind === "GITHUB")
     return { actor: actor.label ? `@${actor.label}` : "GitHub", human: null };
   if (actor.kind === "BOT")
-    return { actor: t("inbox.actor.system"), human: null };
+    return {
+      actor: actor.label
+        ? t("inbox.actor.webhook", { name: actor.label })
+        : t("inbox.actor.system"),
+      human: null,
+    };
   return { actor: memberName(actor.address, source), human: null };
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -15,12 +15,7 @@ import {
   t,
   type MessageKey,
 } from "../../strings/index.js";
-import type {
-  DeliveryResult,
-  Webhook,
-  WebhookDelivery,
-  WebhooksApi,
-} from "./webhooks-api.js";
+import type { DeliveryResult, Webhook, WebhooksApi } from "./webhooks-api.js";
 
 const RESULTS: Record<DeliveryResult, MessageKey> = {
   SENT: "webhooks.deliveries.sent",
@@ -40,31 +35,31 @@ const EVENTS: Record<string, MessageKey> = {
   test: "webhooks.delivery.test",
 };
 
-/** The last deliveries of a webhook: when, what, which issue, and how it went. */
-export function WebhookDeliveries(props: {
-  api: WebhooksApi;
-  webhook: Webhook;
-  slug: string;
-  now?: Date;
+/** The last deliveries of a webhook, either way, newest first. */
+export function DeliveryList<Row extends { id: string }>(props: {
+  title: string;
+  empty: string;
+  load: () => Promise<Row[]>;
+  row: (row: Row) => ReactNode;
   onClose: () => void;
 }) {
-  const { api, webhook } = props;
-  const [rows, setRows] = useState<WebhookDelivery[]>();
+  const [rows, setRows] = useState<Row[]>();
   const [error, setError] = useState<string>();
+  const load = useRef(props.load);
   useEffect(() => {
-    api
-      .deliveries(webhook.id)
+    load
+      .current()
       .then(setRows, (failure: unknown) =>
         setError(errorSentence(errorCodeOf(failure as Error))),
       );
-  }, [api, webhook.id]);
+  }, []);
 
   return (
     <Dialog open onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="pr-6 leading-tight">
-            {t("webhooks.deliveries.title", { name: webhook.name })}
+            {props.title}
           </DialogTitle>
           <DialogDescription>
             {t("webhooks.deliveries.description")}
@@ -79,9 +74,7 @@ export function WebhookDeliveries(props: {
             {t("webhooks.loading")}
           </p>
         ) : rows.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">
-            {t("webhooks.deliveries.empty")}
-          </p>
+          <p className="py-4 text-sm text-muted-foreground">{props.empty}</p>
         ) : (
           <ul
             // Scrolls by keyboard too.
@@ -90,7 +83,7 @@ export function WebhookDeliveries(props: {
             className="-mx-2 flex min-h-0 flex-col divide-y overflow-y-auto rounded-md px-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {rows.map((row) => (
-              <Delivery key={row.id} row={row} {...props} />
+              <Fragment key={row.id}>{props.row(row)}</Fragment>
             ))}
           </ul>
         )}
@@ -99,60 +92,122 @@ export function WebhookDeliveries(props: {
   );
 }
 
-function Delivery(props: { row: WebhookDelivery; slug: string; now?: Date }) {
-  const { row, slug, now } = props;
-  const isAboutIssue = row.event.startsWith("issue.");
-  const event = EVENTS[row.event];
-  const details = [
-    row.reason,
-    row.tries > 1 && t("webhooks.deliveries.tries", { count: row.tries }),
-    row.nextAt &&
-      row.tries > 0 &&
-      t("webhooks.deliveries.next", { when: formatRelative(row.nextAt, now) }),
-  ].filter(Boolean);
+/** One of them: what, which issue, how it went and when. */
+export function DeliveryRow(props: {
+  what: string;
+  /** Left out when it is about none; a key without a link when it is gone. */
+  issue?: { key: string | null; hidden: boolean; gone?: boolean };
+  /** Nothing when `what` says it already. */
+  result?: string;
+  failed?: boolean;
+  at: string;
+  details: (string | false | null)[];
+  slug: string;
+  now?: Date;
+}) {
+  const { issue, slug, now } = props;
+  const details = props.details.filter(Boolean);
   return (
     <li className="flex flex-col gap-0.5 py-2.5 text-xs">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 text-sm break-words">
-          {event ? t(event) : row.event}
-          {isAboutIssue && (
+        <span
+          className={cn(
+            "min-w-0 flex-1 text-sm break-words",
+            props.failed && !props.result && "text-destructive-text",
+          )}
+        >
+          {props.what}
+          {issue && (
             <>
               {" · "}
-              {row.issueKey && row.event !== "issue.deleted" ? (
+              {issue.key && !issue.gone ? (
                 <AppLink
-                  href={paths.issue(slug, row.issueKey)}
+                  href={paths.issue(slug, issue.key)}
                   className="rounded-xs underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                  {row.issueKey}
+                  {issue.key}
                 </AppLink>
               ) : (
-                (row.issueKey ??
-                (row.issueId ? "" : t("webhooks.deliveries.hidden")))
+                (issue.key ??
+                (issue.hidden ? t("webhooks.deliveries.hidden") : ""))
               )}
             </>
           )}
         </span>
-        <span
-          className={cn(
-            "shrink-0",
-            row.result === "FAILED"
-              ? "text-destructive-text"
-              : "text-muted-foreground",
-          )}
-        >
-          {t(RESULTS[row.result])}
-        </span>
+        {props.result && (
+          <span
+            className={cn(
+              "shrink-0",
+              props.failed ? "text-destructive-text" : "text-muted-foreground",
+            )}
+          >
+            {props.result}
+          </span>
+        )}
         <time
-          dateTime={row.at}
-          title={formatDateTime(row.at)}
+          dateTime={props.at}
+          title={formatDateTime(props.at)}
           className="w-16 shrink-0 text-right text-muted-foreground"
         >
-          {formatRelative(row.at, now)}
+          {formatRelative(props.at, now)}
         </time>
       </div>
       {details.length > 0 && (
-        <p className="text-muted-foreground">{details.join(" · ")}</p>
+        <p className="break-words text-muted-foreground">
+          {details.join(" · ")}
+        </p>
       )}
     </li>
+  );
+}
+
+/** What an outgoing webhook sent. */
+export function WebhookDeliveries(props: {
+  api: WebhooksApi;
+  webhook: Webhook;
+  slug: string;
+  now?: Date;
+  onClose: () => void;
+}) {
+  const { api, webhook, slug, now } = props;
+  return (
+    <DeliveryList
+      title={t("webhooks.deliveries.title", { name: webhook.name })}
+      empty={t("webhooks.deliveries.empty")}
+      load={() => api.deliveries(webhook.id)}
+      onClose={props.onClose}
+      row={(row) => {
+        const event = EVENTS[row.event];
+        return (
+          <DeliveryRow
+            what={event ? t(event) : row.event}
+            issue={
+              row.event.startsWith("issue.")
+                ? {
+                    key: row.issueKey,
+                    hidden: !row.issueId,
+                    gone: row.event === "issue.deleted",
+                  }
+                : undefined
+            }
+            result={t(RESULTS[row.result])}
+            failed={row.result === "FAILED"}
+            at={row.at}
+            details={[
+              row.reason,
+              row.tries > 1 &&
+                t("webhooks.deliveries.tries", { count: row.tries }),
+              row.nextAt !== null &&
+                row.tries > 0 &&
+                t("webhooks.deliveries.next", {
+                  when: formatRelative(row.nextAt, now),
+                }),
+            ]}
+            slug={slug}
+            now={now}
+          />
+        );
+      }}
+    />
   );
 }

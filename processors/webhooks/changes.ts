@@ -32,6 +32,7 @@ export type Doer =
     }
   | { kind: "AGENT"; id: string }
   | { kind: "GITHUB"; login: string | null }
+  | { kind: "WEBHOOK"; name: string }
   | {
       kind: "ISSUEYARD";
       /** For whom, and through which bot of a chat. */
@@ -45,7 +46,9 @@ export const doerKey = (doer: Doer): string =>
       ? `agent:${doer.id}`
       : doer.kind === "GITHUB"
         ? `github:${doer.login?.toLowerCase() ?? ""}`
-        : `issueyard${doer.label ? `:${doer.label}` : ""}`;
+        : doer.kind === "WEBHOOK"
+          ? `webhook:${doer.name}`
+          : `issueyard${doer.label ? `:${doer.label}` : ""}`;
 
 const later = <T>(
   before: Change<T> | undefined,

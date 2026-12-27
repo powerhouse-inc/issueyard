@@ -7,6 +7,7 @@ import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import { randomUUID } from "node:crypto";
 import type { Kysely } from "kysely";
+import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import {
   effectiveWatchers,
   humanOf,
@@ -78,7 +79,11 @@ const isAgentIdentity = (workspace: WorkspaceAccess, address: string) =>
       agent.appKey.toLowerCase() === address,
   );
 
-type Actor = { address?: string | null; appKey?: string | null } | null;
+type Actor = {
+  address?: string | null;
+  appKey?: string | null;
+  label?: string | null;
+} | null;
 
 type CommentState = {
   id: string;
@@ -86,6 +91,7 @@ type CommentState = {
   deletedAt?: string | null;
   body: string;
   author: Actor;
+  createdAt?: string | null;
   internal?: boolean;
   github?: { authorLogin?: string } | null;
 };
@@ -472,7 +478,10 @@ export class NotifierEngine {
       };
     }
     if (operator.kind === "BOT") {
-      const by = addedFor(actionType(entry), inputOf(entry) ?? {})?.address;
+      const type = actionType(entry);
+      const input = inputOf<Json>(entry) ?? {};
+      const by = addedFor(type, input)?.address;
+      const { comments = [] } = globalStateOf<Partial<IssueState>>(entry) ?? {};
       return {
         ...base,
         bot: true,
@@ -484,7 +493,7 @@ export class NotifierEngine {
               agent_id: null,
               actor_label: null,
             }
-          : SYSTEM,
+          : { ...SYSTEM, actor_label: webhookDoing(type, input, comments) },
         actor: by
           ? { kind: "HUMAN", address: by }
           : { kind: "BOT", address: null },

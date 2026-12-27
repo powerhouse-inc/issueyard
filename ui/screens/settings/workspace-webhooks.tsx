@@ -1,4 +1,3 @@
-import { memberLabel } from "../../../document-models/shared/handles.js";
 import {
   MoreHorizontal,
   Pause,
@@ -11,21 +10,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../../components/ui/dialog.js";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
-import { errorCodeOf, errorSentence } from "../../lib/errors.js";
-import { shortAddress } from "../../lib/short-address.js";
 import {
   atLeast,
   type ProjectDocument,
@@ -35,7 +24,9 @@ import {
 import { useWorkspace } from "../../lib/workspace-context.js";
 import { CompactEmpty } from "../../shell/empty-state.js";
 import { formatRelative, t } from "../../strings/index.js";
+import { IncomingWebhooks } from "./incoming-webhooks.js";
 import { SettingsGroup, SettingsPage } from "./layout.js";
+import { ConfirmWebhook, memberName, sentenceOf } from "./webhook-confirm.js";
 import { WebhookDeliveries } from "./webhook-deliveries.js";
 import { WebhookDialog } from "./webhook-dialog.js";
 import {
@@ -59,10 +50,7 @@ export function WorkspaceWebhooksRoute() {
   );
 }
 
-const sentenceOf = (failure: unknown) =>
-  errorSentence(errorCodeOf(failure as Error));
-
-/** Workspace → Webhooks (12 §5.9): where the workspace's news go. */
+/** Workspace → Webhooks (12 §5.9): what comes in, and where the news go. */
 export function WorkspaceWebhooks(props: {
   workspace: WorkspaceDocument;
   projects: ProjectDocument[];
@@ -103,32 +91,43 @@ export function WorkspaceWebhooks(props: {
     };
   }, [api, mayManage, version]);
 
-  const nameOf = (address: string) => {
-    const member = workspace.state.global.members.find(
-      (one) => one.address.toLowerCase() === address.toLowerCase(),
-    );
-    return member ? memberLabel(member) : shortAddress(address);
-  };
+  const nameOf = (address: string) => memberName(workspace, address);
 
   return (
     <SettingsPage
       scope="workspace"
       title={t("settings.webhooks")}
       description={t("webhooks.description")}
-      action={
-        mayManage && list && canKeep ? (
-          <Button size="sm" onClick={() => setOpen({ is: "add" })}>
-            {t("webhooks.add")}
-          </Button>
-        ) : undefined
-      }
     >
+      {mayManage && api && (
+        <IncomingWebhooks
+          api={api.incoming}
+          workspace={workspace}
+          projects={props.projects}
+          me={props.me}
+          now={props.now}
+        />
+      )}
       {!mayManage ? (
         <p className="rounded-md bg-muted px-4 py-2.5 text-xs">
           {t("webhooks.adminsOnly")}
         </p>
       ) : (
-        <SettingsGroup title={t("webhooks.list")}>
+        <SettingsGroup
+          title={t("webhooks.list")}
+          description={t("webhooks.list.description")}
+          action={
+            list && canKeep ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setOpen({ is: "add" })}
+              >
+                {t("webhooks.add")}
+              </Button>
+            ) : undefined
+          }
+        >
           {!canKeep && (
             <p
               role="status"
@@ -200,11 +199,13 @@ export function WorkspaceWebhooks(props: {
         />
       )}
       {api && open?.is === "remove" && (
-        <RemoveDialog
-          api={api}
-          webhook={open.webhook}
+        <ConfirmWebhook
+          title={t("webhooks.remove.title", { name: open.webhook.name })}
+          body={t("webhooks.remove.body", { host: open.webhook.host })}
+          confirm={t("webhooks.remove.confirm")}
+          run={() => api.remove(open.webhook.id)}
           onClose={close}
-          onRemoved={() => {
+          onDone={() => {
             close();
             reload();
           }}
@@ -396,56 +397,5 @@ function WebhookRow(props: {
         </p>
       )}
     </li>
-  );
-}
-
-function RemoveDialog(props: {
-  api: WebhooksApi;
-  webhook: Webhook;
-  onClose: () => void;
-  onRemoved: () => void;
-}) {
-  const { name, host, id } = props.webhook;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const remove = async () => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await props.api.remove(id);
-      props.onRemoved();
-    } catch (failure) {
-      setError(sentenceOf(failure));
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle>{t("webhooks.remove.title", { name })}</DialogTitle>
-          <DialogDescription>
-            {t("webhooks.remove.body", { host })}
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-xs text-destructive-text">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button variant="ghost" onClick={props.onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => void remove()}
-          >
-            {t("webhooks.remove.confirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

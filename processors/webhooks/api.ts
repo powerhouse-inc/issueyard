@@ -139,16 +139,21 @@ export function stopWebhooks(): void {
   started = undefined;
 }
 
-function webhooks(): Webhooks {
+export const startedWebhooks = () => started;
+
+export function webhooks(): Webhooks {
   if (!started) throw new Error("The webhooks have not started.");
   return started;
 }
+
+/** The tables, for what comes in. */
+export const webhookDb = (): Db => webhooks().db;
 
 const date = (value: Date | null) => value && new Date(value);
 
 // ---- Reading ----
 
-async function workspaceOf(id: string): Promise<WorkspaceAccess> {
+export async function workspaceOf(id: string): Promise<WorkspaceAccess> {
   const workspace = await webhooks().owned(id);
   if (!workspace)
     throw new WebhookRefused(
@@ -251,15 +256,15 @@ export async function listDeliveries(
 
 // ---- Changing ----
 
-const invalid = (argument: string, message: string) =>
+export const invalid = (argument: string, message: string) =>
   new WebhookRefused("INVALID_INPUT", message, { argument });
 
-function checkedName(given: string): string {
+export function checkedName(given: string, most = MAX_NAME): string {
   const name = given.replace(/\s+/g, " ").trim();
-  if (!name || Array.from(name).length > MAX_NAME)
+  if (!name || Array.from(name).length > most)
     throw new WebhookRefused(
       "NAME_INVALID",
-      `A webhook's name has 1 to ${MAX_NAME} characters.`,
+      `A webhook's name has 1 to ${most} characters.`,
     );
   return name;
 }
@@ -295,7 +300,7 @@ async function checkedAddress(given: string) {
   return { address_sealed: sealText(url.href, key), host: url.host };
 }
 
-function checkedSecret(given: string): string | null {
+export function checkedSecret(given: string): string | null {
   if (given === "") return null;
   if (given.length < 8 || given.length > 256)
     throw new WebhookRefused(

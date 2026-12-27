@@ -19,6 +19,15 @@ export const OLD_MS = 60 * 60_000;
 export const A_MINUTE = 30;
 export const TESTS_A_MINUTE = 5;
 
+// What comes in (`subgraphs/issueyard/incoming`).
+/** An issue is told to others when at most this many of webhooks led to it. */
+export const LONGEST_CHAIN = 3;
+/** One that a webhook wrote to longer ago isn't what something new is about. */
+export const CHAIN_MS = 60 * 60_000;
+/** So often one after the other, each within this, is news going round. */
+export const IN_A_ROW = 20;
+export const IN_A_ROW_MS = 60_000;
+
 /** How long after each failed try the next one comes. */
 export const RETRY_MS = [20_000, 2 * 60_000, 10 * 60_000];
 /** Nothing arrives later than this. */

@@ -43,7 +43,11 @@ function appAddress(workspaceId: string): string | undefined {
   return port ? `http://127.0.0.1:${port}` : undefined;
 }
 
-function issueUrl(workspaceId: string, slug: string, key: string | null) {
+export function issueUrl(
+  workspaceId: string,
+  slug: string,
+  key: string | null,
+) {
   const app = appAddress(workspaceId);
   return app && key ? `${app}/${slug}/issue/${encodeURIComponent(key)}` : null;
 }
@@ -94,6 +98,12 @@ function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
         kind: "GITHUB",
         name: doer.login ? `${doer.login} on GitHub` : "GitHub",
         handle: doer.login,
+      };
+    case "WEBHOOK":
+      return {
+        kind: "WEBHOOK",
+        name: nameable(`The webhook ${doer.name}`, "A webhook"),
+        handle: null,
       };
     case "ISSUEYARD":
       return {

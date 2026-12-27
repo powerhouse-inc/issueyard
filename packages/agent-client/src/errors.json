@@ -32,7 +32,9 @@
         "createWorkspace",
         "createProject",
         "createWebhook",
-        "updateWebhook"
+        "updateWebhook",
+        "createIncomingWebhook",
+        "updateIncomingWebhook"
       ],
       "sentence": {
         "en": "Enter a name of the allowed length."
@@ -403,7 +405,9 @@
         "deleteNotifications",
         "deleteNotificationsWhere",
         "createWebhook",
-        "updateWebhook"
+        "updateWebhook",
+        "createIncomingWebhook",
+        "updateIncomingWebhook"
       ],
       "sentence": {
         "en": "Something in this change isn't valid. Check it and try again."
@@ -1118,7 +1122,14 @@
     },
     {
       "code": "PROJECT_NOT_FOUND",
-      "raisedBy": ["setRole", "createInvite", "createWebhook", "updateWebhook"],
+      "raisedBy": [
+        "setRole",
+        "createInvite",
+        "createWebhook",
+        "updateWebhook",
+        "createIncomingWebhook",
+        "updateIncomingWebhook"
+      ],
       "sentence": {
         "en": "This project doesn't exist or you can't see it."
       },
@@ -1136,7 +1147,8 @@
         "deleteNotifications",
         "deleteNotificationsWhere",
         "createWebhook",
-        "updateWebhook"
+        "updateWebhook",
+        "createIncomingWebhook"
       ],
       "sentence": {
         "en": "This asks for more than the allowed amount at once."
@@ -1159,9 +1171,16 @@
         "setWebhookPaused",
         "testWebhook",
         "removeWebhook",
-        "webhookDeliveries"
+        "webhookDeliveries",
+        "updateIncomingWebhook",
+        "renewIncomingWebhook",
+        "setIncomingWebhookPaused",
+        "removeIncomingWebhook",
+        "incomingDeliveries"
       ],
-      "sentence": { "en": "This webhook doesn't exist any more." }
+      "sentence": {
+        "en": "This webhook doesn't exist any more."
+      }
     },
     {
       "code": "WEBHOOK_ADDRESS_INVALID",
@@ -1179,12 +1198,25 @@
     },
     {
       "code": "WEBHOOK_SECRET_INVALID",
-      "raisedBy": ["createWebhook", "updateWebhook"],
-      "sentence": { "en": "The secret needs 8 to 256 characters." }
+      "raisedBy": [
+        "createWebhook",
+        "updateWebhook",
+        "createIncomingWebhook",
+        "updateIncomingWebhook"
+      ],
+      "sentence": {
+        "en": "The secret needs 8 to 256 characters."
+      }
     },
     {
       "code": "WEBHOOK_NO_KEY",
-      "raisedBy": ["createWebhook", "updateWebhook", "testWebhook"],
+      "raisedBy": [
+        "createWebhook",
+        "updateWebhook",
+        "testWebhook",
+        "createIncomingWebhook",
+        "updateIncomingWebhook"
+      ],
       "sentence": {
         "en": "This server has no key to encrypt addresses with, so it can't keep any. Whoever runs it has to set ISSUEYARD_TOKEN_KEY or PH_WORKFLOWS_SECRETS_MASTER_KEY."
       }

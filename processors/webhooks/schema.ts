@@ -107,7 +107,94 @@ export interface WebhookDeliveriesTable {
   body_sealed: string | null;
 }
 
+/** What became of something that came in. */
+export const ARRIVALS = [
+  "ADDED",
+  "COMMENTED",
+  "SOLVED",
+  "REOPENED",
+  /** The issue was there already, and nothing about it was new. */
+  "THERE",
+  /** Solved, but nothing was open under this id. */
+  "NOTHING",
+  "REFUSED",
+] as const;
+export type Arrival = (typeof ARRIVALS)[number];
+
+/** Webhooks that others post to, each for one project (11 "Coming in"). */
+export interface WebhookIncomingTable {
+  id: string;
+  workspace_id: string;
+  project_id: string;
+  name: string;
+  /** SHA-256 of the secret end of its address, which is kept nowhere. */
+  token_hash: string;
+  /** What deliveries have to be signed with, if they have to. */
+  secret_sealed: string | null;
+  /** What a new issue starts with; null for the project's own choice. */
+  status_id: string | null;
+  priority: string;
+  label_ids: string;
+  assignee: string | null;
+  paused: boolean;
+  /** The owner or admin who answers for it. */
+  made_by: string;
+  created_at: Timestamp;
+  last_at: Timestamp | null;
+  last_result: Arrival | null;
+  /** How often it wrote again soon after its last time, and when that was. */
+  in_a_row: number;
+  wrote_at: Timestamp | null;
+}
+
+/**
+ * What a sender calls a thing, and the issue it became. Whoever writes the
+ * row first says which issue that is going to be: its id is made of
+ * `change_id` and `made_at`, so a repeat can only find the same one.
+ */
+export interface WebhookRefsTable {
+  webhook_id: string;
+  /** SHA-256 of the sender's id. */
+  ref: string;
+  change_id: string;
+  made_at: string;
+  issue_id: string | null;
+  /** The last comment from there: SHA-256, its change and its time. */
+  said: string | null;
+  said_change_id: string | null;
+  said_at: string | null;
+}
+
+/** Actions the Switchboard signed for an incoming webhook, for a day. */
+export interface WebhookDoingsTable {
+  action_id: string;
+  workspace_id: string;
+  issue_id: string;
+  /** How many issues of webhooks led to this one, each naming the one before. */
+  depth: number;
+  /** False when telling other services of it would go round in circles. */
+  is_told: boolean;
+  at: Timestamp;
+}
+
+export interface WebhookArrivalsTable {
+  id: string;
+  webhook_id: string;
+  project_id: string;
+  at: Timestamp;
+  position: number;
+  result: Arrival;
+  reason: string | null;
+  issue_id: string | null;
+  /** Refusals that are alike within a minute are one row. */
+  count: number;
+}
+
 export interface DB {
+  webhook_incoming: WebhookIncomingTable;
+  webhook_refs: WebhookRefsTable;
+  webhook_doings: WebhookDoingsTable;
+  webhook_arrivals: WebhookArrivalsTable;
   webhooks: WebhooksTable;
   webhook_issues: WebhookIssuesTable;
   webhook_comments: WebhookCommentsTable;

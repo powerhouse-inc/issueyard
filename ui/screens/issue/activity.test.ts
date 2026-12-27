@@ -281,3 +281,27 @@ describe("agent session entries (05 Agent sessions)", () => {
     ]);
   });
 });
+
+it("names the webhook behind what the bot signed, and only there", () => {
+  const actorLabel = "through the webhook Monitor";
+  const said = (id: string) =>
+    Issue.actions.addComment({
+      id,
+      body: "Down",
+      internal: false,
+      actorLabel,
+      at,
+    });
+  const operations = history([
+    [0, BOB, said("c1")],
+    [1, ALICE, said("c2")],
+  ]);
+  const entries = activityEntries(operations, {
+    ...names,
+    isBot: (signer) => signer.address === BOB,
+  });
+  expect(entries.slice(-2).map((entry) => entry.webhook ?? null)).toEqual([
+    "Monitor",
+    null,
+  ]);
+});

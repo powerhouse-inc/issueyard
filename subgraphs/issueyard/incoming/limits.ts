@@ -1,0 +1,79 @@
+/** What keeps strangers from filling the server, in memory: a restart begins anew. */
+
+/** Bytes of one delivery. */
+export const MOST_BYTES = 256 * 1024;
+/** How long its text may take to arrive. */
+export const BODY_MS = 10_000;
+/** Things a minute for one webhook. */
+export const A_MINUTE = 60;
+/** Requests a minute from one sender, right address or not. */
+export const SENDER_A_MINUTE = 120;
+/** Deliveries at the same time, on all of the server and for one webhook. */
+export const MOST_OPEN = 20;
+export const MOST_OPEN_EACH = 5;
+
+/** So many senders are told apart; the others share one count. */
+const MOST_SENDERS = 10_000;
+
+/** Counts by name within the running minute. */
+export class Pace {
+  private readonly most: number;
+  private readonly counts = new Map<string, number>();
+  private minute = 0;
+
+  constructor(most: number) {
+    this.most = most;
+  }
+
+  /** Whether `count` more are within the limit; they count only then. */
+  take(name: string, count = 1, now = Date.now()): boolean {
+    const minute = Math.floor(now / 60_000);
+    if (minute !== this.minute) {
+      this.minute = minute;
+      this.counts.clear();
+    }
+    const known =
+      this.counts.has(name) || this.counts.size < MOST_SENDERS ? name : "";
+    const next = (this.counts.get(known) ?? 0) + count;
+    if (next > this.most) return false;
+    this.counts.set(known, next);
+    return true;
+  }
+}
+
+/** Places for what is being worked on. */
+export class Places {
+  private readonly open = new Map<string, number>();
+  private all = 0;
+
+  /** A place, to be given back; undefined when there is none. */
+  take(name: string): (() => void) | undefined {
+    const held = this.open.get(name) ?? 0;
+    if (this.all >= MOST_OPEN || held >= MOST_OPEN_EACH) return undefined;
+    this.all += 1;
+    this.open.set(name, held + 1);
+    return () => {
+      this.all -= 1;
+      const left = this.open.get(name)! - 1;
+      if (left > 0) this.open.set(name, left);
+      else this.open.delete(name);
+    };
+  }
+}
+
+/** One after the other by name, so that two with one id never cross. */
+export class Lines {
+  private readonly last = new Map<string, Promise<unknown>>();
+
+  async run<T>(name: string, work: () => Promise<T>): Promise<T> {
+    const before = this.last.get(name) ?? Promise.resolve();
+    const mine = before.then(work, work);
+    const quiet = mine.catch(() => undefined);
+    this.last.set(name, quiet);
+    try {
+      return await mine;
+    } finally {
+      if (this.last.get(name) === quiet) this.last.delete(name);
+    }
+  }
+}

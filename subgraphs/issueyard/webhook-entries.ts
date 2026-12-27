@@ -14,6 +14,10 @@ import { fail } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
 import {
+  IncomingDelivery,
+  IncomingWebhook,
+  IncomingWebhookInput,
+  IncomingWebhookMade,
   OutgoingWebhook,
   WebhookDelivery,
   WebhookInput,
@@ -49,6 +53,7 @@ export function webhookEntries(
   const workspaceId = ph.PHID(required);
   const webhookId = ph.ID(required);
   const input = ph.ref(WebhookInput, required);
+  const incoming = ph.ref(IncomingWebhookInput, required);
   return [
     schema.query("webhooks", {
       args: { workspaceId },
@@ -115,6 +120,73 @@ export function webhookEntries(
       resolve: ({ args, request, subgraph }) =>
         asAdmin(subgraph, request, args.workspaceId, () =>
           webhooks.removeWebhook(args.workspaceId, args.webhookId),
+        ),
+    }),
+
+    schema.query("incomingWebhooks", {
+      args: { workspaceId },
+      type: ph.list(ph.ref(IncomingWebhook, required), required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.listIncoming(args.workspaceId, caller),
+        ),
+    }),
+    schema.query("incomingDeliveries", {
+      args: { workspaceId, webhookId },
+      type: ph.list(ph.ref(IncomingDelivery, required), required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.listArrivals(args.workspaceId, args.webhookId, caller),
+        ),
+    }),
+    schema.mutation("createIncomingWebhook", {
+      args: { workspaceId, input: incoming },
+      type: ph.ref(IncomingWebhookMade, required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.createIncoming(args.workspaceId, args.input, caller),
+        ),
+    }),
+    schema.mutation("updateIncomingWebhook", {
+      args: { workspaceId, webhookId, input: incoming },
+      type: ph.ref(IncomingWebhook, required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.updateIncoming(
+            args.workspaceId,
+            args.webhookId,
+            args.input,
+            caller,
+          ),
+        ),
+    }),
+    schema.mutation("renewIncomingWebhook", {
+      args: { workspaceId, webhookId },
+      type: ph.ref(IncomingWebhookMade, required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.renewIncoming(args.workspaceId, args.webhookId, caller),
+        ),
+    }),
+    schema.mutation("setIncomingWebhookPaused", {
+      args: { workspaceId, webhookId, paused: ph.Boolean(required) },
+      type: ph.ref(IncomingWebhook, required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, (caller) =>
+          webhooks.pauseIncoming(
+            args.workspaceId,
+            args.webhookId,
+            args.paused,
+            caller,
+          ),
+        ),
+    }),
+    schema.mutation("removeIncomingWebhook", {
+      args: { workspaceId, webhookId },
+      type: ph.Boolean(required),
+      resolve: ({ args, request, subgraph }) =>
+        asAdmin(subgraph, request, args.workspaceId, () =>
+          webhooks.removeIncomingWebhook(args.workspaceId, args.webhookId),
         ),
     }),
   ];

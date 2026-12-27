@@ -214,7 +214,30 @@ The inbox always receives every type; the toggles only control desktop notificat
 
 ## Webhooks
 
-An owner or admin has the workspace's news posted to another service: a channel of Power Chat, Discord or Slack, or anything that takes JSON. They set it up under Settings → Webhooks, which a drive that exists only in a browser doesn't have. At most 25 a workspace.
+Settings → Webhooks has two parts: what comes in and what goes out. A drive that exists only in a browser has neither. At most 25 of each a workspace.
+
+### Coming in
+
+A secret address that another service posts to: a monitoring tool, a form, a build, a script, a runner of coding agents. What it posts becomes an issue of one project. [18](18-index-api.md#what-a-webhook-takes) has the forms, the answers and examples.
+
+| Setting | Choices |
+|---|---|
+| Name | 1 to 60 characters. Issues say "Through the webhook *name*" |
+| Project | One that isn't restricted or archived |
+| New issues start with | Status, priority, labels, assignee, all optional. What a delivery says about priority goes first; its labels are added |
+| Secret | Optional: then only signed deliveries are taken |
+
+- **The address is shown once**, with a copy button and examples. **New address** makes another, and the old one stops at once. So do **Pause** and **Remove**.
+- **One id is one issue.** A sender may give an id of its own. The first delivery with it adds the issue, later ones are about that issue: they comment, complete it (`solved`) or open a completed one again (`open`). A canceled one stays canceled: a person decided that. Two at the same moment, or one more after a restart or a crash halfway, find the same issue: the claim on the id is a row in the database, and the ids of the document and its operations are made from it. After the issue was deleted the id may mean a new one. Without an id each delivery is an issue of its own.
+- **Who it is.** The Switchboard signs, and the actor's label says "through the webhook *name*" with no person's address. The timeline, inboxes, lists, outgoing webhooks (`actor.kind` `WEBHOOK`), bots of other apps and coding agents name it from there. `SET_STATUS` holds no label, so a status always comes in one batch with a comment of the same moment, which says whose it is.
+- **Who answers for it**, what it may do and its limits: [14 §7](14-security.md#webhooks).
+- **No loop.** Something that comes in is told by the outgoing webhooks, and a service in between may post that back. Three things end it. Issueyard's own deliveries are refused, by header and by form. Something that names an issue a webhook wrote to within the last hour is a link further in a chain; past the third it is still added, but no outgoing webhook is told. And after a webhook wrote 20 times in a row, each 5 seconds to a minute after the last, which is the pace of news that go round, its next ones aren't told either, until it is quiet for a minute. The page says so at each such delivery.
+- **The page** shows the last 50 deliveries of 30 days and what became of each: added, commented, solved, opened again, already there, nothing to do, or refused and why. The same refusal again is one line with a count.
+- **Not there on purpose.** The forms of GitHub (Issueyard has [GitHub sync](08-github-sync.md)) and Sentry (its own form needs an integration registered at Sentry; its alerts can be sent on in ours).
+
+### Going out
+
+An owner or admin has the workspace's news posted to another service: a channel of Power Chat, Discord or Slack, or anything that takes JSON.
 
 | Setting | Choices |
 |---|---|
@@ -229,7 +252,7 @@ An owner or admin has the workspace's news posted to another service: a channel 
 - **No flood.** 30 messages a minute for each webhook. One line then says how many changes were left out.
 - **Delivery.** From a table, in the background, in order for each webhook. After no answer within 10 seconds, `408`, `429` or `5xx` it is tried again after 20 seconds, 2 and 10 minutes, with the same id and body, and never later than 15 minutes. Anything else outside `2xx` fails at once. The page shows the last 50 deliveries of 30 days.
 - **Rights.** A webhook works for whoever made or last changed it, asked anew for each message and each try ([14 §7](14-security.md#webhooks)). When they stop being an owner or admin it stops, the page says why, and another admin can take it over.
-- **No loop.** A delivery writes to no document. What a bot or GitHub sync brings in is told like anything else, and a chat's bot with whom it worked for: "Ann, through the bot Helper".
+- **No loop.** A delivery writes to no document. What an incoming webhook brings in is told only while it isn't going round ([above](#coming-in)). What a bot or GitHub sync brings in is told like anything else, and a chat's bot with whom it worked for: "Ann, through the bot Helper".
 - Links lead to the Connect in which somebody last opened the drive, or to `ISSUEYARD_CONNECT_URL`. While neither is known, an issue's key and title are only bold.
 
 A move to another Switchboard and deleting the workspace remove its webhooks.

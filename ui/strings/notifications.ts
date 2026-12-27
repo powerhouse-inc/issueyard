@@ -7,6 +7,7 @@ export const notificationStrings = {
   "inbox.actor.unknown": "Someone",
   "inbox.actor.agent": "An agent",
   "inbox.actor.system": "Issueyard",
+  "inbox.actor.webhook": "The webhook {name}",
   "inbox.desktop.burst": "{count} new notifications in {workspace}",
   "inbox.toolbar.unread": "{count} unread",
   "inbox.filter": "Filter",

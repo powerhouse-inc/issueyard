@@ -8,6 +8,7 @@ import type { OperationWithContext } from "document-model";
 import { issueOperations } from "../../document-models/issue/policy.js";
 import { planOperations } from "../../document-models/plan/policy.js";
 import { projectOperations } from "../../document-models/project/policy.js";
+import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import { workspaceOperations } from "../../document-models/workspace/policy.js";
 import {
   DOCUMENT_TYPES,
@@ -39,7 +40,7 @@ const BOT_NEWS = new Set([
 
 /**
  * What the bot signs only when the bot of a chat does it for somebody
- * (subgraphs/issueyard/bots), so it is news like that person's own.
+ * (subgraphs/issueyard/bots) or an incoming webhook does, so it is news.
  */
 const FOR_SOMEBODY = new Set([
   "ADD_COMMENT",
@@ -59,7 +60,8 @@ export const isBotChore = (
   bot &&
   !BOT_NEWS.has(type) &&
   !FOR_SOMEBODY.has(type) &&
-  !addedFor(type, input);
+  !addedFor(type, input) &&
+  webhookDoing(type, input, []) === null;
 
 /**
  * For whom the bot of a chat added an issue, which only the bot can say, and

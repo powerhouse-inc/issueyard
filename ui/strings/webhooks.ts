@@ -3,10 +3,12 @@ export const webhookStrings = {
   "settings.webhooks": "Webhooks",
 
   "webhooks.description":
-    "Post what happens to issues in a chat, or send it to another service.",
+    "Other services add issues here, and hear what happens to them.",
   "webhooks.adminsOnly": "Only owners and admins can see and change webhooks.",
-  "webhooks.add": "Add webhook",
-  "webhooks.list": "Webhooks of this workspace",
+  "webhooks.add": "Add outgoing webhook",
+  "webhooks.list": "Going out",
+  "webhooks.list.description":
+    "Issueyard posts what happens to issues in a chat, or sends it to another service.",
   "webhooks.empty":
     "No webhooks yet. Add one to hear of new and finished issues in your chat.",
   "webhooks.loading": "Loading…",
@@ -52,7 +54,7 @@ export const webhookStrings = {
     "Nothing is sent to {host} any more. Its deliveries are deleted too.",
   "webhooks.remove.confirm": "Remove webhook",
 
-  "webhooks.dialog.add": "Add webhook",
+  "webhooks.dialog.add": "Add outgoing webhook",
   "webhooks.dialog.edit": "Edit {name}",
   "webhooks.dialog.description":
     "Issueyard posts to this address when something happens.",
@@ -115,4 +117,103 @@ export const webhookStrings = {
   "webhooks.delivery.issue.deleted": "Deleted",
   "webhooks.delivery.left_out": "Left out, too many at once",
   "webhooks.delivery.test": "Test",
+
+  // ---- Coming in ----
+  "incoming.list": "Coming in",
+  "incoming.list.description":
+    "A secret address that a monitoring tool, a form, a build or a coding agent posts to. Each message becomes an issue.",
+  "incoming.add": "Add incoming webhook",
+  "incoming.empty":
+    "No addresses yet. Add one to let another service report issues here.",
+  "incoming.to": "Adds to {project}",
+  "incoming.to.hidden": "Adds to a project you can't open",
+  "incoming.signed": "Signed",
+  "incoming.last.none": "Nothing came yet",
+  "incoming.last": "Last one {when}: {result}",
+  "incoming.result.ADDED": "issue added",
+  "incoming.result.COMMENTED": "commented",
+  "incoming.result.SOLVED": "solved",
+  "incoming.result.REOPENED": "opened again",
+  "incoming.result.THERE": "already there",
+  "incoming.result.NOTHING": "nothing to do",
+  "incoming.result.REFUSED": "refused",
+  "incoming.stopped.maker":
+    "{name} answered for it, who isn't an owner or admin any more. Take it over, and you answer for what comes in.",
+  "incoming.stopped.project":
+    "Its project was deleted, archived or restricted. Pick another one.",
+  "incoming.stopped.secret":
+    "Its secret can't be read any more, because the server's key changed. Enter it again.",
+  "incoming.pickProject": "Pick project",
+  "incoming.enterSecret": "Enter secret",
+  "incoming.howTo": "How to use it",
+  "incoming.renew": "New address",
+
+  "incoming.dialog.edit": "Edit {name}",
+  "incoming.dialog.description":
+    "Whoever has the address can add issues to this one project, comment on those and close them. Nothing else.",
+  "incoming.dialog.takesOver":
+    "{name} answers for this webhook. When you save, you do.",
+  "incoming.dialog.name": "Name",
+  "incoming.dialog.name.placeholder": "Monitoring",
+  "incoming.dialog.name.hint":
+    "Issues say “through the webhook” and this name.",
+  "incoming.dialog.project": "Project",
+  "incoming.dialog.project.pick": "Pick a project",
+  "incoming.dialog.project.none":
+    "There is no project it could add to. Restricted ones can't be used.",
+  "incoming.dialog.starts": "New issues start with",
+  "incoming.dialog.status": "Status",
+  "incoming.dialog.status.usual": "The usual one ({status})",
+  "incoming.dialog.priority": "Priority",
+  "incoming.dialog.assignee": "Assignee",
+  "incoming.dialog.assignee.none": "Nobody",
+  "incoming.dialog.labels": "Labels",
+  "incoming.dialog.secret": "Secret (optional)",
+  "incoming.dialog.secret.hint":
+    "Only takes what is signed with it in X-Hub-Signature-256, as GitHub signs. Leave it empty if the service can't sign.",
+  "incoming.dialog.saving": "Saving…",
+
+  "incoming.address.title": "The address of {name}",
+  "incoming.address.description":
+    "Copy it now: it's shown only this once. Treat it like a password.",
+  "incoming.address": "Address",
+  "incoming.address.copy": "Copy address",
+  "incoming.address.done": "Done",
+  "incoming.address.placeholder": "PUT-THE-ADDRESS-HERE",
+
+  "incoming.guide.title": "Use {name}",
+  "incoming.guide.description":
+    "Put its address where these say {address}. If you don't have it any more, make a new one.",
+  "incoming.guide.script": "Script",
+  "incoming.guide.service": "Service",
+  "incoming.guide.agent": "Coding agent",
+  "incoming.guide.script.text":
+    "Post JSON with a title. With an id of yours, the same thing never becomes two issues.",
+  "incoming.guide.script.more":
+    "Also: description, priority, labels, link. Plain text works too; its first line is the title.",
+  "incoming.guide.service.alerts":
+    "Grafana: add a contact point of the type Webhook and paste the address as its URL. Prometheus: put it in Alertmanager's webhook_configs. An alert becomes one issue, which is solved when the alert is over.",
+  "incoming.guide.service.chat":
+    "Others: paste it where the service asks for the webhook address of Slack or Discord. Each message becomes an issue.",
+  "incoming.guide.agent.text":
+    "Whatever starts your agents reports each run under one id: when it starts, what it finds, and when it's done.",
+  "incoming.guide.copy": "Copy example",
+
+  "incoming.renew.title": "Make a new address for {name}?",
+  "incoming.renew.body":
+    "The old address stops working at once, wherever it's in use.",
+  "incoming.renew.confirm": "Make new address",
+  "incoming.remove.title": "Remove {name}?",
+  "incoming.remove.body":
+    "Its address stops working at once, and its deliveries are deleted. The issues it added stay.",
+
+  "incoming.deliveries.empty": "Nothing came yet.",
+  "incoming.deliveries.count": "{count} times",
+  "incoming.delivery.ADDED": "Added",
+  "incoming.delivery.COMMENTED": "Commented",
+  "incoming.delivery.SOLVED": "Solved",
+  "incoming.delivery.REOPENED": "Opened again",
+  "incoming.delivery.THERE": "Already there",
+  "incoming.delivery.NOTHING": "Nothing to do",
+  "incoming.delivery.REFUSED": "Refused",
 } as const;
