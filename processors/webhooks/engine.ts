@@ -6,6 +6,7 @@
  */
 import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
+import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import {
   DOCUMENT_TYPES,
   actionType,
@@ -28,6 +29,7 @@ import {
 import type { Access, AgentInfo, WorkspaceAccess } from "../notifier/index.js";
 import { doerKey, isNothing, type Changes, type Doer } from "./changes.js";
 import { OLD_MS } from "./config.js";
+import { mayTellOf } from "./incoming-store.js";
 import { kindOf, logWebhooks } from "./log.js";
 import { gather, type Db } from "./store.js";
 
@@ -45,6 +47,7 @@ type IssueState = {
     id: string;
     internal?: boolean;
     author?: { label?: string | null } | null;
+    createdAt?: string | null;
     github?: { authorLogin?: string | null } | null;
   }[];
 };
@@ -165,6 +168,12 @@ export class WebhookEngine {
           .where("issue_id", "=", issueId)
           .execute();
 
+      if (
+        operator.kind === "BOT" &&
+        !(await mayTellOf(trx, entry.operation.action.id))
+      )
+        return undefined;
+
       const comment = newComment(type, input, state.comments);
       const isTold = comment && !(await this.isFirst(trx, issueId, comment.id));
       if (!isNews || isTold) return undefined;
@@ -273,6 +282,8 @@ export class WebhookEngine {
         : { kind: "GITHUB", login: login ?? null };
     };
     if (type === "APPLY_REMOTE") return github(null);
+    const webhook = webhookDoing(type, input, state.comments);
+    if (webhook !== null) return { kind: "WEBHOOK", name: webhook };
     const by = addedFor(type, input);
     if (by)
       return {

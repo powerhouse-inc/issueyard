@@ -105,4 +105,83 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
     .columns(["result", "next_at"])
     .ifNotExists()
     .execute();
+
+  await db.schema
+    .createTable("webhook_incoming")
+    .addColumn("id", ID, (col) => col.primaryKey())
+    .addColumn("workspace_id", ID, (col) => col.notNull())
+    .addColumn("project_id", ID, (col) => col.notNull())
+    .addColumn("name", "text", (col) => col.notNull())
+    .addColumn("token_hash", ID, (col) => col.notNull().unique())
+    .addColumn("secret_sealed", "text")
+    .addColumn("status_id", ID)
+    .addColumn("priority", "text", (col) => col.notNull())
+    .addColumn("label_ids", "text", (col) => col.notNull())
+    .addColumn("assignee", ID)
+    .addColumn("paused", "boolean", (col) => col.notNull())
+    .addColumn("made_by", ID, (col) => col.notNull())
+    .addColumn("created_at", "timestamptz", (col) => col.notNull())
+    .addColumn("last_at", "timestamptz")
+    .addColumn("last_result", "text")
+    .addColumn("in_a_row", "integer", (col) => col.notNull())
+    .addColumn("wrote_at", "timestamptz")
+    .ifNotExists()
+    .execute();
+  await db.schema
+    .createIndex("webhook_incoming_workspace")
+    .on("webhook_incoming")
+    .column("workspace_id")
+    .ifNotExists()
+    .execute();
+
+  await db.schema
+    .createTable("webhook_refs")
+    .addColumn("webhook_id", ID, (col) => col.notNull())
+    .addColumn("ref", ID, (col) => col.notNull())
+    .addColumn("change_id", ID, (col) => col.notNull())
+    .addColumn("made_at", "text", (col) => col.notNull())
+    .addColumn("issue_id", ID)
+    .addColumn("said", "text")
+    .addColumn("said_change_id", "text")
+    .addColumn("said_at", "text")
+    .addPrimaryKeyConstraint("webhook_refs_pk", ["webhook_id", "ref"])
+    .ifNotExists()
+    .execute();
+
+  await db.schema
+    .createTable("webhook_doings")
+    .addColumn("action_id", ID, (col) => col.primaryKey())
+    .addColumn("workspace_id", ID, (col) => col.notNull())
+    .addColumn("issue_id", ID, (col) => col.notNull())
+    .addColumn("depth", "integer", (col) => col.notNull())
+    .addColumn("is_told", "boolean", (col) => col.notNull())
+    .addColumn("at", "timestamptz", (col) => col.notNull())
+    .ifNotExists()
+    .execute();
+  await db.schema
+    .createIndex("webhook_doings_newest")
+    .on("webhook_doings")
+    .columns(["workspace_id", "at"])
+    .ifNotExists()
+    .execute();
+
+  await db.schema
+    .createTable("webhook_arrivals")
+    .addColumn("id", ID, (col) => col.primaryKey())
+    .addColumn("webhook_id", ID, (col) => col.notNull())
+    .addColumn("project_id", ID, (col) => col.notNull())
+    .addColumn("at", "timestamptz", (col) => col.notNull())
+    .addColumn("position", "integer", (col) => col.notNull())
+    .addColumn("result", "text", (col) => col.notNull())
+    .addColumn("reason", "text")
+    .addColumn("issue_id", ID)
+    .addColumn("count", "integer", (col) => col.notNull())
+    .ifNotExists()
+    .execute();
+  await db.schema
+    .createIndex("webhook_arrivals_newest")
+    .on("webhook_arrivals")
+    .columns(["webhook_id", "at"])
+    .ifNotExists()
+    .execute();
 }

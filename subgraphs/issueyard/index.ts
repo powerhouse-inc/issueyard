@@ -34,6 +34,7 @@ import {
   type RolesInTables,
 } from "./roster-sync.js";
 import { offerToBots } from "./bots/index.js";
+import { takeDeliveries } from "./incoming/index.js";
 import { withClientGate } from "./client-version.js";
 import { fail, unauthenticated } from "./errors.js";
 import * as github from "./github.js";
@@ -970,6 +971,7 @@ export class IssueyardSubgraph extends Subgraph {
     this.startUpgrades();
     watchSync(this);
     offerToBots();
+    this.routes.push(takeDeliveries(this));
     if (process.env.ISSUEYARD_DESKTOP !== "1") return Promise.resolve();
     const allowedOrigin = `http://127.0.0.1:${process.env.ISSUEYARD_CONNECT_PORT}`;
     this.routes.push(

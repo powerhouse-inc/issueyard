@@ -2,6 +2,7 @@
 import type { Kysely, Selectable } from "kysely";
 import { together, type Changes, type Doer } from "./changes.js";
 import { A_MINUTE, LONGEST_MS, MAX_DELIVERIES, QUIET_MS } from "./config.js";
+import { forgetOldArrivals, removeIncoming } from "./incoming-store.js";
 import type {
   DB,
   DeliveryResult,
@@ -17,7 +18,7 @@ export type DeliveryRow = Selectable<WebhookDeliveriesTable>;
 export type ChangesRow = Selectable<WebhookChangesTable>;
 
 export const DAY_MS = 24 * 60 * 60_000;
-const KEEP_DELIVERIES_MS = 30 * DAY_MS;
+export const KEEP_DELIVERIES_MS = 30 * DAY_MS;
 
 export const eventsIn = (row: Pick<WebhookRow, "events">) =>
   JSON.parse(row.events) as WebhookEvent[];
@@ -58,7 +59,20 @@ export async function forgetWorkspaceIn(
     db,
     rows.map((row) => row.id),
   );
-  for (const table of ["webhook_changes", "webhook_issues"] as const)
+  const incoming = await db
+    .selectFrom("webhook_incoming")
+    .select("id")
+    .where("workspace_id", "=", workspaceId)
+    .execute();
+  await removeIncoming(
+    db,
+    incoming.map((row) => row.id),
+  );
+  for (const table of [
+    "webhook_changes",
+    "webhook_doings",
+    "webhook_issues",
+  ] as const)
     await db
       .deleteFrom(table)
       .where("workspace_id", "=", workspaceId)
@@ -242,4 +256,5 @@ export async function forgetOld(db: Db, now: number): Promise<void> {
     .deleteFrom("webhook_comments")
     .where("at", "<", new Date(now - DAY_MS))
     .execute();
+  await forgetOldArrivals(db, now);
 }
