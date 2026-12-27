@@ -457,6 +457,56 @@ export async function issueIn(
   return found;
 }
 
+/** Further than any chain of sub-issues that Issueyard leaves standing. */
+const MOST_WALKED = 10;
+
+/** An issue and those it lies under, the nearest first. */
+export async function levelsAbove(
+  ctx: BotContext,
+  yard: Yard,
+  issue: Issue,
+): Promise<string[]> {
+  const ids: string[] = [];
+  let one: Issue | undefined = issue;
+  while (one && !ids.includes(one.id) && ids.length < MOST_WALKED) {
+    ids.push(one.id);
+    one = one.state.parentId
+      ? await issueById(ctx, yard, one.state.parentId)
+      : undefined;
+  }
+  return ids;
+}
+
+/** How many levels an issue has with its sub-issues: 1 without any. */
+export async function levelsBelow(
+  ctx: BotContext,
+  yard: Yard,
+  issue: Issue,
+): Promise<number> {
+  let parents = [issue.id];
+  let levels = 0;
+  while (parents.length > 0 && levels < MOST_WALKED) {
+    levels += 1;
+    const next: string[] = [];
+    // The index takes up to 100 at once.
+    for (let from = 0; from < parents.length; from += 100) {
+      const { issueChildren } = (await askIndex(
+        ctx,
+        `query IssueyardBelow($workspaceId: PHID!, $ids: [PHID!]!) {
+          issueChildren(workspaceId: $workspaceId, parentIds: $ids) { id }
+        }`,
+        {
+          workspaceId: yard.workspace.id,
+          ids: parents.slice(from, from + 100),
+        },
+      )) as { issueChildren: { id: string }[] };
+      next.push(...issueChildren.map(({ id }) => id));
+    }
+    parents = next;
+  }
+  return levels;
+}
+
 export const statusOf = ({
   state,
   project,

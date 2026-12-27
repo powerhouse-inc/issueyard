@@ -38,7 +38,8 @@ import type {
   ProjectState,
   WorkspaceState,
 } from "../../../processors/agent-gateway/index.js";
-import type { BotContext, Values } from "./agreement.js";
+import { CHANGES } from "./changes.js";
+import type { BotChange, BotContext, Values } from "./agreement.js";
 
 let tracker: Tracker;
 let workspace: TrackerWorkspace;
@@ -874,6 +875,165 @@ describe("changing issues", () => {
   });
 });
 
+describe("what the app fills in as well", () => {
+  let plan: string;
+  const issueOf = (id: string) => stateOf<IssueState>(id);
+
+  beforeAll(async () => {
+    plan = await tracker.createProject(alice, workspace, "PLN");
+    const { features, automation } = await stateOf<ProjectState>(plan);
+    await run(
+      plan,
+      Project.actions.setFeatures({
+        features: { ...features, cycles: true, subIssues: true },
+        at: at(),
+      }),
+      Project.actions.setAutomation({
+        automation: { ...automation, closeChildrenWhenParentCloses: true },
+        at: at(),
+      }),
+      ...[
+        ["now", "Winter", "2020-01-01", "2999-01-01"],
+        ["then", "Spring", "2999-01-02", "2999-02-01"],
+      ].map(([id, name, startDate, endDate]) =>
+        Project.actions.addCycle({ id, name, startDate, endDate, at: at() }),
+      ),
+    );
+  });
+
+  const add = async (args: Values) => {
+    const { id } = await done("issueyard_add_issue", {
+      project: "PLN",
+      ...args,
+    });
+    await indexed(id, "PLN");
+    return id;
+  };
+
+  it("puts an issue into a cycle, and shows the one it takes from its parent", async () => {
+    const parent = await add({ title: "Launch", cycle: "active" });
+    expect((await issueOf(parent)).cycleId).toBe("now");
+    const child = await done("issueyard_add_issue", {
+      project: "PLN",
+      title: "Write to the press",
+      parent,
+    });
+    expect(child.plan.lines).toContainEqual({
+      label: "Cycle",
+      after: "Winter",
+    });
+    expect((await issueOf(child.id)).cycleId).toBe("now");
+    const { plan: moved } = await done("issueyard_update_issue", {
+      issue: child.id,
+      cycle: "spring",
+    });
+    expect(moved.lines).toContainEqual({
+      label: "Cycle",
+      before: "Winter",
+      after: "Spring",
+    });
+    expect((await issueOf(child.id)).cycleId).toBe("then");
+    await expect(
+      propose(ctxFor([alice]), "issueyard_update_issue", {
+        issue: child.id,
+        cycle: "Autumn",
+      }),
+    ).rejects.toThrow("There are: Winter (active), Spring (upcoming)");
+  });
+
+  it("puts an issue under another one, but in no circle and not too deep", async () => {
+    const chain = [await add({ title: "Level 1" })];
+    const loose = await add({ title: "Loose" });
+    const under = (issue: string, parent: string) =>
+      propose(ctxFor([alice]), "issueyard_update_issue", { issue, parent });
+    await done("issueyard_update_issue", { issue: loose, parent: chain[0] });
+    expect((await issueOf(loose)).parentId).toBe(chain[0]);
+    await until(
+      () => tell("issueyard_issue", { issue: chain[0] }),
+      (text) => text.includes("Sub-issue: "),
+      10_000,
+    );
+    await expect(under(chain[0], loose)).rejects.toThrow("lies under it");
+    await expect(under(loose, loose)).rejects.toThrow("is PLN-");
+    // Closing the one above closes what is under it: the project says so.
+    const closing = await propose(ctxFor([alice]), "issueyard_update_issue", {
+      issue: chain[0],
+      status: "completed",
+    });
+    expect(closing.lines.at(-1)).toEqual({
+      label: "Then",
+      after: "Its open sub-issues are closed too",
+    });
+    // By their ids, which the index needn't know yet.
+    for (let level = 2; level <= 8; level++) {
+      const { id } = await done("issueyard_add_issue", {
+        project: "PLN",
+        title: `Level ${level}`,
+        parent: chain.at(-1),
+      });
+      chain.push(id);
+    }
+    await expect(
+      propose(ctxFor([alice]), "issueyard_add_issue", {
+        project: "PLN",
+        title: "Level 9",
+        parent: chain.at(-1),
+      }),
+    ).rejects.toThrow("more than 8 levels");
+    await done("issueyard_update_issue", { issue: loose, parent: "none" });
+    expect((await issueOf(loose)).parentId).toBeNull();
+  }, 60_000);
+
+  it("mentions whom a comment is for, as the app's editor does", async () => {
+    const { plan: card } = await done("issueyard_comment", {
+      issue: "API-2",
+      comment: "Can you look?",
+      mention: ["Bob"],
+    });
+    expect(card.lines).toContainEqual({ label: "Mentions", after: "Bob" });
+    const { body } = (await issueOf(slow)).comments.at(-1)!;
+    expect(body).toBe(
+      `[@Bob](mention:${bob.address.toLowerCase()})\n\nCan you look?\n\n— Alice, through the bot Helper`,
+    );
+    await expect(
+      propose(ctxFor([alice]), "issueyard_comment", {
+        issue: "API-2",
+        comment: "And you?",
+        mention: ["Zoe"],
+      }),
+    ).rejects.toThrow("called “Zoe”");
+  });
+
+  it("goes on telling of an issue until its number is there", async () => {
+    const [id, unknown] = [await add({ title: "Numbered" }), generateId()];
+    // An older Power Chat takes the offer without this.
+    const { follow } = CHANGES.find(
+      ({ name }) => name === "issueyard_add_issue",
+    ) as { follow: NonNullable<BotChange["follow"]> };
+    expect(await follow({ ids: [id] }, ctxFor([alice]))).toEqual({
+      state: "WELL",
+      text: expect.stringMatching(/^Added as PLN-\d+: Numbered\.$/) as unknown,
+    });
+    expect(await follow({ ids: [id, unknown] }, ctxFor([alice]))).toMatchObject(
+      { state: "WAITING" },
+    );
+    await expect(follow({ ids: [id] }, ctxFor([alice, eve]))).rejects.toThrow();
+  });
+
+  it("says that a duplicate stays open, and how to close it", async () => {
+    const [first, second] = [
+      await add({ title: "Twice" }),
+      await add({ title: "Twice again" }),
+    ];
+    const { answer } = await done("issueyard_relate_issues", {
+      issue: second,
+      how: "duplicate_of",
+      other: first,
+    });
+    expect(answer.text).toMatch(/PLN-\d+ is still open: .* status Canceled\.$/);
+  });
+});
+
 describe("what lists sort out", () => {
   it("statuses by name, labels, dates and what comes first", async () => {
     const made = await done("issueyard_add_issues", {
@@ -1037,11 +1197,12 @@ describe("an issue synced with GitHub", () => {
     expect((await stateOf<IssueState>(id)).comments.at(-1)).toMatchObject({
       internal: true,
     });
-    const added = await propose(ctx, "issueyard_add_issue", {
+    const added = await done("issueyard_add_issue", {
       project: "GIT",
       title: "New",
     });
-    expect(added.lines.at(-1)?.label).toBe("GitHub");
+    expect(added.plan.lines.at(-1)?.label).toBe("GitHub");
+    expect(added.answer.text).toContain("a member can publish it");
   });
 });
 

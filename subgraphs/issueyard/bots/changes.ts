@@ -40,10 +40,13 @@ import {
   type BotContext,
   type CardLine,
   type ChangeContext,
+  type Done,
   type Plan,
+  type Reached,
   type Values,
 } from "./agreement.js";
 import {
+  cycleIn,
   dayIn,
   labelsIn,
   list,
@@ -61,6 +64,8 @@ import {
   ISSUE,
   issueById,
   issueIn,
+  levelsAbove,
+  levelsBelow,
   lyingHere,
   memberIn,
   namesFor,
@@ -83,7 +88,7 @@ type Worked = {
   on: Issue | null;
   /** What it goes by, besides what the lines show. */
   from: unknown;
-  carryOut(ctx: Carrying, at: string): Promise<Answer>;
+  carryOut(ctx: Carrying, at: string): Promise<Done>;
 };
 
 type SentAction = Pick<
@@ -132,7 +137,10 @@ const MOST_IN_A_LINE = 2_000;
 const MOST_PIECES = 10;
 export const MOST_ISSUES = 25;
 /** An issue takes 20,000 letters; the rest is for who asked. */
-const MOST_COMMENT = 19_500;
+const MOST_COMMENT = 18_000;
+const MOST_MENTIONED = 10;
+/** From an issue without a parent down to the deepest one under it. */
+const MOST_LEVELS = 8;
 const NUMBER_WAIT_MS = 6_000;
 
 const hash = (value: unknown) =>
@@ -553,7 +561,35 @@ export type NewIssue = {
   startDate: string | null;
   dueDate: string | null;
   parent: Issue | null;
+  /** Left out, it is the parent's, as in the app. */
+  cycleId?: string | null;
 };
+
+/** What the app's own picker doesn't offer; the automation would take it off again. */
+async function mayLieUnder(
+  ctx: BotContext,
+  yard: Yard,
+  parent: Issue,
+  project: Project,
+  issue?: Issue,
+) {
+  if (!project.features.subIssues)
+    throw new Refusal(`${project.key} has no sub-issues.`);
+  if (parent.project.id !== project.id || parent.state.archivedAt)
+    throw new Refusal(
+      `${parent.key} can't have this as a sub-issue: it has to be in ${project.key} too, and not archived.`,
+    );
+  const above = await levelsAbove(ctx, yard, parent);
+  if (issue && above.includes(issue.id))
+    throw new Refusal(
+      `${parent.key} can't have ${issue.key} as a sub-issue: it is ${issue.key} itself, or lies under it.`,
+    );
+  const below = issue ? await levelsBelow(ctx, yard, issue) : 1;
+  if (above.length + below > MOST_LEVELS)
+    throw new Refusal(
+      `${parent.key} can't have this as a sub-issue: there would be more than ${MOST_LEVELS} levels.`,
+    );
+}
 
 function projectFor(yard: Yard, ref: unknown): Project {
   if (str(ref)) return projectIn(yard, str(ref));
@@ -580,12 +616,7 @@ async function newIssueFrom(
   const parent = str(args.parent)
     ? await issueIn(ctx, yard, str(args.parent))
     : null;
-  if (parent && !project.features.subIssues)
-    throw new Refusal(`${project.key} has no sub-issues.`);
-  if (parent && (parent.project.id !== project.id || parent.state.archivedAt))
-    throw new Refusal(
-      `${parent.key} can't have this as a sub-issue: it has to be in ${project.key} too, and not archived.`,
-    );
+  if (parent) await mayLieUnder(ctx, yard, parent, project);
   const assignees = await membersIn(ctx, yard, strings(args.assignees));
   if (assignees.length > ASSIGNEE_MAX)
     throw new Refusal(`An issue can have up to ${ASSIGNEE_MAX} assignees.`);
@@ -604,8 +635,14 @@ async function newIssueFrom(
     startDate,
     dueDate,
     parent,
+    cycleId: str(args.cycle)
+      ? cycleIn(project, str(args.cycle)).id
+      : (parent?.state.cycleId ?? null),
   };
 }
+
+const cycleName = (project: Project, id: string | null | undefined) =>
+  project.cycles.find((cycle) => cycle.id === id)?.name ?? "";
 
 /** Which of its fields a card names, in the words of the app. */
 function fieldsOf(issue: NewIssue, name: (address: string) => string) {
@@ -617,6 +654,7 @@ function fieldsOf(issue: NewIssue, name: (address: string) => string) {
     ["Labels", labels.map((label) => label.name).join(", ")],
     ["Start", issue.startDate ?? ""],
     ["Due", issue.dueDate ?? ""],
+    ["Cycle", cycleName(issue.project, issue.cycleId)],
     ["Sub-issue of", parent ? `${parent.key} ${parent.state.title}` : ""],
   ].filter(([, value]) => value !== "");
 }
@@ -626,13 +664,14 @@ const publishes = ({ repositories }: Project) =>
     (one) =>
       one.isDefault && one.syncMode === "TWO_WAY" && one.publishNewIssues,
   );
-const NOT_PUBLISHED = "Not published there; a member can do that in Issueyard";
+const NOT_PUBLISHED = "Not published; a member can do that in Issueyard";
 
 const basisOf = (issue: NewIssue) => [
   issue.project.id,
   issue.status.id,
   issue.assignees,
   issue.labels.map(({ id }) => id),
+  issue.cycleId,
   issue.parent && [
     issue.parent.id,
     issue.parent.state.cycleId,
@@ -667,9 +706,19 @@ async function addAll(
     );
   }
   const added = await numbered(ctx, yard, ids);
-  const waiting = added.filter(({ state }) => state.number == null).length;
+  const { text, isWhole } = addedSaid(ids, added);
+  return {
+    text,
+    documents: added.map(named),
+    ...(isWhole ? {} : { follow: { ids } }),
+  };
+}
+
+function addedSaid(ids: readonly string[], added: readonly Issue[]) {
+  const waiting =
+    ids.length - added.filter(({ state }) => state.number != null).length;
   const text = [
-    added.length === 1
+    ids.length === 1 && added.length === 1
       ? `Added as ${added[0].key}: ${added[0].state.title}.`
       : `Added ${ids.length} issues: ${added.map(({ key }) => key).join(", ")}.`,
     ...(waiting > 0
@@ -677,8 +726,25 @@ async function addAll(
           `${waiting === 1 ? "The number" : "Some numbers"} will still come: Issueyard gives them a moment later.`,
         ]
       : []),
+    ...(added.some(({ project }) => publishes(project))
+      ? ["It isn't on GitHub: a member can publish it in Issueyard."]
+      : []),
   ].join(" ");
-  return { text, documents: added.map(named) };
+  return { text, isWhole: waiting === 0 };
+}
+
+/** Whether issues that were added have their numbers by now. */
+async function numbersCame(what: unknown, given: BotContext): Promise<Reached> {
+  const ctx = afresh(given);
+  needs(ctx, PROJECT, ISSUE);
+  const yard = await yardOf(ctx);
+  const ids = strings((what as { ids?: unknown }).ids);
+  const issues = await Promise.all(ids.map((id) => issueById(ctx, yard, id)));
+  const { text, isWhole } = addedSaid(
+    ids,
+    issues.filter((issue) => issue !== undefined),
+  );
+  return { state: isWhole ? "WELL" : "WAITING", text };
 }
 
 export async function addOne(
@@ -717,7 +783,10 @@ export async function addOne(
       dueDate: issue.dueDate,
       parentId: parent?.id ?? null,
       // A sub-issue starts in its parent's, as in the app.
-      cycleId: parent?.state.cycleId ?? null,
+      cycleId:
+        issue.cycleId === undefined
+          ? (parent?.state.cycleId ?? null)
+          : issue.cycleId,
       initiativeId: parent?.state.initiativeId ?? null,
       createdBy,
       at: new Date().toISOString(),
@@ -730,13 +799,20 @@ export async function addOne(
 
 const NEW_ISSUE = {
   title: text("One line that says what it is about"),
-  description: text("Markdown; what was said, nothing made up"),
-  status: text("A status of the project; its usual first one if left out"),
-  priority: { type: "string", enum: PRIORITIES },
-  assignees: list("Names of members"),
-  labels: list("Labels of the project"),
-  start_date: text("YYYY-MM-DD"),
-  due_date: text("YYYY-MM-DD"),
+  description: text(
+    "Markdown: what was said, with steps, links and names, and nothing made up",
+  ),
+  status: text("Only if said; else the project's usual first one"),
+  priority: {
+    type: "string",
+    enum: PRIORITIES,
+    description: "Only if said",
+  },
+  assignees: list("Names of members, only if said who does it"),
+  labels: list("Labels the project has, if one clearly fits"),
+  start_date: text("YYYY-MM-DD, only if said"),
+  due_date: text("YYYY-MM-DD, only if said"),
+  cycle: text("A cycle by name, or active; only if said"),
   parent: text("The key of the issue that this is a part of"),
 };
 const WHICH_PROJECT = text("Key or name of the project; ask if it isn't clear");
@@ -747,10 +823,11 @@ const addIssue: Kind = {
   label: "Add an issue",
   about: "A new issue in a project, with its status, people, labels and dates.",
   description:
-    "Adds one issue. Search first whether it is there already. Give only what was said.",
+    "Adds one issue. First search whether it is there already, and look at issueyard_project for its labels and statuses. Only the title and the project are needed: don't ask for the rest, but give all that was said.",
   parameters: parameters({ project: WHICH_PROJECT, ...NEW_ISSUE }, ["title"]),
   careful: false,
   least: "MEMBER",
+  follow: numbersCame,
   work: async (args, ctx, yard) => {
     const issue = await newIssueFrom(args, ctx, yard);
     const name = await namesFor(ctx, yard);
@@ -777,7 +854,7 @@ const addIssues: Kind = {
   name: "issueyard_add_issues",
   label: "Add several issues",
   about: `Up to ${MOST_ISSUES} new issues at once, such as from a list somebody pasted.`,
-  description: `Adds up to ${MOST_ISSUES} issues at once, on one card. For a list, use this and not one call for each.`,
+  description: `Adds up to ${MOST_ISSUES} issues at once, on one card. For a list, use this and not one call for each. Each issue takes the same as in issueyard_add_issue; search first for those that may be there already.`,
   parameters: parameters(
     {
       project: WHICH_PROJECT,
@@ -791,6 +868,7 @@ const addIssues: Kind = {
   ),
   careful: false,
   least: "MEMBER",
+  follow: numbersCame,
   work: async (args, ctx, yard) => {
     const given = Array.isArray(args.issues) ? (args.issues as Values[]) : [];
     if (given.length === 0 || given.length > MOST_ISSUES)
@@ -841,15 +919,18 @@ const addIssues: Kind = {
 const NOTHING_TO_DO = (key: string) =>
   new Refusal(`${key} is like that already, so there is nothing to change.`);
 
+const isClosed = (status?: StatusRecord) =>
+  status?.category === "COMPLETED" || status?.category === "CANCELED";
+
 const isGone = (value: unknown) => /^(none|no|remove)$/i.test(str(value));
 
 const updateIssue: Kind = {
   name: "issueyard_update_issue",
   label: "Change an issue",
   about:
-    "Its status, also to close it, and its title, priority, people, labels and dates.",
+    "Its status, also to close it, and its title, priority, people, labels, dates, cycle and parent.",
   description:
-    "Changes fields of an issue. To close it, set a completed or canceled status. Give only the fields that change.",
+    "Changes fields of an issue. Read it first with issueyard_issue. To close it, set a completed status if the work is done and a canceled one if it won't be done; ask if that isn't clear. Give only the fields that change.",
   parameters: parameters(
     {
       issue: WHICH_ISSUE,
@@ -862,6 +943,8 @@ const updateIssue: Kind = {
       remove_labels: list("Labels of the project"),
       start_date: text("YYYY-MM-DD, or none"),
       due_date: text("YYYY-MM-DD, or none"),
+      cycle: text("A cycle by name, or active, or none"),
+      parent: text("The key of the issue that it is a part of, or none"),
     },
     ["issue"],
   ),
@@ -982,17 +1065,71 @@ const updateIssue: Kind = {
     if (starts || ends)
       makers.push((at) => actions.setDates({ startDate, dueDate, at }));
 
+    const cycleId = isGone(args.cycle)
+      ? null
+      : str(args.cycle)
+        ? cycleIn(project, str(args.cycle)).id
+        : (state.cycleId ?? null);
+    if (cycleId !== (state.cycleId ?? null)) {
+      differs(
+        "cycle",
+        "Cycle",
+        cycleName(project, state.cycleId),
+        cycleName(project, cycleId),
+      );
+      makers.push((at) => actions.setCycle({ cycleId, at }));
+    }
+
+    const parent =
+      str(args.parent) && !isGone(args.parent)
+        ? await issueIn(ctx, yard, str(args.parent))
+        : null;
+    const parentId = str(args.parent)
+      ? (parent?.id ?? null)
+      : (state.parentId ?? null);
+    if (parentId !== (state.parentId ?? null)) {
+      if (parent) await mayLieUnder(ctx, yard, parent, project, issue);
+      const old = state.parentId
+        ? await issueById(ctx, yard, state.parentId)
+        : undefined;
+      const said = (one: Issue | null | undefined) =>
+        one ? `${one.key} ${one.state.title}` : "";
+      differs("parent", "Sub-issue of", said(old), said(parent));
+      makers.push((at) => actions.setParent({ parentId, at }));
+    }
+
     if (makers.length === 0) throw NOTHING_TO_DO(key);
     notOnGitHub(
       issue,
       [...new Set(fields)],
       isMoved ? status : statusOf(issue),
     );
+    // The project's own setting; the Switchboard does it a moment later.
+    const closesOthers =
+      isMoved &&
+      isClosed(status) &&
+      !isClosed(statusOf(issue)) &&
+      project.automation.closeChildrenWhenParentCloses &&
+      (await levelsBelow(ctx, yard, issue)) > 1;
     return {
       title: cardTitle(`Change ${key} `, state.title),
-      lines: [{ label: "Issue", after: `${key} ${state.title}` }, ...lines],
+      lines: [
+        { label: "Issue", after: `${key} ${state.title}` },
+        ...lines,
+        ...(closesOthers
+          ? [{ label: "Then", after: "Its open sub-issues are closed too" }]
+          : []),
+      ],
       on: issue,
-      from: [status?.id, added, removed, plusLabels, minusLabels],
+      from: [
+        status?.id,
+        added,
+        removed,
+        plusLabels,
+        minusLabels,
+        cycleId,
+        parentId,
+      ],
       carryOut: async (change) => {
         const at = new Date().toISOString();
         const sortKey = isMoved
@@ -1077,11 +1214,15 @@ const addComment: Kind = {
   label: "Comment on an issue",
   about: "A comment that says who asked for it and that a bot wrote it.",
   description:
-    "Adds a comment to an issue. Who asked for it is put under it by itself.",
-  parameters: parameters({ issue: WHICH_ISSUE, comment: text("Markdown") }, [
-    "issue",
-    "comment",
-  ]),
+    "Adds a comment to an issue. Who asked for it is put under it by itself. A name in the text alone tells nobody: give those who shall read it in mention.",
+  parameters: parameters(
+    {
+      issue: WHICH_ISSUE,
+      comment: text("Markdown, in the words of who asked"),
+      mention: list("Names of members who shall be told of it"),
+    },
+    ["issue", "comment"],
+  ),
   careful: false,
   least: "GUEST",
   work: async (args, ctx, yard) => {
@@ -1092,6 +1233,17 @@ const addComment: Kind = {
     if (comment.length > MOST_COMMENT)
       throw new Refusal("That is too long for a comment.");
     const { key, state } = issue;
+    const told = await membersIn(ctx, yard, strings(args.mention));
+    if (told.length > MOST_MENTIONED)
+      throw new Refusal(
+        `A comment can mention up to ${MOST_MENTIONED} members here.`,
+      );
+    const name = await namesFor(ctx, yard);
+    // As the app's own editor writes them.
+    const mentions = told.map(
+      ({ address }) =>
+        `[@${plainName(name(address)).replace(/[()]/g, "")}](mention:${address})`,
+    );
     // What the Switchboard signs doesn't reach GitHub, so it doesn't look so.
     const internal = state.github?.tracking === "TRACKED";
     return {
@@ -1099,14 +1251,26 @@ const addComment: Kind = {
       lines: [
         { label: "Issue", after: `${key} ${state.title}` },
         ...pieces("Comment", comment),
+        ...(told.length > 0
+          ? [
+              {
+                label: "Mentions",
+                after: told.map(({ address }) => name(address)).join(", "),
+              },
+            ]
+          : []),
         { label: "Under it", after: "Who asked, and the name of the bot" },
         ...(internal ? [{ label: "GitHub", after: "Stays in Issueyard" }] : []),
       ],
       on: issue,
-      from: internal,
+      from: [internal, told.map(({ address }) => address)],
       carryOut: async (change) => {
         const asker = plainName(change.by.asker);
-        const signed = `${comment}\n\n— ${asker}, ${throughBot(change)}`;
+        const signed = [
+          ...(mentions.length > 0 ? [mentions.join(" ")] : []),
+          comment,
+          `— ${asker}, ${throughBot(change)}`,
+        ].join("\n\n");
         await send(change, issue.id, "change", [
           IssueModel.actions.addComment({
             id: idFrom(change.changeId, "comment"),
@@ -1117,7 +1281,10 @@ const addComment: Kind = {
             at: new Date().toISOString(),
           }),
         ]);
-        return { text: `Commented on ${key}.`, documents: [named(issue)] };
+        return {
+          text: `Commented on ${key}.${internal ? " It stays in Issueyard and isn't on GitHub." : ""}`,
+          documents: [named(issue)],
+        };
       },
     };
   },
@@ -1130,11 +1297,21 @@ const RELATIONS = {
   duplicate_of: { kind: "DUPLICATES", label: "Duplicate of", isTurned: false },
 } as const;
 
+/** Where the app puts an issue that it closes as a duplicate. */
+const duplicateStatus = (project: Project) =>
+  (
+    project.statuses.find(
+      ({ category, closeReason }) =>
+        category === "CANCELED" && closeReason === "DUPLICATE",
+    ) ?? statusIn(project, "canceled")
+  ).name;
+
 const relateIssues: Kind = {
   name: "issueyard_relate_issues",
   label: "Relate two issues",
   about: "One blocks the other, is a duplicate of it or has to do with it.",
-  description: "Relates an issue to another one.",
+  description:
+    "Relates an issue to another one. It closes neither: a duplicate that shall be closed needs issueyard_update_issue as well. Taking a relation away is done in Issueyard.",
   parameters: parameters(
     {
       issue: WHICH_ISSUE,
@@ -1182,11 +1359,16 @@ const relateIssues: Kind = {
             at: new Date().toISOString(),
           }),
         ]);
-        return {
-          text: `Done: ${issue.key} is now ${label.toLowerCase()} ${other.key}.`.replace(
+        const said =
+          `Done: ${issue.key} is now ${label.toLowerCase()} ${other.key}.`.replace(
             "is now blocks",
             "now blocks",
-          ),
+          );
+        return {
+          text:
+            how === "duplicate_of" && !isClosed(statusOf(issue))
+              ? `${said} ${issue.key} is still open: closing it as a duplicate is a change of its own, to the status ${duplicateStatus(issue.project)}.`
+              : said,
           documents: [named(issue), named(other)],
         };
       },
@@ -1255,7 +1437,7 @@ async function carriedOut(
   kind: Kind,
   todo: Todo,
   given: ChangeContext,
-): Promise<Answer> {
+): Promise<Done> {
   const ctx = { ...afresh(given), writer: throughChat(given) };
   needs(ctx, PROJECT, ISSUE);
   const yard = await yardOf(ctx);
@@ -1278,6 +1460,7 @@ async function carriedOut(
 
 export const CHANGES: BotChange[] = KINDS.map((kind) => {
   const { name, label, about, description, parameters: takes, careful } = kind;
+  const { follow } = kind;
   return {
     name,
     label,
@@ -1287,5 +1470,6 @@ export const CHANGES: BotChange[] = KINDS.map((kind) => {
     careful,
     plan: (args, ctx) => planned(kind, args, ctx),
     run: (todo, ctx) => carriedOut(kind, todo as Todo, ctx),
+    ...(follow ? { follow } : {}),
   };
 });

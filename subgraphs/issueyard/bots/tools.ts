@@ -89,6 +89,22 @@ export const labelsIn = (project: Project, names: readonly string[]) =>
     return label;
   });
 
+/** One that the app's picker offers: active or still to come. */
+export function cycleIn(project: Project, ref: string) {
+  const cycles = project.features.cycles ? cycleLines(project) : [];
+  const lower = ref.toLowerCase();
+  const found = cycles.filter(({ name }) => name.toLowerCase() === lower);
+  const meant =
+    found.length === 0 && /^(active|current)$/.test(lower)
+      ? cycles.filter(({ state }) => state === "active")
+      : found;
+  if (meant.length !== 1)
+    throw new Refusal(
+      `${meant.length === 0 ? "There is no" : "There is more than one"} cycle “${ref}” in ${project.key} that is active or still to come. There are: ${cycles.map(({ name, state }) => `${name} (${state})`).join(", ") || "none"}.`,
+    );
+  return meant[0];
+}
+
 export function statusIn(project: Project, ref: string) {
   const status = resolveStatus(project, ref);
   if ("code" in status)

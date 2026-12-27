@@ -47,6 +47,12 @@ export type Answer = {
   documents: { id: string; title: string }[];
 };
 
+/** What `run` gives back; with `follow` where Issueyard goes on by itself. */
+export type Done = Answer & { follow?: unknown };
+
+/** How far that got: WAITING until it is over, well or not. */
+export type Reached = { state: "WAITING" | "WELL" | "STUCK"; text: string };
+
 export type BotTool = {
   name: string;
   description: string;
@@ -77,7 +83,9 @@ export type BotChange = {
   /** Somebody always has to say yes, whatever an admin allowed. */
   careful: boolean;
   plan(args: Values, ctx: BotContext): Promise<Plan>;
-  run(todo: unknown, ctx: ChangeContext): Promise<Answer>;
+  run(todo: unknown, ctx: ChangeContext): Promise<Done>;
+  /** Asked again and again for a few minutes with what `run` left; reads only. An older Power Chat never asks. */
+  follow?(what: unknown, ctx: BotContext): Promise<Reached>;
 };
 
 export type StoredRecord = {
