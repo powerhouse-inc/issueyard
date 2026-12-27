@@ -43,10 +43,12 @@ import {
   type Role,
   type WorkspaceState,
 } from "./admin.js";
-import { fail, forbidden, notFound } from "./errors.js";
+import { fail, forbidden, invalid, limit, notFound } from "./errors.js";
 import { syncOwnedNow } from "./roster-sync.js";
 import { serialized } from "./serialized.js";
 import type {
+  AddedMemberRow,
+  AddMembersArgs,
   MembershipStatusRow,
   OwnerMembershipRow,
   SetRoleArgs,
@@ -204,7 +206,9 @@ export async function membershipStatus(
 /**
  * Moves an address between the role rosters and the restricted project
  * rosters. Only an owner makes or unmakes an owner, and the last owner stays.
- * An address in no roster joins with a profile and a unique handle.
+ * An address in no roster joins with a profile and a unique handle. Someone
+ * `addMembers` added, who hasn't come yet, gets the new role and still no
+ * profile.
  */
 export function setRole(
   context: AdminContext,
@@ -256,7 +260,12 @@ async function changeRole(
         roster.remove(address),
       ]);
   }
-  if (!state.members.some((member) => member.address.toLowerCase() === address))
+  // Someone who holds a role and has no profile was added by address and
+  // hasn't come yet. `openDrive` writes the profile when they do.
+  if (
+    !current &&
+    !state.members.some((member) => member.address.toLowerCase() === address)
+  )
     await run(context, input.workspaceId, [
       Workspace.actions.upsertMemberProfile({
         profile: await newMemberProfile(context, state.members, address),
@@ -294,6 +303,90 @@ async function changeRole(
     await driveOf(context, input.workspaceId),
   );
   return input.role;
+}
+
+const WALLET_ADDRESS = /^0x[0-9a-f]{40}$/;
+
+/** How many addresses one `addMembers` call takes. */
+export const ADD_MEMBERS_MAX = 50;
+
+/**
+ * Adds addresses to a role before their people have come (04 "Adding people
+ * by address"). The roster gets them, and roster sync gives them the drive
+ * with what the role allows, in that order: nobody has the drive without a
+ * role. They get no profile: `openDrive` writes it when they come, and until
+ * then a role without a profile is how the list tells who hasn't come. An
+ * address that already holds a role keeps it. The sync runs every time, so
+ * adding again finishes what a failure left.
+ */
+export function addMembers(
+  context: AdminContext,
+  input: AddMembersArgs,
+): Promise<AddedMemberRow[]> {
+  return serialized(input.workspaceId, () => addAll(context, input));
+}
+
+async function addAll(
+  context: AdminContext,
+  input: AddMembersArgs,
+): Promise<AddedMemberRow[]> {
+  const { state, role: caller } = await requireLive(
+    context,
+    input.workspaceId,
+    "ADMIN",
+  );
+  await requireServer(context);
+  await requireAssignableRole(context, input.role);
+  // Nobody gives more than they have: only an owner makes an owner.
+  if (RANK[input.role] > RANK[caller]) forbidden(input.role);
+  const addresses = [
+    ...new Set(input.addresses.map((address) => address.toLowerCase())),
+  ];
+  if (addresses.length === 0)
+    invalid("addresses", "Give at least one wallet address.");
+  limit("addresses", addresses.length, ADD_MEMBERS_MAX);
+  // The scalar takes any text, and a roster would keep it.
+  if (!addresses.every((address) => WALLET_ADDRESS.test(address)))
+    invalid(
+      "addresses",
+      "A wallet address starts with 0x and has 42 characters.",
+    );
+
+  const roles = await rolesOf(context, state);
+  const fresh = addresses.filter((address) => !roles.of(address));
+  if (fresh.length) {
+    const roster = await rosterActions(context);
+    await run(
+      context,
+      state.rosters[ROLE_ROSTER[input.role]],
+      fresh.map((address) => roster.add(address)),
+    );
+    if (isStaff(input.role))
+      for (const entry of restrictedProjects(state)) {
+        const held = await rosterAddresses(context, entry.rosterId!, state);
+        const missing = fresh.filter((address) => !held.includes(address));
+        if (missing.length)
+          await run(
+            context,
+            entry.rosterId!,
+            missing.map((address) => roster.add(address)),
+          );
+      }
+  }
+  await syncOwnedNow(
+    context,
+    input.workspaceId,
+    await driveOf(context, input.workspaceId),
+  );
+  const here = new Set(
+    state.members.map((member) => member.address.toLowerCase()),
+  );
+  return addresses.map((address) => ({
+    address,
+    role: roles.of(address) ?? input.role,
+    added: !roles.of(address),
+    arrived: here.has(address),
+  }));
 }
 
 /** The roles an address holding `role` may still invite: none below ADMIN. */
@@ -451,6 +544,27 @@ export function removeMember(
   return serialized(args.workspaceId, () => removeOne(context, args));
 }
 
+/**
+ * Whether an address without a role still has the drive: a removal that
+ * failed part-way left it, which nothing else marks for somebody who never
+ * came and has no profile. The bots keep theirs.
+ */
+async function stillOnDrive(
+  context: AdminContext,
+  workspaceId: string,
+  state: WorkspaceState,
+  address: string,
+) {
+  if (!context.permissions) return false;
+  const drive = await driveOf(context, workspaceId);
+  return (
+    !!(await context.permissions.getUserPermission(drive, address)) &&
+    !(await rosterAddresses(context, state.rosters.bots, state)).includes(
+      address,
+    )
+  );
+}
+
 async function removeOne(
   context: AdminContext,
   args: { workspaceId: string; address: string },
@@ -464,9 +578,10 @@ async function removeOne(
   const address = args.address.toLowerCase();
   const roles = await rolesOf(context, state);
   const target = roles.of(address);
-  const unfinished = state.members.some(
-    (member) => member.address.toLowerCase() === address,
-  );
+  const unfinished =
+    state.members.some((member) => member.address.toLowerCase() === address) ||
+    (!target &&
+      (await stillOnDrive(context, args.workspaceId, state, address)));
   if (!target && !unfinished)
     fail("MEMBER_NOT_FOUND", "This address isn't a member of the workspace.");
   if (target === "OWNER" && caller !== "OWNER") forbidden("OWNER");

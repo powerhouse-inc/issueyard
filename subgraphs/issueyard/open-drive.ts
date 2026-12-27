@@ -226,6 +226,35 @@ async function giveIcon(context: AdminContext, driveId: string) {
   }
 }
 
+/**
+ * The profile of someone a role roster holds and the workspace doesn't know
+ * yet: they joined just now, or were added by address (`addMembers`) and
+ * come for the first time.
+ */
+async function arrive(
+  context: AdminContext,
+  found: { id: string; state: WorkspaceState },
+  displayName: string | null,
+): Promise<void> {
+  if (
+    found.state.members.some(
+      (member) => member.address.toLowerCase() === context.caller,
+    )
+  )
+    return;
+  await run(context, found.id, [
+    Workspace.actions.upsertMemberProfile({
+      profile: await newMemberProfile(
+        context,
+        found.state.members,
+        context.caller,
+        displayName,
+      ),
+      at: context.now().toISOString(),
+    }),
+  ]);
+}
+
 async function join(
   context: AdminContext,
   driveId: string,
@@ -240,22 +269,7 @@ async function join(
     found.state.rosters[role === "MEMBER" ? "members" : "guests"],
     [roster.add(context.caller)],
   );
-  if (
-    !found.state.members.some(
-      (member) => member.address.toLowerCase() === context.caller,
-    )
-  )
-    await run(context, found.id, [
-      Workspace.actions.upsertMemberProfile({
-        profile: await newMemberProfile(
-          context,
-          found.state.members,
-          context.caller,
-          displayName,
-        ),
-        at: context.now().toISOString(),
-      }),
-    ]);
+  await arrive(context, found, displayName);
   await syncOwnedNow(context, found.id, driveId);
 }
 
@@ -303,6 +317,9 @@ export async function openDrive(
     if (!role && joins) {
       await join(context, driveId, { id, state }, joins, displayName);
       role = joins;
+    } else if (role) {
+      // Someone who was added by address comes for the first time.
+      await arrive(context, { id, state }, displayName);
     }
     // Someone who joined before their name was known gets it now.
     const member = state.members.find(

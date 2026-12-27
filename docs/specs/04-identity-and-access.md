@@ -302,7 +302,20 @@ Inviting needs an owner that other people can reach, so it needs a hosted owner 
 
 Invites expire after 7 days, admit one acceptance unless the admin set more, and can be revoked (`revokeInvite` on the owner); a spent link says so.
 
-An admin can also add a member directly by address or ENS name. An ENS name is resolved once, and the address is what the admin confirms and the roster records. Connect calls `setRole` on the owner for an address that isn't a member yet, which adds the roster entry and the profile as in step 3. The new member's Connect finds the workspace through `myMemberships` at its next start if it already knows that owner. Otherwise the admin sends the workspace's URL, and opening it runs the same reconciliation.
+An admin can also add a member directly with `setRole` on the owner for an address that isn't a member yet, which adds the roster entry and the profile as in step 3. The new member's Connect finds the workspace through `myMemberships` at its next start if it already knows that owner. Otherwise the admin sends the workspace's URL, and opening it runs the same reconciliation.
+
+### Adding people by address
+
+A workspace that is a drive in somebody's Connect ([18](18-index-api.md#administrative-mutations) `openDrive`) has no invitation links: people get in by the drive's access. There Settings → Members has **Add people**: an owner or an admin enters wallet addresses, one or many, picks a role and adds them. Nobody runs a command on the server for it.
+
+1. Connect calls `addMembers` on the **owner** with the addresses and the role. The owner checks the caller's role from the rosters. Nobody gives more than they have: an admin adds admins, members and guests, and only an owner adds an owner. Up to 50 addresses go in one call.
+2. As the bot, the owner adds each address that holds no role yet to the role's roster, and an owner or an admin to every restricted project's roster. Then it runs roster sync for the workspace, which gives each address the drive with what the role allows. The role always comes first and the drive follows it, so nobody has the drive without a role. If the sync fails, the call fails and the roster keeps the address: the next call for it, and the sync that runs every minute, give the drive.
+3. It writes no `MemberProfile`. An address that holds a role and has no profile is somebody who was **added and isn't here yet**. That state needs no table: Settings → Members reads it from the rosters and the workspace document, lists these addresses apart from the members with "Not here yet", and they turn into members in every open page when they come. Their role can be changed (`setRole`, which leaves them without a profile) and they can be removed (`removeMember`) from there. When their access to the drive can't be ended at once, the call fails, and a second one ends it. Until they come they can't be assigned or mentioned, and the index answers them nothing.
+4. The person signs in and opens the drive. `openDrive` finds their role, writes their profile with the name they go by and a handle derived from it, and answers the role. From then on they are a member like any other.
+
+An address that already holds a role keeps it, whether its person has come or not, and the answer says so: a role changes only in the list. Someone who was removed and is added again starts as added and not here yet. A workspace of the desktop app or of its own site shows no **Add people**: it keeps its invitation links and the lines it had.
+
+What each role gets on the drive where the permission tables hold the roles ([Trusted-team mode](#trusted-team-mode)): a guest reads it, a member writes to it, an owner or an admin also administers it. Where the documents' policies hold the roles, each gets write access to the drive and the policies decide the rest.
 
 ### Leaving a workspace
 
@@ -386,6 +399,8 @@ Criteria about guests, restricted projects and denied operations don't apply to 
 22. [M9] A first run asks for a name before the first workspace and saves it with `setAccountName`, and the creator's `MemberProfile` in the new workspace carries that name and a handle derived from it. An account with no name that opens a workspace is sent to the name step first. A new name reaches each workspace through `setMemberName`, which replaces a handle only when it is the address stand-in and writes nothing when the profile already has the name, and an owner that can't be reached gets it at the next start.
 23. [M9] `acceptInvite` with the account's name writes it to the invitee's `MemberProfile` with a handle derived from it, and an account without a name is asked for one before it joins.
 24. [M9] When the credential runs out with the app open, the login page replaces the app on the same URL, and a desktop sign-in brings back an open dialog with its typed text. A start after the expiry, and one after a sign-out, shows the login page without showing the app first, and signing in opens the page of the URL (`tests/e2e/desktop/session-expiry.e2e.ts`).
+
+25. [M9] In a workspace that is a drive on a server, an owner or an admin adds wallet addresses with a role in Settings → Members, and nobody else can: a member is told why. Only an owner adds an owner. Each address gets the drive with what its role allows and no profile, and the list shows it as not here yet until its person opens the drive, who then has that role and a profile with their name. An address that holds a role keeps it. `removeMember` of someone who hasn't come ends their access to the drive, and they can be added again. When the drive can't be given, the roster keeps the address and a second call gives it; when the roster can't be written, nobody gets the drive.
 
 ## Later
 
