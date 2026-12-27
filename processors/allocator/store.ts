@@ -260,6 +260,21 @@ export function reserveKey(
   });
 }
 
+/** The project that holds a key, in any case; undefined for a free one. */
+export async function keyHolder(
+  db: AllocatorDb,
+  workspaceId: string,
+  key: string,
+): Promise<string | undefined> {
+  const row = await db
+    .selectFrom("key_reservations")
+    .select("project_id")
+    .where("workspace_id", "=", workspaceId)
+    .where("key_ci", "=", key.toLowerCase())
+    .executeTakeFirst();
+  return row?.project_id;
+}
+
 /** Drops a project's key reservation, after a `createProject` that failed. */
 export async function releaseKey(
   db: AllocatorDb,

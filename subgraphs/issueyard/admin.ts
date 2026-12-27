@@ -11,13 +11,16 @@ import type {
 import type { IReactorClient } from "@powerhousedao/reactor";
 import {
   creationActions,
+  deriveDocumentId,
   generateId,
   setGrant,
+  signaturePolicyOf,
   type Action,
   type GlobalStateOf,
   type PHDocument,
 } from "document-model";
 import { GraphQLError } from "graphql";
+import { createHash } from "node:crypto";
 import { Account } from "../../document-models/account/index.js";
 import { accountPolicy } from "../../document-models/account/policy.js";
 import { Project } from "../../document-models/project/index.js";
@@ -847,6 +850,65 @@ async function createProjectDrive(
   return { driveId, rosterId };
 }
 
+/** A request that may be sent again: its id, and when it was made. */
+export type Once = { id: string; at: string };
+
+const ONCE_ID = /^[\w-]{8,64}$/;
+
+/**
+ * Gives a new document the id that the same request gives it again. Workspace
+ * and caller are part of it, so that nobody can choose another document's id.
+ */
+export function onceHeader(
+  document: PHDocument,
+  { id, at }: Once,
+  of: readonly string[],
+): PHDocument {
+  const { header } = document;
+  const hex = createHash("sha256")
+    .update(JSON.stringify([...of, id]))
+    .digest("hex");
+  const nonce = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  const createdAtUtcIso = new Date(at).toISOString();
+  header.createdAtUtcIso = createdAtUtcIso;
+  header.lastModifiedAtUtcIso = createdAtUtcIso;
+  const isDerived = signaturePolicyOf(header) !== "legacy";
+  if (isDerived) header.sig = { ...header.sig, nonce };
+  header.id = isDerived
+    ? deriveDocumentId({
+        documentType: header.documentType,
+        createdAtUtcIso,
+        nonce,
+        protocolVersions: header.protocolVersions ?? {},
+      })
+    : nonce;
+  return document;
+}
+
+/** The project that this request made before; an entry has the request's id. */
+const madeOnce = ({ projects }: WorkspaceState, { id }: Once) => {
+  const entry = projects.find((one) => one.id === id);
+  return entry?.key
+    ? { projectId: entry.projectId, driveId: entry.driveId, key: entry.key }
+    : undefined;
+};
+
+async function madeMeanwhile(
+  context: AdminContext,
+  workspaceId: string,
+  once: Once,
+) {
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    const found = await workspaceOf(context, workspaceId).catch(
+      () => undefined,
+    );
+    const made = found && madeOnce(found.state, once);
+    if (made || Date.now() > deadline) return made;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 /** `createProject`: an owner or admin adds a project to the workspace drive, or to a drive of its own. */
 export async function createProject(
   context: AdminContext,
@@ -857,6 +919,8 @@ export async function createProject(
     restricted?: boolean;
     icon?: string | null;
     color?: string | null;
+    /** The same request again finds what the first one made, or ends it. */
+    once?: Once | null;
   },
 ) {
   const { state: workspace, document } = await requireRole(
@@ -885,17 +949,37 @@ export async function createProject(
       "RESTRICTED_UNAVAILABLE",
       "Restricted projects aren't available in trusted-team mode.",
     );
+  const once = input.once ?? null;
+  if (once) {
+    if (restricted)
+      fail("INVALID_INPUT", "Only an open project can be asked for once.");
+    if (!ONCE_ID.test(once.id) || Number.isNaN(Date.parse(once.at)))
+      fail("INVALID_INPUT", "That names no request.");
+    const made = madeOnce(workspace, once);
+    if (made) return made;
+  }
   const bot = await requireServer(context);
   const workspaceDrive = await driveOf(context, document.header.id);
   const policy = projectPolicy(workspace.rosters, bot);
   const project = await draft(context, "issueyard/project", name, policy);
+  if (once)
+    onceHeader(project, once, ["project", input.workspaceId, context.caller]);
   const projectId = project.header.id;
+  // What the first request left when it was stopped before its end.
+  const left = once
+    ? await context.botRead.get(projectId).catch(() => undefined)
+    : undefined;
+  const isBegun = Boolean(
+    (left?.state as unknown as { global: { name: string } } | undefined)?.global
+      .name,
+  );
   await reserve(input.workspaceId, input.key, projectId);
   if (input.key !== input.key.toUpperCase()) {
     await releaseKey(input.workspaceId, projectId);
     validKey(input.key);
   }
   let ownDrive: string | undefined;
+  let isMine = !once;
   try {
     let driveId = workspaceDrive;
     let rosterId: string | null = null;
@@ -904,7 +988,10 @@ export async function createProject(
       ownDrive = driveId = created.driveId;
       rosterId = created.rosterId;
     }
-    await addTo(context, driveId, project);
+    if (!left) {
+      await addTo(context, driveId, project);
+      isMine = true;
+    }
     const statuses = DEFAULT_STATUSES.map(
       ([statusName, category, color, isDefault, closeReason, collapsed]) => ({
         id: context.ids.id(),
@@ -918,7 +1005,7 @@ export async function createProject(
     );
     const byName = (statusName: string) =>
       statuses.find((status) => status.name === statusName)!.id;
-    await run(context, projectId, [
+    const begin = [
       Project.actions.initProject({
         workspaceId: input.workspaceId,
         key: input.key,
@@ -945,12 +1032,13 @@ export async function createProject(
       ...(icon !== null || color !== null
         ? [Project.actions.setProjectDetails({ icon, color, at: at(context) })]
         : []),
-    ]);
+    ];
+    if (!isBegun) await run(context, projectId, begin);
     await adopt(context, projectId, policy);
     await run(context, input.workspaceId, [
       Workspace.actions.registerProject({
         entry: {
-          id: context.ids.id(),
+          id: once?.id ?? context.ids.id(),
           projectId,
           key: restricted ? null : input.key,
           driveId,
@@ -964,6 +1052,12 @@ export async function createProject(
     if (restricted)
       await syncOwnedNow(context, input.workspaceId, workspaceDrive);
   } catch (error) {
+    // The same request on another server may have been faster: then it is made.
+    const made =
+      once && (await madeMeanwhile(context, input.workspaceId, once));
+    if (made) return made;
+    // What another request began isn't this one's to undo.
+    if (!isMine) throw error;
     if (ownDrive)
       await context.clients.write
         .deleteDocument(ownDrive, "cascade" as never)

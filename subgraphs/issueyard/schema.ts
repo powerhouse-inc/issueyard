@@ -341,6 +341,16 @@ export const OpenDriveResult = ph.object("OpenDriveResult", {
     role: ph.ref(Role),
   },
 });
+/** Names one request, so that sending it twice makes one project. */
+export const OnceInput = ph.input("OnceInput", {
+  fields: {
+    id: ph.OID(required),
+    /** When it was first asked for. */
+    at: ph.DateTime(required),
+    /** The version of the client, for one that can't send the header. */
+    client: ph.String(),
+  },
+});
 export const CreateProjectInput = ph.input("CreateProjectInput", {
   fields: {
     workspaceId: ph.PHID(required),
@@ -349,6 +359,7 @@ export const CreateProjectInput = ph.input("CreateProjectInput", {
     restricted: ph.Boolean({ required: true, defaultValue: false }),
     icon: ph.String(),
     color: ph.String(),
+    once: ph.ref(OnceInput),
   },
 });
 export const CreateProjectResult = ph.object("CreateProjectResult", {

@@ -2,8 +2,10 @@ import type { SchemaBuilder } from "@powerhousedao/reactor-api";
 import {
   CLIENT_TOO_OLD_MESSAGE,
   clientTooOld,
+  declaredClientVersion,
   minimumClientVersion,
 } from "../../processors/shared/index.js";
+import { CLIENT_VERSION_HEADER } from "../../packages/agent-client/src/version.js";
 import { fail } from "./errors.js";
 
 type Headers = Parameters<typeof clientTooOld>[0];
@@ -16,12 +18,25 @@ export function requireCurrentClient(headers: Headers | undefined): void {
     });
 }
 
+type Args = { input?: { once?: { client?: string } | null } };
+
+/**
+ * What a call says of its version. One within this process, such as a bot's
+ * through another app, has no headers, so it says it with its request's id.
+ */
+function headersOf(headers: Headers | undefined, args: Args | undefined) {
+  const client = args?.input?.once?.client;
+  return client === undefined || declaredClientVersion(headers) !== undefined
+    ? headers
+    : { [CLIENT_VERSION_HEADER.toLowerCase()]: client };
+}
+
 /**
  * `schema` with one gate over every `mutation` entry built through it, so
  * a mutation added later is gated without its author doing anything.
  */
 export function withClientGate<S>(schema: SchemaBuilder<S>): SchemaBuilder<S> {
-  type Call = { request?: { headers?: Headers } };
+  type Call = { args?: Args; request?: { headers?: Headers } };
   const build = schema.mutation.bind(schema) as unknown as (
     name: string,
     spec: { resolve: (call: Call) => unknown },
@@ -30,7 +45,7 @@ export function withClientGate<S>(schema: SchemaBuilder<S>): SchemaBuilder<S> {
     build(name, {
       ...spec,
       resolve: (call: Call) => {
-        requireCurrentClient(call.request?.headers);
+        requireCurrentClient(headersOf(call.request?.headers, call.args));
         return spec.resolve(call);
       },
     });

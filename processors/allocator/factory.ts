@@ -60,6 +60,15 @@ export async function reserveKey(
   await store.reserveKey(db, workspaceId, key, projectId, new Date());
 }
 
+/** The project that holds a key; of a restricted one, only for who may know. */
+export async function keyHolder(
+  workspaceId: string,
+  key: string,
+): Promise<string | undefined> {
+  const { db } = await allocator();
+  return store.keyHolder(db, workspaceId, key);
+}
+
 export async function releaseKey(
   workspaceId: string,
   projectId: string,
