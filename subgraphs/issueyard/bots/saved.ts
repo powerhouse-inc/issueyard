@@ -203,7 +203,8 @@ export function filtersSaid(
     }
   };
   let isWhole = true;
-  const said = conditions.flatMap(({ field, op, values }) => {
+  const said = conditions.flatMap((one: Partial<Condition> | null) => {
+    const { field = "", op = "", values } = one ?? {};
     const known = (Array.isArray(values) ? values : []).map((value) =>
       valueOf(field, value),
     );

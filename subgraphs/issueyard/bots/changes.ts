@@ -38,6 +38,7 @@ import type {
 } from "../../../processors/agent-gateway/index.js";
 import { workspaceMoving } from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
+import { givenFor } from "./given.js";
 import { savedIn, savedOf } from "./saved.js";
 import {
   Refusal,
@@ -155,6 +156,9 @@ type Todo = {
 const MOST_TITLE = 120;
 export const MOST_IN_A_LINE = 2_000;
 const MOST_PIECES = 10;
+/** Power Chat takes no card with more, and none with a longer change. */
+const MOST_LINES = 30;
+const MOST_TODO = 200_000;
 export const MOST_ISSUES = 25;
 /** An issue takes 20,000 letters; the rest is for who asked. */
 const MOST_COMMENT = 18_000;
@@ -227,6 +231,16 @@ async function wasAllowed(ctx: ChangeContext, yard: Yard, least: Role) {
       `Nothing was changed: ${ctx.by.decided} may not change this in Issueyard, so ${least === "ADMIN" ? "an admin or owner of the workspace" : "somebody else"} has to allow it.`,
     );
 }
+
+/** On one line, and without signs that turn what follows around. */
+export const oneLine = (value: unknown) =>
+  str(value)
+    .replace(/[\p{Cc}\s\u202A-\u202E\u2066-\u2069]+/gu, " ")
+    .trim();
+
+/** Whether there is anything to see in a name. */
+export const isSeen = (name: string) =>
+  /[^\p{C}\p{Z}\p{M}\u{FFFD}]/u.test(name);
 
 export const plainName = (name: string) =>
   name.replace(/[\p{C}\s`*_[\]<>@]+/gu, " ").trim();
@@ -995,7 +1009,7 @@ const addIssues: Kind = {
   least: "MEMBER",
   follow: numbersCame,
   work: async (args, ctx, yard) => {
-    const given = Array.isArray(args.issues) ? (args.issues as Values[]) : [];
+    const given = (args.issues ?? []) as Values[];
     if (given.length === 0 || given.length > MOST_ISSUES)
       throw new Refusal(
         `Between 1 and ${MOST_ISSUES} issues can be added at once.`,
@@ -1589,8 +1603,9 @@ async function workedOut(kind: Kind, args: Values, ctx: Working) {
   return { worked, basis: hash([title, lines, on?.id ?? null, from]) };
 }
 
-async function planned(kind: Kind, args: Values, given: BotContext) {
+async function planned(kind: Kind, asked: Values, given: BotContext) {
   const ctx = afresh(given);
+  const args = givenFor(kind.parameters, asked);
   const { worked, basis } = await workedOut(kind, args, ctx);
   const { title, lines, on, chosen } = worked;
   const todo: Todo = {
@@ -1599,6 +1614,15 @@ async function planned(kind: Kind, args: Values, given: BotContext) {
     at: new Date(ctx.now).toISOString(),
     on: on?.id ?? null,
   };
+  if (
+    lines.length > MOST_LINES ||
+    lines.some(
+      ({ before = "", after }) =>
+        Math.max(before.length, after.length) > MOST_IN_A_LINE,
+    ) ||
+    JSON.stringify(todo).length > MOST_TODO
+  )
+    throw new Refusal("That is too much for one card. Do it in parts.");
   return {
     title,
     lines,

@@ -37,11 +37,13 @@ import {
   basisOf,
   idFrom,
   isGone,
+  isSeen,
   linesOf,
   mayWriteHere,
   newIssueFrom,
   notArchived,
   numbersCame,
+  oneLine,
   pause,
   pieces,
   send,
@@ -83,14 +85,9 @@ const SEEN_WAIT_MS = 6_000;
 export const pageAt = ({ workspace }: Yard, ...path: string[]) =>
   `#/${[workspace.slug, ...path].map(encodeURIComponent).join("/")}`;
 
-export const oneLine = (value: unknown) =>
-  str(value)
-    .replace(/[\p{Cc}\s]+/gu, " ")
-    .trim();
-
 function nameIn(value: unknown): string {
   const name = oneLine(value);
-  if (name.length < 1 || name.length > NAME_MAX)
+  if (!isSeen(name) || name.length > NAME_MAX)
     throw new Refusal(`A project needs a name of up to ${NAME_MAX} letters.`);
   return name;
 }
@@ -105,14 +102,14 @@ function describedIn(value: unknown): string {
 }
 
 function colorIn(value: unknown): string | null {
-  const color = str(value).toLowerCase();
+  const color = isGone(value) ? "" : str(value).toLowerCase();
   if (color && !isHexColor(color))
     throw new Refusal("A color is written like #6b7280.");
   return color || null;
 }
 
 function iconIn(value: unknown): string | null {
-  const icon = oneLine(value);
+  const icon = isGone(value) ? "" : oneLine(value);
   if (icon.length > MOST_ICON)
     throw new Refusal(
       "The icon of a project is an emoji or a few letters here. A picture is chosen in its settings.",
@@ -172,8 +169,10 @@ function labelNamesIn(value: unknown): string[] {
   const names = new Map<string, string>();
   for (const one of strings(value)) {
     const name = oneLine(one);
-    if (name.length > LABEL_NAME_MAX)
-      throw new Refusal(`A label has up to ${LABEL_NAME_MAX} letters.`);
+    if (!isSeen(name) || name.length > LABEL_NAME_MAX)
+      throw new Refusal(
+        `A label needs a name of up to ${LABEL_NAME_MAX} letters.`,
+      );
     if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
   }
   return [...names.values()];
@@ -192,6 +191,8 @@ const newLabels = (names: readonly string[], changeId: string) =>
   );
 
 // ---- A new project ----
+
+const listed = (value: unknown) => (value ?? []) as Values[];
 
 type NewProject = {
   key: string;
@@ -407,14 +408,15 @@ const addProject: Kind = {
       throw noSuchKey(said);
     const key = said || (await keyFor(yard, name));
 
-    const issues = Array.isArray(args.issues) ? (args.issues as Values[]) : [];
+    const issues = listed(args.issues);
     if (issues.length > MOST_FIRST_ISSUES)
       throw new Refusal(
         `A project can start with up to ${MOST_FIRST_ISSUES} issues here. Add the others once it is there.`,
       );
-    const lead = str(args.lead)
-      ? (await memberIn(ctx, yard, str(args.lead))).address
-      : null;
+    const lead =
+      str(args.lead) && !isGone(args.lead)
+        ? (await memberIn(ctx, yard, str(args.lead))).address
+        : null;
     const given: NewProject = {
       key,
       name,
@@ -484,9 +486,6 @@ const featuresIn = (value: unknown): Feature[] =>
       );
     return name as Feature;
   });
-
-const listed = (value: unknown): Values[] =>
-  Array.isArray(value) ? (value as Values[]) : [];
 
 const projectPages = (yard: Yard, { key }: Project) => [
   { label: "Open the project", at: pageAt(yard, key) },
@@ -580,7 +579,7 @@ const updateProject: Kind = {
         after: description,
       });
     }
-    const icon = isGone(args.icon) ? null : iconIn(args.icon);
+    const icon = iconIn(args.icon);
     if (str(args.icon) && icon !== (project.icon ?? null)) {
       details.icon = icon;
       lines.push({
@@ -620,14 +619,21 @@ const updateProject: Kind = {
     const statuses = new Map(project.statuses.map((one) => [one.id, one.name]));
     const freeIn = (names: Map<string, string>, name: string, what: string) => {
       const most = what === "label" ? LABEL_NAME_MAX : STATUS_NAME_MAX;
-      if (name.length < 1 || name.length > most)
+      if (!isSeen(name) || name.length > most)
         throw new Refusal(`A ${what} needs a name of up to ${most} letters.`);
       if ([...names.values()].some((one) => sameName(one, name)))
         throw new Refusal(`${project.key} has a ${what} “${name}” already.`);
     };
+    const renamed = new Set<string>();
     for (const one of listed(args.rename)) {
       const from = oneLine(one.from);
       const to = oneLine(one.to);
+      const which = `${str(one.what)} ${from.toLowerCase()}`;
+      if (renamed.has(which))
+        throw new Refusal(
+          `“${from.slice(0, 80)}” can be renamed only once at a time.`,
+        );
+      renamed.add(which);
       if (one.what === "status") {
         const status = project.statuses.find((it) => sameName(it.name, from));
         if (!status) {
@@ -724,8 +730,6 @@ const updateProject: Kind = {
       throw new Refusal(
         `${project.key} is like that already, so there is nothing to change.`,
       );
-    if (lines.length > 28)
-      throw new Refusal("That is too much for one card. Do it in parts.");
     return {
       title: cardTitle(`Change the project ${project.key} `, project.name),
       lines: [
@@ -797,7 +801,7 @@ const saveCycle: Kind = {
       : undefined;
     const one = project.cycles.find(({ id }) => id === found?.id);
     const name = str(args.name) || !one ? oneLine(args.name) : one.name;
-    if (name.length < 1 || name.length > MOST_CYCLE_NAME)
+    if (!isSeen(name) || name.length > MOST_CYCLE_NAME)
       throw new Refusal(
         `A cycle needs a name of up to ${MOST_CYCLE_NAME} letters.`,
       );

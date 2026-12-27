@@ -120,6 +120,145 @@ afterAll(async () => {
   await tracker?.stop();
 }, 30_000);
 
+describe("whatever a model passes in", () => {
+  /** What each kind takes, so that only what is put into it is wrong. */
+  const FINE: Record<string, Values> = {
+    issueyard_add_issues: { project: "BIL", issues: [{ title: "One" }] },
+    issueyard_move_issue: { issue: "BIL-1", project: "TGT" },
+    issueyard_add_project: { name: "Fine" },
+    issueyard_update_project: { project: "BIL", name: "Other" },
+    issueyard_cycle: {
+      project: "BIL",
+      name: "Fine",
+      start_date: "2040-01-01",
+      end_date: "2040-01-10",
+    },
+    issueyard_initiative: { title: "Fine" },
+    issueyard_save_plan: { issue: "BIL-1", title: "Fine", text: "How" },
+    issueyard_view: { name: "Fine", everybody: true },
+    issueyard_dashboard: { name: "Fine" },
+  };
+  const many = Array.from({ length: 1000 }, (_, nth) => `n${nth}`);
+  const JUNK: unknown[] = [
+    5,
+    true,
+    {},
+    { a: 1 },
+    [],
+    [null],
+    [5],
+    ["x"],
+    "x".repeat(100_000),
+    many,
+    many.map((name) => ({ name, title: name, show: "pulse", what: "label" })),
+  ];
+
+  it("ends in a card or in a sentence", async () => {
+    for (const [name, args] of Object.entries(FINE)) {
+      const { parameters } = offerHere().changes!.find(
+        (one) => one.name === name,
+      )!;
+      const { properties } = parameters as { properties: object };
+      const calls = Object.keys(properties).flatMap((key) =>
+        JUNK.map((value) => ({ key, value })),
+      );
+      for (const { key, value } of calls) {
+        const error = await refusalOf(
+          propose(ctxFor(), name, { ...args, [key]: value }),
+        );
+        if (!error) continue;
+        const of = `${name} ${key} ${JSON.stringify(value).slice(0, 40)}: ${error.message.slice(0, 200)}`;
+        expect(error.name, of).toBe("Error");
+        expect(error.message, of).toMatch(/^[A-Z“][^\n]*[.]$/);
+        expect(error.message, of).not.toContain("another shape");
+        // Power Chat cuts a sentence that is too long, and its end says what to do.
+        expect(error.message.length, of).toBeLessThan(500);
+      }
+    }
+  }, 300_000);
+
+  it("doesn't leave out what it can't read", async () => {
+    const wrong: [string, Values, string][] = [
+      ["issueyard_add_project", { name: "A", issues: "One, two" }, "issues"],
+      ["issueyard_add_project", { name: "A", issues: ["One"] }, "issues"],
+      ["issueyard_dashboard", { name: "A", add: { show: "pulse" } }, "add"],
+      ["issueyard_view", { view: ["A"], name: "B", everybody: true }, "view"],
+      ["issueyard_view", { name: "A", everybody: true, blocked: "x" }, "blo"],
+    ];
+    for (const [name, args, what] of wrong)
+      await expect(propose(ctxFor(), name, args), what).rejects.toThrow(what);
+  });
+
+  it("takes no name that nobody can see, and no signs that turn it around", async () => {
+    for (const name of ["\u200b", "\u2060\ufeff", "\u202e"])
+      for (const [kind, args] of [
+        ["issueyard_add_project", { name, key: "NONE" }],
+        ["issueyard_add_project", { name: "A", labels: [name] }],
+        ["issueyard_initiative", { title: name }],
+        ["issueyard_view", { name, everybody: true }],
+      ] as const)
+        await expect(propose(ctxFor(), kind, args)).rejects.toThrow("name");
+    const { id } = await done("issueyard_initiative", {
+      title: "Up\u202edown \ud800 \u0000end",
+      description: "One\u0000 two \ud800",
+    });
+    const { title, description } = await stateOf<{
+      title: string;
+      description: string;
+    }>(id);
+    expect(title).toBe("Up down \ufffd end");
+    expect(description).toBe("One two \ufffd");
+  });
+
+  it("isn't taken at its word where it means nothing", async () => {
+    const { id } = await done("issueyard_add_project", {
+      name: "Plain",
+      icon: "none",
+      lead: "none",
+      color: "none",
+    });
+    const plain = await stateOf<ProjectState>(id);
+    expect([plain.icon, plain.color, plain.leadAddress]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    // Many models fill in every field, with nothing in most of them.
+    const empty = { status: "", label: "", assignee: "", blocked: false };
+    await done("issueyard_view", {
+      name: "Kept",
+      everybody: true,
+      priority: "high",
+    });
+    const change = await propose(ctxFor(), "issueyard_view", {
+      ...empty,
+      view: "Kept",
+      name: "Still kept",
+    });
+    expect(lineOf(change, "Shows")).toBeUndefined();
+    const plan = await propose(ctxFor(), "issueyard_dashboard", {
+      name: "Counts",
+      add: [
+        { ...empty, show: "issue_count" },
+        { ...empty, show: "burnup" },
+      ],
+    });
+    expect(lineOf(plan, "New on it (1)")).toContain("not completed");
+  });
+
+  it("isn't renamed twice on one card", async () => {
+    await expect(
+      propose(ctxFor(), "issueyard_update_project", {
+        project: "BIL",
+        rename: [
+          { what: "status", from: "Todo", to: "Next" },
+          { what: "status", from: "Todo", to: "Later" },
+        ],
+      }),
+    ).rejects.toThrow("only once");
+  });
+});
+
 describe("asking for a project once", () => {
   const once = (id = generateId()) => ({ id, at: at(), client: "99.0.0" });
 
@@ -227,3 +366,34 @@ describe("asking for a project once", () => {
   });
 });
 
+it("an overview stays whole however much was saved", async () => {
+  const { View } = await import("../../../document-models/view/index.js");
+  const { read, write } = tracker.switchboard.client;
+  for (let nth = 0; nth < 70; nth++) {
+    const document = await read.newDocument("issueyard/view", { name: "V" });
+    const added = await write.drives.addFile(workspace.driveId, document);
+    await added.readable;
+    await run(
+      added.documentId,
+      View.actions.initView({
+        name: `Saved ${nth}`,
+        icon: null,
+        scope: { kind: "WORKSPACE", projectId: null },
+        layout: "BOARD",
+        filters: "{}",
+        display: "{}",
+        private: false,
+        position: nth,
+        at: at(),
+      }),
+    );
+  }
+  const { text, documents } = await look(
+    tracker,
+    ctxFor(),
+    "issueyard_overview",
+  );
+  expect(text).toMatch(/and \d+ more/);
+  expect(text).toContain("Members:");
+  expect(documents.length).toBeLessThan(150);
+}, 120_000);
