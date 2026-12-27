@@ -72,12 +72,19 @@ export async function indexPlan(
   context: PlanIndexContext,
 ): Promise<void> {
   const id = entry.context.documentId;
-  const before = await db
+  let before = await db
     .selectFrom("plans")
-    .select(["head_operation_index", "revision"])
+    .select(["head_operation_index", "filled_head", "revision"])
     .where("id", "=", id)
     .executeTakeFirst();
-  if (before && entry.operation.index <= before.head_operation_index) return;
+  const filled = before && before.filled_head === before.head_operation_index;
+  if (before && filled && entry.operation.index <= before.head_operation_index)
+    return;
+  // The plan is told again from its first operation.
+  if (before && !filled && entry.operation.index === 0) {
+    await deletePlanRows(db, id);
+    before = undefined;
+  }
   const state = globalStateOf<PlanGlobal>(entry);
   if (!state?.issueId) return;
   const { driveId } = context;
@@ -131,6 +138,7 @@ export async function indexPlan(
     open_comment_count: openCommentCount(state.comments ?? []),
     updated_at: state.updatedAt || at.toISOString(),
     head_operation_index: entry.operation.index,
+    filled_head: entry.operation.index,
   };
   await db
     .insertInto("plans")

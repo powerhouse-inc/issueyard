@@ -6,8 +6,11 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
 import type { Kysely } from "kysely";
-import { runRecovery } from "../shared/index.js";
-import { documentViewReader } from "../shared/index.js";
+import {
+  recovery,
+  runRecovery,
+  strictDocumentViewReader,
+} from "../shared/index.js";
 import type { IndexResolver } from "./projection.js";
 import { IssueIndex } from "./processor.js";
 import {
@@ -16,7 +19,7 @@ import {
   upLatency,
   type LatencyDB,
 } from "./query-latency.js";
-import { indexLost, rebuildFromDocuments } from "./rebuild.js";
+import { catchUp, History } from "./history.js";
 import type { DB } from "./schema.js";
 
 type DocumentIndexer = {
@@ -31,24 +34,19 @@ function resolverOf(module: IProcessorHostModule): IndexResolver {
   const indexer = module.getReadModel<DocumentIndexer>("document-indexer");
   return {
     driveOf: async (documentId) => {
-      try {
-        const incoming = await indexer.getIncoming(documentId, [
-          "child",
-          "drive/child",
-        ]);
-        return incoming.results[0]?.sourceId;
-      } catch {
-        return undefined;
-      }
+      const incoming = await indexer.getIncoming(documentId, [
+        "child",
+        "drive/child",
+      ]);
+      return incoming.results[0]?.sourceId;
     },
-    read: documentViewReader(module),
+    read: strictDocumentViewReader(module),
   };
 }
 
 const NAMESPACE = IssueIndex.getNamespace("");
 
 let opened: Promise<IRelationalDb<DB>> | undefined;
-let rebuilt: Promise<void> | undefined;
 /** The store `opened` belongs to: a restart in one process brings a new one. */
 let openedFor: unknown;
 
@@ -71,16 +69,21 @@ export async function indexErrors(documentIds?: readonly string[]) {
   return query.execute();
 }
 
-export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
-  (module: IProcessorHostModule) => async (driveHeader: PHDocumentHeader) => {
+export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
+  module: IProcessorHostModule,
+) => {
+  // The host calls this once each time it loads the package.
+  let history: History | undefined;
+  let pass: ReturnType<typeof recovery> | undefined;
+  return async (driveHeader: PHDocumentHeader) => {
     if (openedFor !== module.relationalDb) {
       openedFor = module.relationalDb;
       opened = undefined;
-      rebuilt = undefined;
       latencyStore = undefined;
     }
     opened ??= module.relationalDb.createNamespace<DB>(NAMESPACE);
     const store = await opened;
+    history ??= new History(store, module.read);
     latencyStore ??= module.relationalDb
       .createNamespace<LatencyDB>(LATENCY_NAMESPACE)
       .then(async (db) => {
@@ -115,27 +118,47 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder =
       store,
       driveHeader.id,
       resolverOf(module),
+      history,
     );
     await processor.initAndUpgrade();
-    // Once per process (02 "Recovery").
-    // In the background: deliveries meanwhile are newer than the state the
-    // rebuild writes, and a row's head index keeps the newer one.
-    rebuilt ??= runRecovery(async () => {
-      if (await indexLost(store, module.read))
-        await rebuildFromDocuments(module.read, processor);
-    }).catch((error: unknown) =>
-      console.warn(`Index rebuild from documents failed: ${String(error)}`),
-    );
+    // Once, whatever the drives (02 "Recovery"). It starts here and not in
+    // the outer function: the host has fixed by now where a new version's
+    // deliveries begin, so no operation falls between the two. In the
+    // background: a delivery meanwhile brings its own document up to date.
+    if (!pass) {
+      pass = recovery(
+        "Bringing the index up to date",
+        () =>
+          runRecovery(() =>
+            catchUp(
+              store,
+              module.read,
+              strictDocumentViewReader(module),
+              processor,
+            ),
+          ),
+        () => openedFor === module.relationalDb,
+      );
+      pass.run().catch(() => undefined);
+    }
+    processor.refill = pass.run;
+    processor.retry = pass.retry;
     return [
       {
         processor,
         filter,
-        startFrom: "beginning",
-        replayState: "exact",
+        // Every version of the package is a new processor to the host, one for
+        // each drive. From the beginning, each would read the whole log of the
+        // Switchboard again, and new operations would wait for the last one.
+        startFrom: "current",
+        // The host lets these go before the replays of other packages, which
+        // can take an hour. The index reads the states itself.
+        replayState: "operations",
         id: "issue-index",
       },
     ];
   };
+};
 
 /**
  * Lookups the automation job reads from the index in this process

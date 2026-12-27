@@ -254,7 +254,7 @@ Issueyard lists every revision from the plan's operation history.
 
 - A revision is an `INIT_PLAN` or a successful `UPDATE_PLAN` that changed the title or body. Failed operations are not revisions; they appear in the [lost-edit banner](#edits-that-lose-after-sync).
 - The body at a revision is `INIT_PLAN`'s body, then each content operation's `body`, or its `edits` applied to the previous body.
-- The `issue-index` processor (registered with `replayState: "exact"`, so a replay carries each operation's own state) stores each revision's title and body in a `plan_revisions` table, so the UI and `iy_plan_history` don't replay operations ([03](03-domain-model.md#index-tables)).
+- The `issue-index` processor (which works out each operation's own state on a replay) stores each revision's title and body in a `plan_revisions` table, so the UI and `iy_plan_history` don't replay operations ([03](03-domain-model.md#index-tables)).
 - The **History** tab lists revisions newest first: number, author ("Claude Code (for Alice)"), time, title if changed, characters added and removed, and "Restored from revision 3" where it applies.
 - Opening a revision shows it rendered and read-only, with **Compare with current** (a line diff) and **Restore this version**.
 - Restore sends `UPDATE_PLAN {expectedRevision, expectedRevisionId, revisionId, title, body, restoredFromRevision}`, with the current revision and its id as expected and a new `revisionId`, and creates a new revision. Nothing is deleted. Review status doesn't change. An archived plan must be restored before restoring a version.

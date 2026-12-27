@@ -153,6 +153,7 @@ export async function indexInitiative(
     target_date: state.targetDate ?? null,
     created_at: state.createdAt,
     head_operation_index: head,
+    filled_head: head,
   };
   await db
     .insertInto("initiatives")

@@ -89,6 +89,7 @@ export interface InitiativesTable {
   created_at: Timestamp;
   drive_id: string;
   head_operation_index: number;
+  filled_head: number | null;
   id: string;
   owner: string | null;
   priority: string;
@@ -123,6 +124,7 @@ export interface ProjectsTable {
   drive_id: string;
   features: Json;
   head_operation_index: number;
+  filled_head: number | null;
   id: string;
   key: string;
   name: string;
@@ -217,6 +219,7 @@ export interface IssuesTable {
   github_state: string | null;
   has_conflict: boolean;
   head_operation_index: number;
+  filled_head: number | null;
   id: string;
   initiative_id: string | null;
   key: string | null;
@@ -287,6 +290,7 @@ export interface PlanRevisionsTable {
 export interface PlansTable {
   drive_id: string;
   head_operation_index: number;
+  filled_head: number | null;
   id: string;
   number: number | null;
   open_comment_count: number;
@@ -304,6 +308,7 @@ export interface WorkspacesTable {
   drive_id: string;
   former_bot_keys: Json;
   head_operation_index: number;
+  filled_head: number | null;
   id: string;
   name: string;
   rosters: Json;

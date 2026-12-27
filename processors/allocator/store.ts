@@ -156,7 +156,22 @@ export function takeNumber(
   return db.transaction().execute(async (trx) => {
     if (claimId !== undefined && !(await claimIn(trx, claimId, now)))
       return null;
-    return takeIn(trx, issueId, projectId, now, null);
+    const taken = await takeIn(trx, issueId, projectId, now, null);
+    if (claimId === undefined && !taken.fresh) {
+      // Without a trigger, the caller saw an issue that has no number: one the
+      // tables call stored is still owed, and the sweep looks at it again.
+      const reopened = await trx
+        .updateTable("issue_numbers")
+        .set({ dispatched_at: null, replaces: null, assigned_at: now })
+        .where("project_id", "=", projectId)
+        .where("number", "=", taken.number)
+        .where("state", "=", "ACTIVE")
+        .where("dispatched_at", "is not", null)
+        .returning("number")
+        .executeTakeFirst();
+      if (reopened) return { ...taken, fresh: true, replaces: null };
+    }
+    return taken;
   });
 }
 
@@ -498,12 +513,26 @@ export async function markMovedOut(
   db: AllocatorDb,
   issueId: string,
   targetProjectId: string,
+  formerNumbers: readonly {
+    projectId: string;
+    number: number;
+    reason: string;
+  }[] = [],
 ): Promise<void> {
+  // Moving away and back leaves a former number in the target project too.
+  const former = formerNumbers
+    .filter((n) => n.projectId === targetProjectId && n.reason === "MOVED")
+    .map((n) => n.number);
   await db
     .updateTable("issue_numbers")
     .set({ state: "MOVED_OUT" })
     .where("issue_id", "=", issueId)
-    .where("project_id", "!=", targetProjectId)
+    .where((eb) =>
+      eb.or([
+        eb("project_id", "!=", targetProjectId),
+        ...(former.length ? [eb("number", "in", former)] : []),
+      ]),
+    )
     .where("state", "=", "ACTIVE")
     .execute();
 }
@@ -731,11 +760,11 @@ export function rebuild(
   now: Date,
 ): Promise<NumberDispatch[]> {
   return db.transaction().execute(async (trx) => {
+    // The counters stay and only go up: a number taken since the documents
+    // were read, or reserved for an issue to come, isn't in the snapshot.
     for (const table of [
-      "project_counters",
       "issue_numbers",
       "plan_numbers",
-      "plan_counters",
       "key_reservations",
       "slug_reservations",
     ] as const)
@@ -765,6 +794,19 @@ export function rebuild(
           floor,
           shown_floor: floor,
         })
+        .onConflict((oc) =>
+          oc.column("project_id").doUpdateSet((eb) => ({
+            next_number: eb.fn("greatest", [
+              eb.ref("project_counters.next_number"),
+              eb.val(number + 1),
+            ]),
+            floor: eb.fn("greatest", [
+              eb.ref("project_counters.floor"),
+              eb.val(floor),
+            ]),
+            shown_floor: floor,
+          })),
+        )
         .execute();
     }
 
@@ -888,6 +930,14 @@ export function rebuild(
       await trx
         .insertInto("plan_counters")
         .values({ issue_id: issueId, next_number: number + 1 })
+        .onConflict((oc) =>
+          oc.column("issue_id").doUpdateSet((eb) => ({
+            next_number: eb.fn("greatest", [
+              eb.ref("plan_counters.next_number"),
+              eb.val(number + 1),
+            ]),
+          })),
+        )
         .execute();
     return repairs;
   });

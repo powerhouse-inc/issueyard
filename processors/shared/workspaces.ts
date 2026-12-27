@@ -8,7 +8,12 @@ import type { RosterIds } from "../../document-models/shared/policy.js";
 import type { BotKeys } from "./operations.js";
 
 export type StoredDocument = {
-  header: { id: string; documentType: string };
+  header: {
+    id: string;
+    documentType: string;
+    /** The next index of each scope. */
+    revision?: Record<string, number>;
+  };
   state: { global: unknown };
 };
 

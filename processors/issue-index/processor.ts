@@ -7,7 +7,13 @@ import {
 import type { OperationWithContext } from "document-model";
 import { messageOf, inTurn } from "../shared/index.js";
 import { up } from "./migrations.js";
-import { NO_RESOLVER, Projection, type IndexResolver } from "./projection.js";
+import {
+  Missing,
+  NO_RESOLVER,
+  Projection,
+  type IndexResolver,
+} from "./projection.js";
+import type { History } from "./history.js";
 import type { DB } from "./schema.js";
 import { analyzeAfter } from "./statistics.js";
 
@@ -53,8 +59,14 @@ async function serially(documentId: string, run: () => Promise<void>) {
  * operation it can't index goes to `index_errors`.
  */
 export class IssueIndex extends RelationalDbProcessor<DB> {
-  private readonly projection: Projection;
+  private readonly resolver: IndexResolver;
   private readonly instanceDrive: string;
+  /** What the index missed while it didn't run; the instances share one. */
+  private readonly history: History | undefined;
+  /** Fills the tables from the documents; the factory sets it. */
+  refill: (() => Promise<void>) | undefined;
+  /** Asks for the same later, after a failed delivery; the factory sets it. */
+  retry: (() => void) | undefined;
 
   constructor(
     namespace: string,
@@ -62,30 +74,140 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
     relationalDb: IRelationalDb<DB>,
     driveId: string,
     resolver: IndexResolver = NO_RESOLVER,
+    history?: History,
   ) {
     super(namespace, filter, relationalDb, driveId);
     this.instanceDrive = driveId;
-    this.projection = new Projection(relationalDb, resolver);
+    this.resolver = resolver;
+    this.history = history;
   }
 
   override async onOperations(
     operations: OperationWithContext[],
   ): Promise<void> {
+    const read = new Set<string>();
     for (const entry of operations) {
-      await serially(entry.context.documentId, async () => {
-        try {
-          const deleted = deletedDocumentId(entry);
-          if (deleted !== undefined)
-            await this.projection.deleteDocument(
-              deleted,
-              entry.context.documentType,
-            );
-          else await this.projection.apply(entry);
-        } catch (error) {
-          await this.recordError(entry, error);
+      const { documentId, documentType, scope } = entry.context;
+      // A replay brings operations without their state (the factory says why).
+      // What the document has says it all, once for each delivery.
+      try {
+        if (
+          this.history &&
+          scope === "global" &&
+          !entry.context.resultingState
+        ) {
+          if (read.has(documentId)) continue;
+          read.add(documentId);
+          await this.bringUpToDate(documentId, documentType);
+          continue;
         }
-      });
+        // The first operation of a document may come before the pass over all
+        // documents reached it (02 "Recovery").
+        await this.write(documentId, entry.operation.id, async () => [
+          ...((await this.history?.before(entry)) ?? []),
+          entry,
+        ]);
+      } catch {
+        this.retry?.();
+      }
     }
+    await this.indexed(operations.length);
+  }
+
+  /** Indexes what a document has and its row doesn't show (02 "Recovery"). */
+  async bringUpToDate(
+    documentId: string,
+    documentType: string,
+  ): Promise<number> {
+    let count = 0;
+    try {
+      count = await this.write(
+        documentId,
+        "",
+        async () =>
+          (await this.history?.missing(documentId, documentType)) ?? [],
+      );
+    } catch (error) {
+      // An issue whose project is gone can't be listed, and no retry helps.
+      if (!(error instanceof Missing)) throw error;
+    }
+    if (count > 0) await this.indexed(count);
+    return count;
+  }
+
+  /** Drops the rows of a document that was deleted while the index didn't run. */
+  async forget(documentId: string, documentType: string): Promise<void> {
+    await serially(documentId, () =>
+      this.recorded(documentId, "", () =>
+        this.together((projection) =>
+          projection.deleteDocument(documentId, documentType),
+        ),
+      ),
+    );
+    await this.indexed(1);
+  }
+
+  /**
+   * Writes operations of one document, the head with everything derived from
+   * it, or nothing. Returns how many there were.
+   */
+  private async write(
+    documentId: string,
+    operationId: string,
+    read: () => Promise<OperationWithContext[]>,
+  ): Promise<number> {
+    let count = 0;
+    await serially(documentId, () =>
+      this.recorded(documentId, operationId, async () => {
+        const entries = await read();
+        count = entries.length;
+        if (count === 0) return;
+        await this.together(async (projection) => {
+          for (const [i, entry] of entries.entries()) {
+            const deleted = deletedDocumentId(entry);
+            try {
+              if (deleted === undefined) await projection.apply(entry);
+              else
+                await projection.deleteDocument(
+                  deleted,
+                  entry.context.documentType,
+                );
+            } catch (error) {
+              // A project the issue has left may be gone for good; the
+              // operations after it still make its rows right.
+              if (!(error instanceof Missing) || i === count - 1) throw error;
+            }
+          }
+        });
+      }),
+    );
+    return count;
+  }
+
+  private together(
+    work: (projection: Projection) => Promise<void>,
+  ): Promise<void> {
+    return this.relationalDb
+      .transaction()
+      .execute((trx) => work(new Projection(trx, this.resolver)));
+  }
+
+  /** Notes a failure in `index_errors` and passes it on. */
+  private async recorded(
+    documentId: string,
+    operationId: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.history?.retry(documentId);
+      await this.recordError(documentId, operationId, error);
+      throw error;
+    }
+  }
+
+  private async indexed(operations: number): Promise<void> {
     for (const listener of listeners) listener();
     try {
       await this.relationalDb
@@ -95,20 +217,21 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
     } catch {
       // Pruning is retried with the next batch.
     }
-    await analyzeAfter(this.relationalDb, operations.length);
+    await analyzeAfter(this.relationalDb, operations);
   }
 
   private async recordError(
-    entry: OperationWithContext,
+    documentId: string,
+    operationId: string,
     error: unknown,
   ): Promise<void> {
     try {
       await this.relationalDb
         .insertInto("index_errors")
         .values({
-          document_id: entry.context.documentId,
+          document_id: documentId,
           drive_id: this.instanceDrive,
-          operation_id: entry.operation.id,
+          operation_id: operationId,
           error: messageOf(error),
           at: new Date(),
         })
@@ -120,6 +243,13 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
 
   onDisconnect(): Promise<void> {
     return Promise.resolve();
+  }
+
+  /** An admin's rerun: the host would replay only what came since the install. */
+  override async clear(): Promise<void> {
+    await super.clear();
+    this.history?.restart();
+    await this.refill?.();
   }
 
   /** One namespace for every drive (02 "Processor instances"). */
