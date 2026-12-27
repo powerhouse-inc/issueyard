@@ -9,8 +9,6 @@ export const embeddedStrings = {
   "embedded.drive.failed.title": "Issueyard couldn't open this drive",
   "embedded.drive.failed.body": "Try again. If it keeps failing, reload.",
   "embedded.drive.failed.drive": "Drive",
-  "embedded.members.drive":
-    "Whoever may edit this drive joins as a member when they open it. Give people access to the drive to add them.",
   "embedded.members.browser":
     "This drive is only in your browser, so nobody else can open it.",
 } as const;

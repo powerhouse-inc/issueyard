@@ -48,6 +48,7 @@ export const atLeast = (role: Role | null, least: Role) =>
   role !== null && ROLE_ORDER.indexOf(role) >= ROLE_ORDER.indexOf(least);
 
 type Rosters = WorkspaceState["rosters"];
+const ROLE_ROSTERS = ["owners", "admins", "members", "guests"] as const;
 type RosterMembers = Partial<Record<keyof Rosters, readonly string[]>>;
 
 /** The highest role whose roster holds `address`, or null. */
@@ -77,6 +78,25 @@ export function roleOf(
   if (holds("members")) return "member";
   if (holds("guests")) return "guest";
   return null;
+}
+
+/**
+ * The addresses that hold a role and have no profile, lowercase and by role
+ * from owner to guest: somebody added them by address and they haven't
+ * opened the workspace yet (04 "Adding people by address").
+ */
+export function addedAddresses(
+  rosters: RosterMembers,
+  members: readonly { address: string }[],
+): string[] {
+  const here = new Set(members.map((member) => member.address.toLowerCase()));
+  const added = new Set<string>();
+  for (const name of ROLE_ROSTERS)
+    for (const address of rosters[name] ?? []) {
+      const lower = address.toLowerCase();
+      if (!here.has(lower)) added.add(lower);
+    }
+  return [...added];
 }
 
 /**
@@ -184,6 +204,8 @@ export type WorkspaceData = {
   role: Role | null;
   /** The role the rosters give `address`. */
   roleFor: (address: string) => Role | null;
+  /** Who was added by address and hasn't opened the workspace yet (`addedAddresses`). */
+  added?: readonly string[];
   /**
    * The project folder ids by project id. Always empty: a workspace drive
    * keeps its documents at the root (02 "createProject"), so new issues go
@@ -242,6 +264,7 @@ export function useWorkspaceData(
       me,
       role: me ? roleFor(me) : null,
       roleFor,
+      added: addedAddresses(rosterMembers, workspace.state.global.members),
       folders: new Map(),
     };
   }, [
@@ -294,8 +317,6 @@ export function useWorkspaceSummary(
     };
   }, [files, workspaceId, workspace, projects, rosterMembers, address]);
 }
-
-const ROLE_ROSTERS = ["owners", "admins", "members", "guests"] as const;
 
 /**
  * The members of each roster that gives a role, kept current as rosters
