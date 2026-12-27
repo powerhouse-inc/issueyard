@@ -121,68 +121,72 @@ afterAll(async () => {
 }, 30_000);
 
 describe("two servers at the same moment", () => {
-  it("both end well, and make one of each", async () => {
-    await done("issueyard_add_issue", { project: "BIL", title: "Top" });
-    await done("issueyard_add_issue", {
-      project: "BIL",
-      title: "Under it",
-      parent: "BIL-1",
-    });
-    const all: [string, Values, number][] = [
-      [
-        "issueyard_add_project",
-        {
-          name: "Both",
-          description: "Once",
-          labels: ["one", "two"],
-          issues: [{ title: "First", labels: ["one"] }, { title: "Second" }],
-        },
-        3,
-      ],
-      ["issueyard_initiative", { title: "Both" }, 1],
-      ["issueyard_view", { name: "Both", everybody: true }, 1],
-      ["issueyard_dashboard", { name: "Both", add: [{ show: "pulse" }] }, 1],
-      [
-        "issueyard_save_plan",
-        { issue: "BIL-1", title: "Both", text: "How" },
-        1,
-      ],
-      ["issueyard_add_issue", { project: "BIL", title: "Both" }, 1],
-      [
-        "issueyard_cycle",
-        {
-          project: "BIL",
-          name: "Both",
-          start_date: "2035-01-01",
-          end_date: "2035-01-14",
-        },
-        0,
-      ],
-      [
-        "issueyard_update_project",
-        { project: "BIL", add_labels: ["Red", "Blue"] },
-        0,
-      ],
-      ["issueyard_move_issue", { issue: "BIL-1", project: "TGT" }, 0],
-    ];
-    for (const [name, args, more] of all) {
-      const isAt = await documentsNow();
-      const plan = await propose(ctxFor(), name, args);
-      const changeId = generateId();
-      const both = await Promise.allSettled(
-        [0, 1].map(() =>
-          carryOut(tracker, ctxFor(), name, plan, changeId, ALICE),
-        ),
-      );
-      expect(
-        both.map((one) =>
-          one.status === "fulfilled" ? "well" : String(one.reason),
-        ),
-        name,
-      ).toEqual(["well", "well"]);
-      expect(await documentsNow(), name).toBe(isAt + more);
-    }
-  }, 120_000);
+  it(
+    "both end well, and make one of each",
+    { tags: ["slow"], timeout: 120_000 },
+    async () => {
+      await done("issueyard_add_issue", { project: "BIL", title: "Top" });
+      await done("issueyard_add_issue", {
+        project: "BIL",
+        title: "Under it",
+        parent: "BIL-1",
+      });
+      const all: [string, Values, number][] = [
+        [
+          "issueyard_add_project",
+          {
+            name: "Both",
+            description: "Once",
+            labels: ["one", "two"],
+            issues: [{ title: "First", labels: ["one"] }, { title: "Second" }],
+          },
+          3,
+        ],
+        ["issueyard_initiative", { title: "Both" }, 1],
+        ["issueyard_view", { name: "Both", everybody: true }, 1],
+        ["issueyard_dashboard", { name: "Both", add: [{ show: "pulse" }] }, 1],
+        [
+          "issueyard_save_plan",
+          { issue: "BIL-1", title: "Both", text: "How" },
+          1,
+        ],
+        ["issueyard_add_issue", { project: "BIL", title: "Both" }, 1],
+        [
+          "issueyard_cycle",
+          {
+            project: "BIL",
+            name: "Both",
+            start_date: "2035-01-01",
+            end_date: "2035-01-14",
+          },
+          0,
+        ],
+        [
+          "issueyard_update_project",
+          { project: "BIL", add_labels: ["Red", "Blue"] },
+          0,
+        ],
+        ["issueyard_move_issue", { issue: "BIL-1", project: "TGT" }, 0],
+      ];
+      for (const [name, args, more] of all) {
+        const isAt = await documentsNow();
+        const plan = await propose(ctxFor(), name, args);
+        const changeId = generateId();
+        const both = await Promise.allSettled(
+          [0, 1].map(() =>
+            carryOut(tracker, ctxFor(), name, plan, changeId, ALICE),
+          ),
+        );
+        expect(
+          both.map((one) =>
+            one.status === "fulfilled" ? "well" : String(one.reason),
+          ),
+          name,
+        ).toEqual(["well", "well"]);
+        expect(await documentsNow(), name).toBe(isAt + more);
+      }
+    },
+  );
 });
 
 describe("whatever a model passes in", () => {
@@ -218,29 +222,33 @@ describe("whatever a model passes in", () => {
     many.map((name) => ({ name, title: name, show: "pulse", what: "label" })),
   ];
 
-  it("ends in a card or in a sentence", async () => {
-    for (const [name, args] of Object.entries(FINE)) {
-      const { parameters } = offerHere().changes!.find(
-        (one) => one.name === name,
-      )!;
-      const { properties } = parameters as { properties: object };
-      const calls = Object.keys(properties).flatMap((key) =>
-        JUNK.map((value) => ({ key, value })),
-      );
-      for (const { key, value } of calls) {
-        const error = await refusalOf(
-          propose(ctxFor(), name, { ...args, [key]: value }),
+  it(
+    "ends in a card or in a sentence",
+    { tags: ["slow"], timeout: 300_000 },
+    async () => {
+      for (const [name, args] of Object.entries(FINE)) {
+        const { parameters } = offerHere().changes!.find(
+          (one) => one.name === name,
+        )!;
+        const { properties } = parameters as { properties: object };
+        const calls = Object.keys(properties).flatMap((key) =>
+          JUNK.map((value) => ({ key, value })),
         );
-        if (!error) continue;
-        const of = `${name} ${key} ${JSON.stringify(value).slice(0, 40)}: ${error.message.slice(0, 200)}`;
-        expect(error.name, of).toBe("Error");
-        expect(error.message, of).toMatch(/^[A-Z“][^\n]*[.]$/);
-        expect(error.message, of).not.toContain("another shape");
-        // Power Chat cuts a sentence that is too long, and its end says what to do.
-        expect(error.message.length, of).toBeLessThan(500);
+        for (const { key, value } of calls) {
+          const error = await refusalOf(
+            propose(ctxFor(), name, { ...args, [key]: value }),
+          );
+          if (!error) continue;
+          const of = `${name} ${key} ${JSON.stringify(value).slice(0, 40)}: ${error.message.slice(0, 200)}`;
+          expect(error.name, of).toBe("Error");
+          expect(error.message, of).toMatch(/^[A-Z“][^\n]*[.]$/);
+          expect(error.message, of).not.toContain("another shape");
+          // Power Chat cuts a sentence that is too long, and its end says what to do.
+          expect(error.message.length, of).toBeLessThan(500);
+        }
       }
-    }
-  }, 300_000);
+    },
+  );
 
   it("doesn't leave out what it can't read", async () => {
     const wrong: [string, Values, string][] = [
@@ -533,34 +541,38 @@ describe("asking for a project once", () => {
   });
 });
 
-it("an overview stays whole however much was saved", async () => {
-  const { View } = await import("../../../document-models/view/index.js");
-  const { read, write } = tracker.switchboard.client;
-  for (let nth = 0; nth < 70; nth++) {
-    const document = await read.newDocument("issueyard/view", { name: "V" });
-    const added = await write.drives.addFile(workspace.driveId, document);
-    await added.readable;
-    await run(
-      added.documentId,
-      View.actions.initView({
-        name: `Saved ${nth}`,
-        icon: null,
-        scope: { kind: "WORKSPACE", projectId: null },
-        layout: "BOARD",
-        filters: "{}",
-        display: "{}",
-        private: false,
-        position: nth,
-        at: at(),
-      }),
+it(
+  "an overview stays whole however much was saved",
+  { tags: ["slow"], timeout: 120_000 },
+  async () => {
+    const { View } = await import("../../../document-models/view/index.js");
+    const { read, write } = tracker.switchboard.client;
+    for (let nth = 0; nth < 70; nth++) {
+      const document = await read.newDocument("issueyard/view", { name: "V" });
+      const added = await write.drives.addFile(workspace.driveId, document);
+      await added.readable;
+      await run(
+        added.documentId,
+        View.actions.initView({
+          name: `Saved ${nth}`,
+          icon: null,
+          scope: { kind: "WORKSPACE", projectId: null },
+          layout: "BOARD",
+          filters: "{}",
+          display: "{}",
+          private: false,
+          position: nth,
+          at: at(),
+        }),
+      );
+    }
+    const { text, documents } = await look(
+      tracker,
+      ctxFor(),
+      "issueyard_overview",
     );
-  }
-  const { text, documents } = await look(
-    tracker,
-    ctxFor(),
-    "issueyard_overview",
-  );
-  expect(text).toMatch(/and \d+ more/);
-  expect(text).toContain("Members:");
-  expect(documents.length).toBeLessThan(150);
-}, 120_000);
+    expect(text).toMatch(/and \d+ more/);
+    expect(text).toContain("Members:");
+    expect(documents.length).toBeLessThan(150);
+  },
+);
