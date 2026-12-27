@@ -257,6 +257,7 @@ describe("looking into the workspace", () => {
     const text = await tell("issueyard_project", { project: "api" });
     expect(text).toContain("(unstarted)");
     expect(text).toContain("Labels: bug, feature");
+    expect(text).toMatch(/^Turned (on|off): .*cycles/m);
   });
 
   it("lists by person, status, priority and project", async () => {

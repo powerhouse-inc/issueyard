@@ -410,6 +410,20 @@ async function savedInFull(args: Values, ctx: BotContext): Promise<Answer> {
   ]);
 }
 
+/** What a project can have turned on, by the names that a bot is told. */
+export const FEATURES = {
+  cycles: "cycles",
+  initiatives: "initiatives",
+  estimates: "estimates",
+  sub_issues: "subIssues",
+} as const;
+
+const featuresThat = (project: Project, isOn: boolean) =>
+  Object.entries(FEATURES)
+    .filter(([, feature]) => project.features[feature] === isOn)
+    .map(([name]) => name)
+    .join(", ");
+
 async function projectInFull(args: Values, ctx: BotContext): Promise<Answer> {
   needs(ctx, PROJECT);
   const yard = await yardOf(ctx);
@@ -424,6 +438,8 @@ async function projectInFull(args: Values, ctx: BotContext): Promise<Answer> {
       ...(await openCount(ctx, yard, project)),
       `Statuses: ${project.statuses.map((one) => `${one.name} (${one.category.toLowerCase()})`).join(", ")}`,
       `Labels: ${project.labels.map((one) => one.name).join(", ") || "none"}`,
+      ...some("Turned on", featuresThat(project, true)),
+      ...some("Turned off", featuresThat(project, false)),
       ...cycles.map(
         (one) =>
           `Cycle ${one.name}: ${one.startDate} to ${one.endDate}, ${one.state}`,

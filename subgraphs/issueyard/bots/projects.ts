@@ -62,6 +62,7 @@ import {
   str,
   strings,
   text,
+  FEATURES,
 } from "./tools.js";
 import {
   afresh,
@@ -466,12 +467,6 @@ const addProject: Kind = {
 
 // ---- Changing one ----
 
-const FEATURES = {
-  cycles: "cycles",
-  initiatives: "initiatives",
-  estimates: "estimates",
-  sub_issues: "subIssues",
-} as const;
 type Feature = keyof typeof FEATURES;
 
 const CATEGORIES = ["backlog", "unstarted", "started", "completed", "canceled"];
