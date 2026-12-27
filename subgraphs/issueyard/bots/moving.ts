@@ -12,7 +12,7 @@ import {
   named,
   numbered,
   send,
-  wasSent,
+  short,
   WHICH_ISSUE,
   WHICH_PROJECT,
   type Carrying,
@@ -41,23 +41,23 @@ function moving(issue: Issue, to: Project, status?: string) {
   };
 }
 
-/** What lies under it, each after its parent. */
+/**
+ * What lies under it, each after its parent, archived ones too. One that the
+ * bot can't see stays where it is, and nobody is told of it.
+ */
 async function under(
   ctx: Carrying | Parameters<Kind["work"]>[1],
   yard: Yard,
   issue: Issue,
 ) {
-  const ids = (await idsBelow(ctx, yard, issue)).flat();
-  if (ids.length >= MOST_MOVED)
+  const ids = (await idsBelow(ctx, yard, issue, true)).flat();
+  const found = await Promise.all(ids.map((id) => issueById(ctx, yard, id)));
+  const seen = found.filter((one) => one !== undefined);
+  if (seen.length >= MOST_MOVED)
     throw new Refusal(
       `${issue.key} has more than ${MOST_MOVED - 1} issues under it, which is too much for one card. Somebody moves it in Issueyard, in the menu of the issue.`,
     );
-  const found = await Promise.all(ids.map((id) => issueById(ctx, yard, id)));
-  if (found.includes(undefined))
-    throw new Refusal(
-      `Something under ${issue.key} can't be read by a bot, so it has to be moved in Issueyard, in the menu of the issue.`,
-    );
-  return found as Issue[];
+  return seen;
 }
 
 const isTracked = ({ state }: Issue) => state.github?.tracking === "TRACKED";
@@ -68,6 +68,8 @@ async function moveUnder(
   issue: Issue,
   to: Project,
   all: readonly Issue[],
+  /** The key it had when somebody said yes. */
+  key = issue.key,
 ): Promise<Done> {
   try {
     for (const one of all) {
@@ -86,7 +88,7 @@ async function moveUnder(
     }
   } catch (error) {
     throw new Refusal(
-      `Moved ${issue.key} to ${to.key}, but not everything that lies under it. ${error instanceof Refusal ? `${error.message} ` : ""}Look into Issueyard before you ask for the rest.`,
+      `Moved ${key} to ${to.key}, but not everything that lies under it. ${error instanceof Refusal ? `${error.message} ` : ""}Look into Issueyard before you ask for the rest.`,
     );
   }
   const [now = issue] = await numbered(change, yard, [issue.id]);
@@ -95,7 +97,7 @@ async function moveUnder(
       ? `, with ${all.length === 1 ? "the issue" : `the ${all.length} issues`} under it`
       : "";
   return {
-    text: `Moved ${issue.key} to ${to.key} ${to.name}${count}.${now.state.number == null ? " Its new number comes in a moment." : ` It is ${now.key} now.`}`,
+    text: `Moved ${key} to ${to.key} ${to.name}${count}.${now.state.number == null ? " Its new number comes in a moment." : ` It is ${now.key} now.`}`,
     documents: [named(now)],
   };
 }
@@ -123,7 +125,9 @@ const moveIssue: Kind = {
     const { key, project: from, state } = issue;
     if (to.archivedAt) throw new Refusal(`The project ${to.key} is archived.`);
     if (to.id === from.id) throw new Refusal(`${key} is in ${to.key} already.`);
-    const all = await under(ctx, yard, issue);
+    const all = (await under(ctx, yard, issue)).filter(
+      (one) => one.project.id !== to.id,
+    );
     const tracked = [issue, ...all].filter(isTracked);
     if (tracked.length > 0)
       throw new Refusal(
@@ -136,7 +140,18 @@ const moveIssue: Kind = {
     const parent = state.parentId
       ? await issueById(ctx, yard, state.parentId)
       : undefined;
-    const statusName = to.statuses.find(({ id }) => id === own.statusId)?.name;
+    const nameOf = (statusId: string) =>
+      to.statuses.find(({ id }) => id === statusId)?.name ?? "none";
+    // Those that keep the name of their status aren't worth a word.
+    const others = all.flatMap((one, nth) => {
+      const [before, after] = [
+        statusOf(one)?.name ?? "none",
+        nameOf(plans[nth].statusId),
+      ];
+      return before.toLowerCase() === after.toLowerCase()
+        ? []
+        : [`${one.key}: ${before} → ${after}`];
+    });
     return {
       title: cardTitle(`Move ${key} `, state.title, ` to ${to.key}`),
       lines: [
@@ -149,18 +164,20 @@ const moveIssue: Kind = {
         {
           label: "Status",
           before: statusOf(issue)?.name ?? "none",
-          after: statusName ?? "none",
+          after: nameOf(own.statusId),
         },
         ...(all.length > 0
           ? [
               {
                 label: "Goes with it",
                 after: all
-                  .map((one) => `${one.key} ${one.state.title}`)
-                  .join(", ")
-                  .slice(0, 1_900),
+                  .map((one) => `${one.key} ${short(one.state.title, 50)}`)
+                  .join(", "),
               },
             ]
+          : []),
+        ...(others.length > 0
+          ? [{ label: "Other status", after: others.join(", ") }]
           : []),
         ...(state.parentId
           ? [
@@ -191,6 +208,8 @@ const moveIssue: Kind = {
       on: issue,
       with: all,
       from: [to.id, own, plans],
+      // By their ids, which stay whatever is renamed or gets a new number.
+      chosen: { issue: issue.id, project: to.id, called: key },
       carryOut: async (change) => {
         await send(change, issue.id, "change", [
           IssueModel.actions.moveToProject({
@@ -211,7 +230,14 @@ const moveIssue: Kind = {
     const issue = await changeable(change, yard, args.issue);
     if (issue.project.id !== to.id)
       return { text: "That was done already.", documents: [named(issue)] };
-    return moveUnder(change, yard, issue, to, await under(change, yard, issue));
+    return moveUnder(
+      change,
+      yard,
+      issue,
+      to,
+      await under(change, yard, issue),
+      str(args.called) || undefined,
+    );
   },
 };
 

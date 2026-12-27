@@ -885,25 +885,95 @@ export function onceHeader(
   return document;
 }
 
+const notTheSame = (key: string) =>
+  fail(
+    "INVALID_INPUT",
+    `This request was for the project ${key} already. Another project needs a request of its own.`,
+  );
+
 /** The project that this request made before; an entry has the request's id. */
-const madeOnce = ({ projects }: WorkspaceState, { id }: Once) => {
+const madeOnce = (
+  { projects }: WorkspaceState,
+  { id }: Once,
+  /** The key that is asked for: another one is another request. */
+  key: string,
+) => {
   const entry = projects.find((one) => one.id === id);
-  return entry?.key
-    ? { projectId: entry.projectId, driveId: entry.driveId, key: entry.key }
-    : undefined;
+  if (!entry?.key) return undefined;
+  if (entry.key !== key) return notTheSame(entry.key);
+  return { projectId: entry.projectId, driveId: entry.driveId, key };
 };
+
+/**
+ * What is under a document's id: itself, that it was deleted, or nothing. A
+ * deleted one may still be read, marked as such. Any other failed read throws.
+ */
+async function lyingUnder(
+  { botRead }: AdminContext,
+  id: string,
+): Promise<PHDocument | "deleted" | undefined> {
+  try {
+    const document = await botRead.get(id);
+    const { document: marks } = document.state as {
+      document?: { isDeleted?: boolean };
+    };
+    return marks?.isDeleted ? "deleted" : document;
+  } catch (error) {
+    if (/not found/i.test(String(error))) return undefined;
+    if (/deleted|purged/i.test(String(error))) return "deleted";
+    throw error;
+  }
+}
+
+/** Tries that were undone, whose documents' ids can't be used again. */
+const MOST_UNDONE = 20;
+
+/**
+ * Gives the project of a request its id, and finds what the first try left
+ * when it was stopped before its end. One that failed was deleted, and its id
+ * with it, so the next try has another one.
+ */
+async function begunOnce(
+  context: AdminContext,
+  project: PHDocument,
+  once: Once,
+  {
+    workspaceId,
+    key,
+    name,
+  }: { workspaceId: string; key: string; name: string },
+): Promise<{ key: string; name: string } | undefined> {
+  for (let nth = 0; nth < MOST_UNDONE; nth++) {
+    const again = nth === 0 ? [] : [String(nth)];
+    const of = ["project", workspaceId, context.caller, ...again];
+    const { id } = onceHeader(project, once, of).header;
+    const left = await lyingUnder(context, id);
+    if (left === "deleted") continue;
+    if (!left) return undefined;
+    const { global: begun } = left.state as unknown as {
+      global: { key: string; name: string };
+    };
+    if (begun.name && (begun.key !== key || begun.name !== name))
+      return notTheSame(begun.key);
+    return begun;
+  }
+  return fail("INVALID_INPUT", "This request has failed too often.");
+}
 
 async function madeMeanwhile(
   context: AdminContext,
   workspaceId: string,
   once: Once,
+  key: string,
+  /** How long that may take, in milliseconds. */
+  most: number,
 ) {
-  const deadline = Date.now() + 2000;
+  const deadline = Date.now() + most;
   for (;;) {
     const found = await workspaceOf(context, workspaceId).catch(
       () => undefined,
     );
-    const made = found && madeOnce(found.state, once);
+    const made = found && madeOnce(found.state, once, key);
     if (made || Date.now() > deadline) return made;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -955,24 +1025,18 @@ export async function createProject(
       fail("INVALID_INPUT", "Only an open project can be asked for once.");
     if (!ONCE_ID.test(once.id) || Number.isNaN(Date.parse(once.at)))
       fail("INVALID_INPUT", "That names no request.");
-    const made = madeOnce(workspace, once);
+    const made = madeOnce(workspace, once, input.key);
     if (made) return made;
   }
   const bot = await requireServer(context);
   const workspaceDrive = await driveOf(context, document.header.id);
   const policy = projectPolicy(workspace.rosters, bot);
   const project = await draft(context, "issueyard/project", name, policy);
-  if (once)
-    onceHeader(project, once, ["project", input.workspaceId, context.caller]);
-  const projectId = project.header.id;
-  // What the first request left when it was stopped before its end.
   const left = once
-    ? await context.botRead.get(projectId).catch(() => undefined)
+    ? await begunOnce(context, project, once, { ...input, name })
     : undefined;
-  const isBegun = Boolean(
-    (left?.state as unknown as { global: { name: string } } | undefined)?.global
-      .name,
-  );
+  const projectId = project.header.id;
+  const isBegun = Boolean(left?.name);
   await reserve(input.workspaceId, input.key, projectId);
   if (input.key !== input.key.toUpperCase()) {
     await releaseKey(input.workspaceId, projectId);
@@ -1052,12 +1116,30 @@ export async function createProject(
     if (restricted)
       await syncOwnedNow(context, input.workspaceId, workspaceDrive);
   } catch (error) {
-    // The same request on another server may have been faster: then it is made.
-    const made =
-      once && (await madeMeanwhile(context, input.workspaceId, once));
-    if (made) return made;
-    // What another request began isn't this one's to undo.
-    if (!isMine) throw error;
+    if (once) {
+      const { code } = (error as { extensions?: { code?: unknown } })
+        .extensions ?? { code: undefined };
+      // Another server went on with what this one laid down: it is that one's now.
+      if (/^already_?initialized$/i.test(String(code))) isMine = false;
+      const isOthers =
+        !isMine &&
+        (await lyingUnder(context, projectId).then(
+          (it) => it !== undefined && it !== "deleted",
+          // One that only can't be read now isn't gone.
+          () => true,
+        ));
+      // The same request there may have been faster: then it is made.
+      const made = await madeMeanwhile(
+        context,
+        input.workspaceId,
+        once,
+        input.key,
+        isOthers ? 10_000 : 2_000,
+      );
+      if (made) return made;
+      // What another request began isn't this one's to undo.
+      if (isOthers) throw error;
+    }
     if (ownDrive)
       await context.clients.write
         .deleteDocument(ownDrive, "cascade" as never)

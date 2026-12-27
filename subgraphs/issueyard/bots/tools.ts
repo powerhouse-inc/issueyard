@@ -59,8 +59,11 @@ import {
   type Yard,
 } from "./yard.js";
 
+/** Trimmed, and without what a database doesn't take: halves of signs and zeros. */
 export const str = (value: unknown) =>
-  typeof value === "string" ? value.trim() : "";
+  typeof value === "string"
+    ? value.toWellFormed().replaceAll("\0", "").trim()
+    : "";
 export const strings = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).map(str).filter(Boolean);
 
@@ -98,7 +101,7 @@ export const labelsIn = (project: Project, names: readonly string[]) =>
     );
     if (!label)
       throw new Refusal(
-        `There is no label “${name}” in ${project.key}. Its labels are: ${project.labels.map((one) => one.name).join(", ") || "none"}.`,
+        `There is no label “${cut(name, 80)}” in ${project.key}. Its labels are: ${project.labels.map((one) => one.name).join(", ") || "none"}.`,
       );
     return label;
   });
@@ -114,7 +117,7 @@ export function cycleIn(project: Project, ref: string) {
       : found;
   if (meant.length !== 1)
     throw new Refusal(
-      `${meant.length === 0 ? "There is no" : "There is more than one"} cycle “${ref}” in ${project.key} that is active or still to come. There are: ${cycles.map(({ name, state }) => `${name} (${state})`).join(", ") || "none"}.`,
+      `${meant.length === 0 ? "There is no" : "There is more than one"} cycle “${cut(ref, 80)}” in ${project.key} that is active or still to come. There are: ${cycles.map(({ name, state }) => `${name} (${state})`).join(", ") || "none"}.`,
     );
   return meant[0];
 }
@@ -123,7 +126,7 @@ export function statusIn(project: Project, ref: string) {
   const status = resolveStatus(project, ref);
   if ("code" in status)
     throw new Refusal(
-      `There is no status “${ref}” in ${project.key}. There are: ${project.statuses.map(({ name }) => name).join(", ")}.`,
+      `There is no status “${cut(ref, 80)}” in ${project.key}. There are: ${project.statuses.map(({ name }) => name).join(", ")}.`,
     );
   return status;
 }
@@ -279,6 +282,13 @@ const openCount = async (ctx: BotContext, yard: Yard, project: Project) => {
   return [`${all} open issues`];
 };
 
+/** Of each kind of what was saved: the answer has room for no more. */
+const MOST_SAVED = 60;
+const savedLines = <T>(all: readonly T[], line: (one: T) => string) => [
+  ...all.slice(0, MOST_SAVED).map((one) => `- ${line(one)}`),
+  ...(all.length > MOST_SAVED ? [`- and ${all.length - MOST_SAVED} more`] : []),
+];
+
 /** What the bot was let see of these, and nothing said of what it wasn't. */
 async function savedIfOpen<T extends SavedType>(
   ctx: BotContext,
@@ -325,16 +335,17 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
       ...(initiatives.length > 0
         ? [
             "Initiatives:",
-            ...initiatives.map(
-              (one) =>
-                `- ${[savedLine(one), one.state.status.toLowerCase(), ...some("target", one.state.targetDate)].join(" | ")}`,
+            ...savedLines(initiatives, (one) =>
+              [
+                savedLine(one),
+                one.state.status.toLowerCase(),
+                ...some("target", one.state.targetDate),
+              ].join(" | "),
             ),
           ]
         : []),
       ...others.flatMap(({ title, all }) =>
-        all.length > 0
-          ? [`${title}:`, ...all.map((one) => `- ${savedLine(one)}`)]
-          : [],
+        all.length > 0 ? [`${title}:`, ...savedLines(all, savedLine)] : [],
       ),
       ...(isOpen(ctx, WORKSPACE)
         ? [
@@ -351,7 +362,9 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
         title: `${key} ${called}`,
       })),
       // The chat takes no answer that names a view or a dashboard.
-      ...initiatives.map(({ id, name: title }) => ({ id, title })),
+      ...initiatives
+        .slice(0, MOST_SAVED)
+        .map(({ id, name: title }) => ({ id, title })),
     ],
   };
 }
@@ -360,7 +373,8 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
 async function savedInFull(args: Values, ctx: BotContext): Promise<Answer> {
   needs(ctx, PROJECT);
   const yard = await yardOf(ctx);
-  const type = SAVED_KINDS[str(args.kind)];
+  const kind = str(args.kind);
+  const type = Object.hasOwn(SAVED_KINDS, kind) ? SAVED_KINDS[kind] : undefined;
   if (!type) throw new Refusal(`Say which kind: ${KINDS_SAID}.`);
   needs(ctx, type);
   const name = await namesFor(ctx, yard);
@@ -481,7 +495,7 @@ function statusCondition(projects: readonly Project[], ref: string): Condition {
   const named = known.filter((one) => one.name.toLowerCase() === lower);
   if (named.length === 0)
     throw new Refusal(
-      `There is no status “${ref}”. There are: ${[...new Set(known.map(({ name }) => name))].join(", ")}; or open, closed, all.`,
+      `There is no status “${cut(ref, 80)}”. There are: ${[...new Set(known.map(({ name }) => name))].join(", ")}; or open, closed, all.`,
     );
   // The scope of a list over projects names a status by category and name.
   return {
@@ -500,7 +514,7 @@ function labelCondition(projects: readonly Project[], ref: string): Condition {
   const known = projects.flatMap(({ labels }) => labels);
   if (!known.some(({ name }) => name.toLowerCase() === lower))
     throw new Refusal(
-      `There is no label “${ref}”. There are: ${[...new Set(known.map(({ name }) => name))].join(", ") || "none"}.`,
+      `There is no label “${cut(ref, 80)}”. There are: ${[...new Set(known.map(({ name }) => name))].join(", ") || "none"}.`,
     );
   return { field: "labels", op: "is", values: [`name:${lower}`] };
 }

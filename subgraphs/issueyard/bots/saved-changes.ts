@@ -20,12 +20,17 @@ import {
   changeable,
   idFrom,
   isGone,
+  isSeen,
   labelled,
+  lay,
+  MOST_SAID,
   newDocument,
+  oneLine,
   plainName,
   pieces,
   priorityIn,
   send,
+  short,
   throughBot,
   wasSent,
   WHICH_ISSUE,
@@ -33,7 +38,7 @@ import {
   type Kind,
   type NewType,
 } from "./changes.js";
-import { oneLine, pageAt } from "./projects.js";
+import { pageAt } from "./projects.js";
 import {
   filtersOf,
   filtersSaid,
@@ -90,8 +95,7 @@ async function put(
 ): Promise<string> {
   const document = await newDocument(ctx, yard, type, "document", title, at);
   const { id } = document.header;
-  if (!(await lyingHere(ctx, [id])).has(id))
-    await ctx.writer.add(document, ctx.driveId);
+  if (!(await lyingHere(ctx, [id])).has(id)) await lay(ctx, document);
   if (!(await wasSent(ctx, id, "begin", at)))
     await send(ctx, id, "begin", [begin]);
   return id;
@@ -101,7 +105,7 @@ const now = () => new Date().toISOString();
 
 function calledIn(value: unknown, what: string, most: number): string {
   const name = oneLine(value);
-  if (name.length < 1 || name.length > most)
+  if (!isSeen(name) || name.length > most)
     throw new Refusal(`${what} needs a name of up to ${most} letters.`);
   return name;
 }
@@ -449,7 +453,7 @@ const savePlan: Kind = {
             }),
           );
           return {
-            text: `Wrote the plan ${title} for ${issue.key}.`,
+            text: `Wrote the plan ${short(title, MOST_SAID)} for ${issue.key}.`,
             documents: [
               { id, title },
               { id: issue.id, title: `${issue.key} ${issue.state.title}` },
@@ -546,8 +550,9 @@ const FILTERS = {
   blocked: { type: "boolean" },
   overdue: { type: "boolean" },
 };
+/** Many models fill in every field; “all” is how to say that nothing is left out. */
 const isFiltered = (args: Values) =>
-  Object.keys(FILTERS).some((name) => args[name] !== undefined);
+  Object.keys(FILTERS).some((name) => args[name] === true || str(args[name]));
 
 const scopeOf = (project: Project | undefined) =>
   project
@@ -858,7 +863,7 @@ const saveDashboard: Kind = {
       kept = kept.filter((widget) => widget !== found[0]);
     }
 
-    const given = Array.isArray(args.add) ? (args.add as Values[]) : [];
+    const given = (args.add ?? []) as Values[];
     if (given.length > MOST_ADDED || kept.length + given.length > MOST_WIDGETS)
       throw new Refusal(
         `Up to ${MOST_ADDED} can be added at once, and ${MOST_WIDGETS} fit on a dashboard.`,
@@ -885,7 +890,8 @@ const saveDashboard: Kind = {
         ? undefined
         : filtersOf(conditions);
       const { w, h } = WIDGETS[type];
-      const title = oneLine(wanted.title).slice(0, MOST_SAVED_NAME) || null;
+      const called = oneLine(wanted.title);
+      const title = isSeen(called) ? short(called, MOST_SAVED_NAME) : null;
       added.push({
         type,
         title,

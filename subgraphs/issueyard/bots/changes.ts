@@ -38,6 +38,7 @@ import type {
 } from "../../../processors/agent-gateway/index.js";
 import { workspaceMoving } from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
+import { givenFor } from "./given.js";
 import { savedIn, savedOf } from "./saved.js";
 import {
   Refusal,
@@ -155,6 +156,9 @@ type Todo = {
 const MOST_TITLE = 120;
 export const MOST_IN_A_LINE = 2_000;
 const MOST_PIECES = 10;
+/** Power Chat takes no card with more, and none with a longer change. */
+const MOST_LINES = 30;
+const MOST_TODO = 200_000;
 export const MOST_ISSUES = 25;
 /** An issue takes 20,000 letters; the rest is for who asked. */
 const MOST_COMMENT = 18_000;
@@ -162,6 +166,12 @@ const MOST_MENTIONED = 10;
 /** From an issue without a parent down to the deepest one under it. */
 const MOST_LEVELS = 8;
 const NUMBER_WAIT_MS = 6_000;
+/** How long another server gets that carries out the same change. */
+const OTHER_WAIT_MS = 5_000;
+/** How far its clock may be off. */
+const CLOCKS_MS = 600_000;
+/** More actions than any change sends to one document. */
+const MOST_ACTIONS = 200;
 
 const hash = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -227,6 +237,16 @@ async function wasAllowed(ctx: ChangeContext, yard: Yard, least: Role) {
       `Nothing was changed: ${ctx.by.decided} may not change this in Issueyard, so ${least === "ADMIN" ? "an admin or owner of the workspace" : "somebody else"} has to allow it.`,
     );
 }
+
+/** On one line, and without signs that turn what follows around. */
+export const oneLine = (value: unknown) =>
+  str(value)
+    .replace(/[\p{Cc}\s\u202A-\u202E\u2066-\u2069]+/gu, " ")
+    .trim();
+
+/** Whether there is anything to see in a name. */
+export const isSeen = (name: string) =>
+  /[^\p{C}\p{Z}\p{M}\u{FFFD}]/u.test(name);
 
 export const plainName = (name: string) =>
   name.replace(/[\p{C}\s`*_[\]<>@]+/gu, " ").trim();
@@ -472,18 +492,65 @@ export async function send(
     })),
   );
   const taken = job.result?.actions ?? [];
+  const isTaken = ({ kind }: { kind: string }) => kind === "applied";
   if (
     job.status === "READ_READY" &&
     taken.length === actions.length &&
-    taken.every(({ kind }) => kind === "applied")
+    taken.every(isTaken)
   )
     return;
-  const why = taken.find(({ kind }) => kind !== "applied")?.message;
+  // The reactor takes no action twice, and no two jobs at one place.
+  if (job.status !== "READ_READY" && (await othersSent(ctx, id, ids, start)))
+    return;
+  if (taken.some(isTaken)) throw onlyAPart();
+  const why = taken.find((one) => !isTaken(one))?.message;
   throw new Refusal(
     why
       ? `Issueyard didn't take it: ${why.slice(0, 200)}`
       : "Issueyard's server didn't take it. Look there before you ask again.",
   );
+}
+
+const onlyAPart = () =>
+  new Refusal(
+    "Issueyard took only a part of it. Look there before you ask for the rest.",
+  );
+
+/** Whether another server sent the very same meanwhile, all of it. */
+async function othersSent(
+  ctx: WriteContext,
+  id: string,
+  ids: readonly string[],
+  start: number,
+): Promise<boolean> {
+  const since = new Date(start - CLOCKS_MS).toISOString();
+  const until = Date.now() + OTHER_WAIT_MS;
+  for (;;) {
+    const applied = new Set(
+      (await operationsOf<Sent>(ctx, id, since))
+        .filter(wasTaken)
+        .map(({ action }) => action.id),
+    );
+    if (ids.every((one) => applied.has(one))) return true;
+    if (Date.now() > until || ctx.signal.aborted) return false;
+    await pause(200);
+  }
+}
+
+/** Puts a document into the drive, unless another server just did. */
+export async function lay(ctx: WriteContext, document: PHDocument) {
+  try {
+    await ctx.writer.add(document, ctx.driveId);
+  } catch (error) {
+    if (!(error instanceof Error) || !/already exists/i.test(error.message))
+      throw error;
+    const { id } = document.header;
+    const until = Date.now() + OTHER_WAIT_MS;
+    while (!(await lyingHere(afresh(ctx), [id])).has(id)) {
+      if (Date.now() > until || ctx.signal.aborted) throw error;
+      await pause(200);
+    }
+  }
 }
 
 /** The first place of a status, as in the app; several added at once go one above the other. */
@@ -885,8 +952,7 @@ export async function addOne(
     at,
   );
   const { id } = document.header;
-  if (!(await lyingHere(ctx, [id])).has(id))
-    await ctx.writer.add(document, ctx.driveId);
+  if (!(await lyingHere(ctx, [id])).has(id)) await lay(ctx, document);
   // Carried out before, up to here or all of it.
   else if (await issueById(ctx, yard, id)) return id;
   await before?.(id);
@@ -995,7 +1061,7 @@ const addIssues: Kind = {
   least: "MEMBER",
   follow: numbersCame,
   work: async (args, ctx, yard) => {
-    const given = Array.isArray(args.issues) ? (args.issues as Values[]) : [];
+    const given = (args.issues ?? []) as Values[];
     if (given.length === 0 || given.length > MOST_ISSUES)
       throw new Refusal(
         `Between 1 and ${MOST_ISSUES} issues can be added at once.`,
@@ -1589,8 +1655,9 @@ async function workedOut(kind: Kind, args: Values, ctx: Working) {
   return { worked, basis: hash([title, lines, on?.id ?? null, from]) };
 }
 
-async function planned(kind: Kind, args: Values, given: BotContext) {
+async function planned(kind: Kind, asked: Values, given: BotContext) {
   const ctx = afresh(given);
+  const args = givenFor(kind.parameters, asked);
   const { worked, basis } = await workedOut(kind, args, ctx);
   const { title, lines, on, chosen } = worked;
   const todo: Todo = {
@@ -1599,6 +1666,15 @@ async function planned(kind: Kind, args: Values, given: BotContext) {
     at: new Date(ctx.now).toISOString(),
     on: on?.id ?? null,
   };
+  if (
+    lines.length > MOST_LINES ||
+    lines.some(
+      ({ before = "", after }) =>
+        Math.max(before.length, after.length) > MOST_IN_A_LINE,
+    ) ||
+    JSON.stringify(todo).length > MOST_TODO
+  )
+    throw new Refusal("That is too much for one card. Do it in parts.");
   return {
     title,
     lines,
@@ -1611,6 +1687,13 @@ async function planned(kind: Kind, args: Values, given: BotContext) {
   } satisfies Plan;
 }
 
+type Sent = {
+  action: { id: string };
+  error: string | null;
+  deniedReason: string | null;
+};
+const wasTaken = ({ error, deniedReason }: Sent) => !error && !deniedReason;
+
 /** Whether actions that `send` sent under this name are on a document already. */
 export async function wasSent(
   ctx: WriteContext,
@@ -1619,16 +1702,13 @@ export async function wasSent(
   /** When the change was planned. */
   since: string,
 ): Promise<boolean> {
-  const [first] = actionIds(ctx.changeId, name, 1);
-  const operations = await operationsOf<{
-    action: { id: string };
-    error: string | null;
-    deniedReason: string | null;
-  }>(ctx, on, since);
-  return operations.some(
-    ({ action, error, deniedReason }) =>
-      action.id === first && !error && !deniedReason,
+  const own = new Set(actionIds(ctx.changeId, name, MOST_ACTIONS));
+  const operations = (await operationsOf<Sent>(ctx, on, since)).filter(
+    ({ action }) => own.has(action.id),
   );
+  const taken = operations.filter(wasTaken).length;
+  if (taken > 0 && taken < operations.length) throw onlyAPart();
+  return taken > 0;
 }
 
 /** Whether this very change is on its document already. */
