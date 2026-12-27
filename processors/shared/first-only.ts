@@ -3,6 +3,9 @@ import type { OperationWithContext } from "document-model";
 /** Enough for the drives whose processors are behind the first one's. */
 const KEPT = 5_000;
 
+/** How long one that hangs holds up the others. */
+export const TURN_MS = 60_000;
+
 const keyOf = ({ context, operation }: OperationWithContext) =>
   `${context.ordinal}/${context.documentId}/${context.scope}/${operation.index}/${operation.id}`;
 
@@ -15,7 +18,8 @@ const keyOf = ({ context, operation }: OperationWithContext) =>
  * tables still decide after a restart, when this has forgotten everything.
  */
 export class FirstOnly {
-  private readonly done = new Set<string>();
+  /** Each with its place in the order of all changes. */
+  private done = new Map<string, number>();
   private turn: Promise<void> = Promise.resolve();
 
   /**
@@ -30,22 +34,44 @@ export class FirstOnly {
     ) => Promise<readonly OperationWithContext[]>,
   ): Promise<void> {
     const mine = this.turn.then(async () => {
-      const fresh = operations.filter((entry) => !this.done.has(keyOf(entry)));
+      const { done } = this;
+      const isNew = (entry: OperationWithContext) => !done.has(keyOf(entry));
+      // After a restart the drives go on from different places. What follows a
+      // change that comes late is done again after it, or a member who was
+      // added and then removed would be one again.
+      const first = Math.min(
+        ...operations.filter(isNew).map(({ context }) => context.ordinal),
+      );
+      for (const [key, ordinal] of done) if (ordinal > first) done.delete(key);
+      const fresh = operations.filter(isNew);
       if (fresh.length === 0) return;
       const failed = new Set(await work(fresh));
       for (const entry of fresh)
-        if (!failed.has(entry)) this.done.add(keyOf(entry));
-      for (const key of this.done) {
-        if (this.done.size <= KEPT) break;
-        this.done.delete(key);
+        if (!failed.has(entry)) done.set(keyOf(entry), entry.context.ordinal);
+      for (const key of done.keys()) {
+        if (done.size <= KEPT) break;
+        done.delete(key);
       }
     });
-    this.turn = mine.catch(() => undefined);
+    this.turn = settled(mine);
     return mine;
   }
 
-  /** The tables were emptied: all that comes is new to them. */
+  /** The tables were emptied: all that comes is new to them, and what is under way was for the old ones. */
   forget(): void {
-    this.done.clear();
+    this.done = new Map();
   }
+}
+
+/** When `work` is over, however it ended, or has taken too long. */
+function settled(work: Promise<void>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, TURN_MS);
+    (timer as { unref?: () => void }).unref?.();
+    const over = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    work.then(over, over);
+  });
 }

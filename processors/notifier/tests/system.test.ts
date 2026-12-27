@@ -1,3 +1,4 @@
+import type { OperationWithContext } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -9,6 +10,7 @@ import {
   setStuckDocumentLister,
 } from "../api.js";
 import { startSyncWatch } from "../factory.js";
+import { FirstOnly } from "../../shared/index.js";
 import {
   AGENT_KEY,
   ALICE,
@@ -269,6 +271,28 @@ describe("rosters", () => {
     });
     await mention("c3");
     expect((await w.rows()).filter((r) => r.address === DAVE)).toHaveLength(1);
+  });
+
+  it("keeps a removed member out when the drives go on from different places after a restart", async () => {
+    w = await world();
+    (w.workspace.members as unknown[]).push(member(DAVE));
+    await w.create(ALICE);
+    const taken = vi.spyOn(w.engine, "onOperations");
+    const bot = { address: BOT_ADDRESS, appKey: BOT_KEY };
+    await w.rosterOp("members", "ADD_MEMBER", DAVE, bot);
+    await w.rosterOp("members", "REMOVE_MEMBER", DAVE, bot);
+    const [added, removed] = taken.mock.calls.map(([[entry]], i) => ({
+      ...entry,
+      context: { ...entry.context, ordinal: i + 1 },
+    }));
+    taken.mockRestore();
+    const first = new FirstOnly();
+    const deliver = (entries: OperationWithContext[]) =>
+      first.run(entries, (fresh) => w!.engine.onOperations(fresh));
+    await deliver([removed]);
+    await deliver([added, removed]);
+    await w.comment("c1", "cc @dave", ALICE);
+    expect((await w.rows()).filter((r) => r.address === DAVE)).toEqual([]);
   });
 
   it("keeps a forged member out after the cached workspace has gone stale", async () => {
