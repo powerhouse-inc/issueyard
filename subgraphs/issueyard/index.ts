@@ -39,6 +39,7 @@ import { withClientGate } from "./client-version.js";
 import { fail, unauthenticated } from "./errors.js";
 import * as github from "./github.js";
 import { cycleEntries } from "./cycles.js";
+import { startBrowserCleanup } from "./closed-browsers.js";
 import { inboxEntries, watchSync } from "./inbox.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
@@ -839,6 +840,7 @@ export class IssueyardSubgraph extends Subgraph {
   }
 
   private routes: ScopedRouteHandle[] = [];
+  private stopBrowserCleanup?: () => void;
 
   /** The owner's model upgrades (15 "Upgrades and version skew"), from `onSetup`. */
   upgrades: ModelUpgrades | undefined;
@@ -970,6 +972,7 @@ export class IssueyardSubgraph extends Subgraph {
     assertMinimumClientVersion();
     this.startRosterSync();
     this.startUpgrades();
+    this.stopBrowserCleanup ??= startBrowserCleanup(this.syncManager);
     watchSync(this);
     offerToBots();
     this.routes.push(takeDeliveries(this));
@@ -1136,6 +1139,8 @@ export class IssueyardSubgraph extends Subgraph {
 
   override onDisconnect(): Promise<void> {
     this.upgrades?.stop();
+    this.stopBrowserCleanup?.();
+    this.stopBrowserCleanup = undefined;
     for (const route of this.routes.splice(0)) route.dispose();
     return Promise.resolve();
   }

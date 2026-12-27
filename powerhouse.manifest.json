@@ -124,6 +124,12 @@
       "required": false
     },
     {
+      "name": "ISSUEYARD_KEEP_CLOSED_BROWSERS",
+      "type": "var",
+      "description": "Set to 1 to turn off early removal of closed browser connections that are far behind.",
+      "required": false
+    },
+    {
       "name": "ISSUEYARD_WEBHOOK_HOSTS",
       "type": "var",
       "description": "Services in this server's own network that webhooks may reach, each with its port and separated by commas, such as localhost:3773. Empty, webhooks go only to public https addresses.",

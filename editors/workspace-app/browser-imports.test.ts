@@ -33,5 +33,8 @@ it("imports no module of Node, however far down", () => {
   expect([...seen].map((file) => relative(root, file))).toContain(
     "subgraphs/issueyard/admin.ts",
   );
+  expect(seen.has(join(root, "subgraphs/issueyard/closed-browsers.ts"))).toBe(
+    false,
+  );
   expect(ofNode).toEqual([]);
 });
