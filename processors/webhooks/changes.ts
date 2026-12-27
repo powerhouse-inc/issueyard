@@ -24,19 +24,28 @@ export type Changes = {
 
 /** Who made the changes, before names are looked up. */
 export type Doer =
-  | { kind: "PERSON"; address: string | null }
+  | {
+      kind: "PERSON";
+      address: string | null;
+      /** How, when the bot of a chat did it for them. */
+      through?: string;
+    }
   | { kind: "AGENT"; id: string }
   | { kind: "GITHUB"; login: string | null }
-  | { kind: "ISSUEYARD" };
+  | {
+      kind: "ISSUEYARD";
+      /** For whom, and through which bot of a chat. */
+      label?: string;
+    };
 
 export const doerKey = (doer: Doer): string =>
   doer.kind === "PERSON"
-    ? `person:${doer.address ?? ""}`
+    ? `person:${doer.address ?? ""}${doer.through ? `:${doer.through}` : ""}`
     : doer.kind === "AGENT"
       ? `agent:${doer.id}`
       : doer.kind === "GITHUB"
         ? `github:${doer.login?.toLowerCase() ?? ""}`
-        : "issueyard";
+        : `issueyard${doer.label ? `:${doer.label}` : ""}`;
 
 const later = <T>(
   before: Change<T> | undefined,

@@ -26,6 +26,7 @@ export type IssueState = {
   comments: {
     id: string;
     body: string;
+    author?: { label?: string | null } | null;
     internal?: boolean;
     deletedAt?: string | null;
     redactedAt?: string | null;
@@ -64,10 +65,23 @@ export function personOf(
     : { name: "Someone", handle: null };
 }
 
+/** A comment without the line under it that says what the message says already. */
+const unsigned = ({ body, author }: IssueState["comments"][number]) => {
+  const signature = author?.label ? `\n\n— ${author.label}` : "";
+  return signature && body.endsWith(signature)
+    ? body.slice(0, -signature.length)
+    : body;
+};
+
 function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
   switch (doer.kind) {
-    case "PERSON":
-      return { kind: "PERSON", ...personOf(doer.address, workspace) };
+    case "PERSON": {
+      const person = personOf(doer.address, workspace);
+      const name = doer.through
+        ? nameable(`${person.name}, ${doer.through}`, person.name)
+        : person.name;
+      return { kind: "PERSON", ...person, name };
+    }
     case "AGENT": {
       const agent = workspace.agents.find((one) => one.id === doer.id);
       if (!agent) return { kind: "AGENT", name: "An agent", handle: null };
@@ -82,7 +96,11 @@ function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
         handle: doer.login,
       };
     case "ISSUEYARD":
-      return { kind: "ISSUEYARD", name: "Issueyard", handle: null };
+      return {
+        kind: "ISSUEYARD",
+        name: doer.label ? nameable(doer.label, "Issueyard") : "Issueyard",
+        handle: null,
+      };
   }
 }
 
@@ -126,7 +144,7 @@ export function newsOf(what: {
           {
             id: one.id,
             internal: !!comment.internal,
-            text: excerptOf(comment.body, EXCERPT),
+            text: excerptOf(unsigned(comment), EXCERPT),
           },
         ]
       : [];

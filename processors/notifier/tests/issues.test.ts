@@ -526,6 +526,42 @@ describe("agentStarted on an Issue v1", () => {
 });
 
 describe("bot writes", () => {
+  it("counts what the bot of a chat did for somebody like that person's own", async () => {
+    w = await world();
+    const { issue } = w.actions;
+    await w.create(
+      BOT_ADDRESS,
+      {
+        assignees: [{ address: ALICE }, { address: BOB }],
+        description: "see @alice and @bob",
+        createdBy: { address: ALICE, label: "through the bot Helper" },
+      },
+      BOT_KEY,
+    );
+    const told = async () =>
+      (await w!.rows()).map((row) => [
+        row.address,
+        row.type,
+        row.actor_address,
+      ]);
+    // One line for a person: the assignment. Nobody hears of what they asked for.
+    expect(await told()).toEqual([[BOB, "assigned", ALICE]]);
+    await w.issue(
+      issue.addComment({
+        id: "c-1",
+        body: "Any news?",
+        internal: false,
+        actorLabel: "Alice, through the bot Helper",
+        at: AT,
+      } as never),
+      BOT_ADDRESS,
+      BOT_KEY,
+    );
+    expect(
+      (await told()).map(([address, type]) => [address, type]),
+    ).toContainEqual([BOB, "commented"]);
+  });
+
   // AC 11-11
   it("creates nothing for 200 imported GitHub issues with their comments", async () => {
     w = await world();

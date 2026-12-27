@@ -39,6 +39,7 @@ import {
   signerOf,
   workspaceMoving,
   type Clock,
+  addedFor,
   isBotChore,
   isForged,
   memberAssignees,
@@ -130,6 +131,9 @@ type Detail = {
   comment_id?: string | null;
   payload: Json;
 };
+
+/** As text: PostgreSQL's driver would write a list as an array of its own. */
+const jsonb = (list: readonly string[]) => JSON.stringify(list) as never;
 
 const SYSTEM: ActorRow = {
   actor_kind: "BOT",
@@ -467,14 +471,25 @@ export class NotifierEngine {
         actor: { kind: "AGENT", address: null, human: agent.onBehalfOf },
       };
     }
-    if (operator.kind === "BOT")
+    if (operator.kind === "BOT") {
+      const by = addedFor(actionType(entry), inputOf(entry) ?? {})?.address;
       return {
         ...base,
         bot: true,
-        human: null,
-        row: SYSTEM,
-        actor: { kind: "BOT", address: null },
+        human: by ?? null,
+        row: by
+          ? {
+              actor_kind: "HUMAN",
+              actor_address: by,
+              agent_id: null,
+              actor_label: null,
+            }
+          : SYSTEM,
+        actor: by
+          ? { kind: "HUMAN", address: by }
+          : { kind: "BOT", address: null },
       };
+    }
     return {
       ...base,
       bot: false,
@@ -792,8 +807,8 @@ export class NotifierEngine {
     );
     const watchers = () => this.watchers(state, workspace, readers);
     const comment = state.comments.find((c) => c.id === input.id);
-    // Issues the bot creates (GitHub import) notify nobody; other bot writes only the listed ones.
-    const silent = isBotChore(type, draft.bot);
+    // An import from GitHub notifies nobody, nor does the bot's own housekeeping.
+    const silent = isBotChore(type, input, draft.bot);
     const github =
       type === "IMPORT_REMOTE_COMMENT" || type === "APPLY_REMOTE_COMMENT_EDIT";
 
@@ -888,16 +903,16 @@ export class NotifierEngine {
                 workspace_id: workspace.id,
                 project_id: state.projectId,
                 status_id: state.statusId,
-                assignees: assignees as never,
+                assignees: jsonb(assignees),
                 agent_id: agentId,
-                watchers: [] as never,
+                watchers: jsonb([]),
                 head_index: entry.operation.index,
               })
               .onConflict((oc) =>
                 oc.column("issue_id").doUpdateSet({
                   project_id: state.projectId,
                   status_id: state.statusId,
-                  assignees: assignees as never,
+                  assignees: jsonb(assignees),
                   agent_id: agentId,
                   head_index: entry.operation.index,
                 }),

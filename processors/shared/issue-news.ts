@@ -37,9 +37,46 @@ const BOT_NEWS = new Set([
   "SET_SYNC_STATUS",
 ]);
 
+/**
+ * What the bot signs only when the bot of a chat does it for somebody
+ * (subgraphs/issueyard/bots), so it is news like that person's own.
+ */
+const FOR_SOMEBODY = new Set([
+  "ADD_COMMENT",
+  "ADD_ASSIGNEE",
+  "SET_TITLE",
+  "SET_DESCRIPTION",
+  "SET_PRIORITY",
+  "SET_DATES",
+]);
+
 /** An operation of the bot's that is only its housekeeping. */
-export const isBotChore = (type: string, bot: boolean): boolean =>
-  bot && !BOT_NEWS.has(type);
+export const isBotChore = (
+  type: string,
+  input: Record<string, unknown>,
+  bot: boolean,
+): boolean =>
+  bot &&
+  !BOT_NEWS.has(type) &&
+  !FOR_SOMEBODY.has(type) &&
+  !addedFor(type, input);
+
+/**
+ * For whom the bot of a chat added an issue, which only the bot can say, and
+ * how ("through the bot Helper"). Not for an issue that came from GitHub.
+ */
+export function addedFor(
+  type: string,
+  input: Record<string, unknown>,
+): { address: string; label: string | null } | null {
+  if (type !== "INIT_ISSUE" || input.source !== "NATIVE") return null;
+  const by = (input.createdBy ?? {}) as Record<string, unknown>;
+  if (typeof by.address !== "string" || by.githubLogin) return null;
+  return {
+    address: by.address.toLowerCase(),
+    label: typeof by.label === "string" ? by.label : null,
+  };
+}
 
 /** Whether somebody else signed an operation that only the bot may make. */
 export const isForged = (entry: OperationWithContext, bot: boolean): boolean =>

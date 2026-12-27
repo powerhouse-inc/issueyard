@@ -14,6 +14,7 @@ import {
   inputOf,
   workspaceMoving,
   type Clock,
+  addedFor,
   isBotChore,
   isForged,
   memberAssignees,
@@ -43,6 +44,7 @@ type IssueState = {
   comments: {
     id: string;
     internal?: boolean;
+    author?: { label?: string | null } | null;
     github?: { authorLogin?: string | null } | null;
   }[];
 };
@@ -245,7 +247,7 @@ export class WebhookEngine {
       // An import brings issues of any age; a new one is news here too.
       if (!state.createdAt) return false;
       at = new Date(state.createdAt);
-    } else if (isBotChore(type, bot)) return false;
+    } else if (isBotChore(type, inputOf(entry) ?? {}, bot)) return false;
     if (type === "APPLY_REMOTE") {
       const { remoteUpdatedAt } = inputOf<{ remoteUpdatedAt?: string }>(entry);
       if (remoteUpdatedAt) at = new Date(remoteUpdatedAt);
@@ -271,6 +273,17 @@ export class WebhookEngine {
         : { kind: "GITHUB", login: login ?? null };
     };
     if (type === "APPLY_REMOTE") return github(null);
+    const by = addedFor(type, input);
+    if (by)
+      return {
+        kind: "PERSON",
+        address: by.address,
+        ...(by.label && { through: by.label }),
+      };
+    if (type === "ADD_COMMENT") {
+      const label = newComment(type, input, state.comments)?.author?.label;
+      return { kind: "ISSUEYARD", ...(label && { label }) };
+    }
     if (type === "INIT_ISSUE" && input.source === "GITHUB")
       return github(state.createdBy?.githubLogin);
     if (type === "IMPORT_REMOTE_COMMENT")

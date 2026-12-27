@@ -110,6 +110,37 @@ describe("messages", () => {
     ]);
   });
 
+  it("tells what the bot of a chat did, and for whom", async () => {
+    await w.add({ events: EVENTS });
+    const { issue } = w.actions;
+    const byBot = (action: Parameters<typeof w.issue>[0]) =>
+      w.issue(action, BOT_ADDRESS, BOT_KEY);
+    await w.create(
+      BOT_ADDRESS,
+      { createdBy: { address: ALICE, label: "through the bot Helper" } },
+      BOT_KEY,
+    );
+    await w.pass(60_000);
+    await byBot(
+      issue.addComment({
+        id: "c-1",
+        body: "Any news?\n\n— Bob, through the bot Helper",
+        internal: false,
+        actorLabel: "Bob, through the bot Helper",
+        at: AT,
+      } as never),
+    );
+    await w.pass();
+    await byBot(issue.setPriority({ priority: "HIGH", at: AT }));
+    await w.pass();
+    const texts = w.service.texts();
+    expect(texts[0]).toMatch(/^\*\*Alice, through the bot Helper\*\* added /);
+    expect(texts.slice(1)).toEqual([
+      `**Bob, through the bot Helper** commented on ${link()}\n> Any news?`,
+      `**Issueyard** set the priority of ${link()} to **High**`,
+    ]);
+  });
+
   it("makes one message of quick changes by one person, and another for somebody else's", async () => {
     await w.create();
     await w.pass(60_000);
