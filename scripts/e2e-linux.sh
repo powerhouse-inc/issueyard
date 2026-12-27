@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-version=$(sed -n "s/^  '@playwright\/test@\([0-9][0-9.]*\)':.*/\1/p" "$root/pnpm-lock.yaml" | head -1)
+version=$(sed -n 's/^ *"@playwright\/test": \["@playwright\/test@\([0-9][0-9.]*\)".*/\1/p' "$root/bun.lock")
+bun=$(sed -n 's/^  "packageManager": "\(bun@.*\)",/\1/p' "$root/package.json")
 [[ -n "$version" ]] || {
-  echo "no @playwright/test version in pnpm-lock.yaml" >&2
+  echo "no @playwright/test version in bun.lock" >&2
   exit 1
 }
 image="mcr.microsoft.com/playwright:v${version}-noble"
@@ -18,12 +19,11 @@ esac
 
 exec docker run --rm -i --platform "$platform" --ipc=host --init --user root \
   -e HOME=/home/dev \
-  -e COREPACK_HOME=/home/dev/corepack \
-  -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+  -e BUN_PACKAGE="$bun" \
   -e npm_config_cache=/home/dev/npm \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
   -v "$root:/work" \
-  -v iy-e2e-nm:/work/node_modules \
+  -v iy-e2e-bun-nm:/work/node_modules \
   -v iy-e2e-dist:/work/dist \
   -v iy-e2e-ph:/work/.ph \
   -v iy-e2e-home:/home/dev \
@@ -42,21 +42,16 @@ fi
 cat > /tmp/e2e-linux-inner.sh <<'INNER'
 set -euo pipefail
 export PATH="$HOME/bin:$PATH"
-if ! command -v corepack >/dev/null; then
-  npm install -g corepack --prefix "$HOME"
-fi
-corepack enable --install-directory "$HOME/bin"
-corepack prepare pnpm@12.8.1 --activate
-if ! pnpm --version >/dev/null 2>&1; then
-  rm -rf "$COREPACK_HOME/v1/pnpm" "$HOME/.cache/node/corepack"
-  corepack prepare pnpm@12.8.1 --activate
+# The image has npm and no Bun.
+if [[ "bun@$(bun --version 2>/dev/null)" != "$BUN_PACKAGE" ]]; then
+  npm install --global --silent --prefix "$HOME" "$BUN_PACKAGE"
 fi
 node -e "if (+process.versions.node.split(\".\")[0] < 24) { console.error(\"Node >= 24 required\"); process.exit(1) }"
-pnpm install --frozen-lockfile
+bun install --frozen-lockfile
 node tests/desktop/stack.ts --build-only
-exec pnpm exec playwright test -c tests/e2e "$@"
+exec bunx playwright test -c tests/e2e "$@"
 INNER
 exec runuser -u "$(id -nu "$HOST_UID")" --preserve-environment -- \
-  env HOME=/home/dev COREPACK_HOME=/home/dev/corepack COREPACK_ENABLE_DOWNLOAD_PROMPT=0 npm_config_cache=/home/dev/npm \
+  env HOME=/home/dev npm_config_cache=/home/dev/npm \
   bash /tmp/e2e-linux-inner.sh "$@"
 EOS

@@ -7,28 +7,28 @@
 # Both run the commit they were built from; neither installs issueyard from
 # a registry.
 ARG NODE_IMAGE=node:26-slim
+# The version `packageManager` in package.json names.
+ARG BUN_VERSION=1.4.5
+
+FROM oven/bun:${BUN_VERSION}-slim AS bun
 
 FROM ${NODE_IMAGE} AS build
-ARG PNPM_VERSION=12.8.1
 # Native modules without a prebuild for the build's platform (utf-8-validate on
 # linux-arm64) compile through node-gyp. Only this stage has the toolchain.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
-# `ph build` runs tsc through pnpm, so pnpm stays on this stage's PATH (Q19).
-RUN npm install --global pnpm@${PNPM_VERSION}
+# `ph build` runs tsc through Bun, so Bun stays on this stage's PATH (Q19).
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+RUN ln -s bun /usr/local/bin/bunx
 WORKDIR /app
-# The lockfile alone fills the store, so a source change doesn't redo the
-# download; the cache mount keeps the store between builds.
-COPY pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-RUN --mount=type=cache,id=issueyard-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm fetch
 COPY . .
-RUN --mount=type=cache,id=issueyard-pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --offline --frozen-lockfile
+# The cache mount keeps the downloads between builds.
+RUN --mount=type=cache,id=issueyard-bun,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile
 # A Connect build empties dist/, so it runs first.
-RUN NODE_ENV=production pnpm exec ph-cli run connect build \
- && NODE_ENV=production pnpm exec ph-cli build
+RUN NODE_ENV=production bunx ph-cli run connect build \
+ && NODE_ENV=production bunx ph-cli build
 
 # The Switchboard. The project keeps ph-cli and Powerhouse in devDependencies,
 # so node_modules can't be pruned without removing the runtime; the final

@@ -52,13 +52,13 @@ services:
     <<: *node
     environment:
       <<: *env
-      PNPM_VERSION: ${PNPM_VERSION}
+      BUN_VERSION: ${BUN_VERSION}
     command:
       - bash
       - -ec
       - |
-        npm install --global --silent pnpm@$$PNPM_VERSION
-        pnpm install --frozen-lockfile
+        npm install --global --silent bun@$$BUN_VERSION
+        bun install --frozen-lockfile
         node tests/desktop/stack.ts --build-only
 
   postgres:
