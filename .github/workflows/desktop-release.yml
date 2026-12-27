@@ -112,7 +112,7 @@ jobs:
           - { name: linux, os: ubuntu-22.04 }
     env:
       VERSION: ${{ needs.preflight.outputs.version }}
-    # The secrets reach only the steps that read them, never `pnpm install`
+    # The secrets reach only the steps that read them, never `bun install`
     # and its install scripts.
     steps:
       - uses: actions/checkout@v7
@@ -123,8 +123,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@v6
-      - run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -163,11 +165,11 @@ jobs:
       # so every build below carries the same version.
       - name: Stamp the version
         run: node scripts/stamp-version.ts "$VERSION"
-      - run: pnpm exec ph-cli run connect build
-      - run: pnpm exec ph-cli build
+      - run: bunx ph-cli run connect build
+      - run: bunx ph-cli build
       # The agent bridge, bundled into hosts/desktop/bridge/, which the
       # desktop build stages into the app with the rest of hosts/.
-      - run: pnpm bridge:build
+      - run: bun run bridge:build
       # The desktop runner signs each installer for the updater and writes
       # bundle/release/ with the feed file when TAURI_SIGNING_PRIVATE_KEY is
       # set.
@@ -202,7 +204,7 @@ jobs:
           done
           npm_config_before="$(git log -1 --format=%cI)"
           export npm_config_before
-          pnpm exec ph-cli run desktop build
+          bunx ph-cli run desktop build
 
       # The runner only warns when it writes no feed; a release without one
       # never reaches an installed app.
