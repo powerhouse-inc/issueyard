@@ -5,7 +5,7 @@ import type {
   ProcessorFilter,
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
-import { runRecovery } from "../shared/index.js";
+import { inTurn, runRecovery } from "../shared/index.js";
 import {
   documentViewReader,
   WorkspaceDirectory,
@@ -229,7 +229,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     // new issue a number another issue carries (02 "Recovery").
     const hostKey = module.host?.key;
     if (hostKey) {
-      await up(db);
+      await inTurn(NAMESPACE, () => up(db));
       const repairs = await runRecovery(() =>
         recoverIfLost(db, module.read, hostKey, () => deletedKeys(module)),
       ).catch((error: unknown) => {

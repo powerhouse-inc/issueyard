@@ -7,6 +7,7 @@ import type { OperationWithContext } from "document-model";
 import { IndexWatch } from "./lag.js";
 import { up } from "./migrations.js";
 import type { DB } from "./schema.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * Holds the pairing, call and prepared-write tables; the routes do the
@@ -68,6 +69,6 @@ export class AgentGateway extends RelationalDbProcessor<DB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(AgentGateway.getNamespace(""), () => up(this.relationalDb));
   }
 }

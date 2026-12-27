@@ -7,6 +7,7 @@ import type { OperationWithContext } from "document-model";
 import type { WebhookEngine } from "./engine.js";
 import { up } from "./migrations.js";
 import type { DB } from "./schema.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * The webhooks of 11 "Webhooks". One instance per drive, all sharing one
@@ -37,6 +38,6 @@ export class Webhooks extends RelationalDbProcessor<DB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(Webhooks.getNamespace(""), () => up(this.relationalDb));
   }
 }

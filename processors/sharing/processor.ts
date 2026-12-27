@@ -6,6 +6,7 @@ import {
 import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { DB } from "./schema.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * Holds the invite, device, replica and workspace-move tables. The index
@@ -35,6 +36,6 @@ export class Sharing extends RelationalDbProcessor<DB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(Sharing.getNamespace(""), () => up(this.relationalDb));
   }
 }

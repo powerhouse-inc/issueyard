@@ -3,6 +3,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { GithubSyncDB } from "./schema.js";
 import type { GithubSyncService } from "./service.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * One instance per drive on one namespace and one service, so the schedule
@@ -30,6 +31,6 @@ export class GithubSync extends RelationalDbProcessor<GithubSyncDB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(GithubSync.getNamespace(""), () => up(this.relationalDb));
   }
 }

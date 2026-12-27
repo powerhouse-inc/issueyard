@@ -3,6 +3,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { AllocatorDB } from "./schema.js";
 import type { AllocatorService } from "./service.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * One instance per drive, all on one namespace and one service: the claim
@@ -25,6 +26,6 @@ export class Allocator extends RelationalDbProcessor<AllocatorDB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(Allocator.getNamespace(""), () => up(this.relationalDb));
   }
 }

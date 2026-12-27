@@ -1,7 +1,7 @@
 import { RelationalDbProcessor } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
-import { ROSTER_TYPE, rosterOperated } from "../shared/index.js";
+import { ROSTER_TYPE, rosterOperated, inTurn } from "../shared/index.js";
 import { upPrEvents } from "./pull-requests.js";
 import type { AutomationDB, AutomationService } from "./service.js";
 
@@ -65,6 +65,6 @@ export class Automation extends RelationalDbProcessor<AutomationDB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(Automation.getNamespace(""), () => up(this.relationalDb));
   }
 }

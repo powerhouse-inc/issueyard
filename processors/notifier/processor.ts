@@ -7,6 +7,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { NotifierEngine } from "./engine.js";
 import type { DB } from "./schema.js";
+import { inTurn } from "../shared/index.js";
 
 /**
  * The notifier of 11 "How the notifier works": one namespace holds the
@@ -38,6 +39,6 @@ export class Notifier extends RelationalDbProcessor<DB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(Notifier.getNamespace(""), () => up(this.relationalDb));
   }
 }

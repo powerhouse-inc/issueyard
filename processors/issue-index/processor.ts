@@ -5,7 +5,7 @@ import {
   type ProcessorFilter,
 } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
-import { messageOf } from "../shared/index.js";
+import { messageOf, inTurn } from "../shared/index.js";
 import { up } from "./migrations.js";
 import { NO_RESOLVER, Projection, type IndexResolver } from "./projection.js";
 import type { DB } from "./schema.js";
@@ -128,6 +128,6 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
   }
 
   override async initAndUpgrade(): Promise<void> {
-    await up(this.relationalDb);
+    await inTurn(IssueIndex.getNamespace(""), () => up(this.relationalDb));
   }
 }
