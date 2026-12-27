@@ -6,7 +6,13 @@
 import type { OperationWithContext } from "document-model";
 
 export type RecoveredDocument = {
-  header: { id: string; documentType: string; createdAtUtcIso?: string };
+  header: {
+    id: string;
+    documentType: string;
+    createdAtUtcIso?: string;
+    /** The next index of each scope. */
+    revision?: Record<string, number>;
+  };
   state: { global: unknown; auth?: unknown };
 };
 
@@ -53,14 +59,41 @@ export function documentsOfType(
   );
 }
 
+/** The documents of a type a page at a time, for a pass that needs one at a time. */
+export async function* eachDocument(
+  source: DocumentSource,
+  type: string,
+): AsyncGenerator<RecoveredDocument> {
+  let cursor = "";
+  for (;;) {
+    const { results, nextCursor } = (await source.find(
+      { type },
+      { branch: "main" },
+      { cursor, limit: PAGE },
+    )) as Paged<RecoveredDocument>;
+    yield* results;
+    if (!nextCursor || results.length < PAGE) return;
+    cursor = nextCursor;
+  }
+}
+
 export function globalOperations(
   source: DocumentSource,
   documentId: string,
 ): Promise<RecoveredOperation[]> {
+  return operationsOf(source, documentId, "global");
+}
+
+/** Every operation of one scope of a document, in their order. */
+export function operationsOf(
+  source: DocumentSource,
+  documentId: string,
+  scope: string,
+): Promise<RecoveredOperation[]> {
   return all((cursor) =>
     source.getOperations(
       documentId,
-      { branch: "main", scopes: ["global"] },
+      { branch: "main", scopes: [scope] },
       undefined,
       { cursor, limit: PAGE },
     ),

@@ -293,15 +293,17 @@ Every route and every mutation that writes checks the caller's role before it wr
 
 | Processor | `startFrom` | `replayState` | On replay |
 |---|---|---|---|
-| issue-index | beginning | `exact` | Upserts every row; drops every row of a document on `DELETE_DOCUMENT` and on `PURGE_DOCUMENT` ([03](03-domain-model.md#index-tables)) |
-| allocator | beginning | `latest` | Each trigger finds its row. It dispatches again only for an issue or plan whose state still has no number ([Allocator protocol](#allocator-protocol)) |
+| issue-index | current | `exact` | Upserts every row; drops every row of a document on `DELETE_DOCUMENT` and on `PURGE_DOCUMENT` ([03](03-domain-model.md#index-tables)) |
+| allocator | current | `latest` | Each trigger finds its row. It dispatches again only for an issue or plan whose state still has no number ([Allocator protocol](#allocator-protocol)) |
 | github-sync | current | `latest` | Watermarks and the push queue live in its own tables, so a replay enqueues nothing |
 | notifier | current | `exact` | Namespace `Notifier`. It acts only for workspaces whose bot key is this Switchboard's, so it runs on the workspace's owner only. Each snapshot row keeps the `head_index` of the last operation applied, so an older redelivery is a no-op, and its rows are keyed by operation id; operations older than 7 days don't notify ([11](11-notifications-and-dashboards.md#how-the-notifier-works)) |
 | webhooks | current | `exact` | Namespace `Webhooks`, on the workspace's owner only. `webhook_issues` keeps the `head_index` of the last operation applied, so an older redelivery is a no-op, and changes older than an hour aren't told |
 | automation | current | `latest` | Fired-event tables make redelivery a no-op |
 | agent-gateway | current | `latest` | Mounts the MCP server and the pairing routes; records `agent_calls` |
 
-A code change while Vetra runs drops every cursor and replays from the beginning, which the table above tolerates. Rebuilding the index on purpose is the same replay, started from the `inspection-admin` subgraph; Connect shows "Indexing N of M" meanwhile ([06](06-views-and-navigation.md#empty-and-loading-states)).
+No processor starts at `beginning`. The host keeps a cursor per processor, and a processor's id holds the package's version, so every new version is a new processor without a cursor, once for each drive. From the beginning, each of them read the whole operation log of the Switchboard, other packages' operations included, one after another; new operations reached a processor only when its turn was over, which on a server with 12 drives and 108,000 operations took most of an hour after every update. At `current`, a new version gets what is written from the moment the host registers it. What was written before that and isn't in the tables, the index and the allocator look for themselves ([Recovery](#recovery)). A restart of the same version goes on from its cursor.
+
+A code change while Vetra runs drops every cursor too, and the same pass over the documents follows. Rebuilding the index on purpose means emptying its tables and restarting; the `inspection-admin` subgraph replays only what a processor got since its version was installed. Connect shows "Indexing N of M" meanwhile ([06](06-views-and-navigation.md#empty-and-loading-states)).
 
 ## Processor instances
 
@@ -396,7 +398,14 @@ The tables can be rebuilt from documents, after a restore or on the cloud side o
 - `DELETED` rows come back from this Switchboard's `issue_keys` index rows, when it has them. Without them a deleted issue's key resolves to `NOT_FOUND` instead of `DELETED`; its number is still never given again, because `numberFloor` covers it.
 - Plan numbers come from `Issue.plans`, key reservations from `ProjectEntry.key` and `project.key`, slug reservations from `workspace.slug`.
 
-A number that was taken in SQL and lost with the table before its dispatch may be given again. No issue ever carried it. The allocator runs this rebuild by itself at start, before it handles any operation, when `project_counters` is empty while a workspace it owns exists or a document shows a number was given. The index keeps its cursor in the reactor store, so its tables lost alone never replay: at start, when it holds no workspace row while the reactor holds workspace documents, it feeds each workspace, project and issue to its projection once, as its last global operation with its current state. Activity and status history need every operation's own state and restart from that point. The rest of the procedure and its limits are in [03](03-domain-model.md#switchboard-private-tables).
+A number that was taken in SQL and lost with the table before its dispatch may be given again. No issue ever carried it. The allocator runs this rebuild by itself at start, before it handles any operation, when `project_counters` is empty while a workspace it owns exists or a document shows a number was given. The rest of the procedure and its limits are in [03](03-domain-model.md#switchboard-private-tables).
+
+**At every start** the index and the allocator also compare the documents with their tables, once per process and in the background. The pass begins in the per-drive function of the factory: by then the host has fixed the ordinal at which a new version's deliveries begin, so no operation falls between the pass and the deliveries.
+
+- **Index.** A document whose last global operation is newer than its row's `head_operation_index`, or that has no row, gets the operations the row lacks, each with the state it left. The states come from replaying the document's operations with the package's own models, and the replay counts only when its last state has the hash the reactor stored. So activity, status history, cycle stretches and plan revisions follow as they would from deliveries, and an index that lost its tables comes back whole. Where the states can't be told, the last operation with the present state makes the row right, and the history has a gap. A row whose document is gone is dropped. A document whose first operation of this process arrives before the pass reached it is brought up to date by that delivery first. What doesn't come back in an emptied index is the `DELETED` key of an issue whose document is gone.
+- **Allocator.** An issue or plan whose number isn't the stored, active row of the tables gets its operations again with its present state, as a replay with `latest` would bring them; the claims by operation id keep each trigger answered once. An issue whose document is gone gives up its numbers, a deleted plan is taken off its issue, a higher `numberFloor` raises the counter, and a number taken before the start that never reached its issue is sent again.
+
+Both passes read a document's operations only where something differs, so a start with nothing missed costs one read of the documents of each type.
 
 ## Creating workspaces and projects
 

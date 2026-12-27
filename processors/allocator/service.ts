@@ -90,7 +90,7 @@ export class AllocatorService {
     this.clock = clock;
   }
 
-  private async owns(projectId: string): Promise<boolean> {
+  async owns(projectId: string): Promise<boolean> {
     if (await this.ownership.moving?.(projectId)) return false;
     const keys = await this.ownership.botKeysOfProject(projectId);
     return (
@@ -130,16 +130,8 @@ export class AllocatorService {
     if (documentType !== DOCUMENT_TYPES.issue) return;
 
     const deleted = deletedDocumentId(entry);
-    if (deleted !== undefined) {
-      const floors = await markDeleted(
-        this.db,
-        deleted,
-        entry.operation.id,
-        this.clock(),
-      );
-      for (const floor of floors) await this.dispatchFloorIfOwned(floor);
-      return;
-    }
+    if (deleted !== undefined)
+      return this.issueDeleted(deleted, entry.operation.id);
     if (entry.context.scope !== "global") return;
 
     switch (actionType(entry)) {
@@ -152,6 +144,12 @@ export class AllocatorService {
       case "REGISTER_PLAN":
         return this.onPlanRegistered(entry);
     }
+  }
+
+  /** A deleted issue keeps its numbers out of use; `claimId` makes it once. */
+  async issueDeleted(issueId: string, claimId: string): Promise<void> {
+    const floors = await markDeleted(this.db, issueId, claimId, this.clock());
+    for (const floor of floors) await this.dispatchFloorIfOwned(floor);
   }
 
   private async onCreateOrMove(entry: OperationWithContext): Promise<void> {
@@ -275,12 +273,7 @@ export class AllocatorService {
   private async onPlan(entry: OperationWithContext): Promise<void> {
     const planId = entry.context.documentId;
     const deleted = deletedDocumentId(entry);
-    if (deleted !== undefined) {
-      const row = await planNumberOf(this.db, deleted);
-      if (row)
-        await this.dispatchPlan(row, { register: false, unregister: true });
-      return;
-    }
+    if (deleted !== undefined) return this.planDeleted(deleted);
     if (entry.context.scope !== "global") return;
     const type = actionType(entry);
     if (type === "ASSIGN_PLAN_NUMBER") return this.onPlanNumber(entry);
@@ -300,6 +293,13 @@ export class AllocatorService {
     );
     if (!taken?.fresh) return;
     await this.dispatchPlan(taken, { register: true, unregister: false });
+  }
+
+  /** The issue lets go of a deleted plan. */
+  async planDeleted(planId: string): Promise<void> {
+    const row = await planNumberOf(this.db, planId);
+    if (row)
+      await this.dispatchPlan(row, { register: false, unregister: true });
   }
 
   private async onPlanNumber(entry: OperationWithContext): Promise<void> {

@@ -8,6 +8,7 @@ import type { OperationWithContext } from "document-model";
 import { messageOf, inTurn } from "../shared/index.js";
 import { up } from "./migrations.js";
 import { NO_RESOLVER, Projection, type IndexResolver } from "./projection.js";
+import type { History } from "./history.js";
 import type { DB } from "./schema.js";
 import { analyzeAfter } from "./statistics.js";
 
@@ -55,6 +56,8 @@ async function serially(documentId: string, run: () => Promise<void>) {
 export class IssueIndex extends RelationalDbProcessor<DB> {
   private readonly projection: Projection;
   private readonly instanceDrive: string;
+  /** What the index missed while it didn't run; the instances share one. */
+  private readonly history: History | undefined;
 
   constructor(
     namespace: string,
@@ -62,30 +65,89 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
     relationalDb: IRelationalDb<DB>,
     driveId: string,
     resolver: IndexResolver = NO_RESOLVER,
+    history?: History,
   ) {
     super(namespace, filter, relationalDb, driveId);
     this.instanceDrive = driveId;
     this.projection = new Projection(relationalDb, resolver);
+    this.history = history;
   }
 
   override async onOperations(
     operations: OperationWithContext[],
   ): Promise<void> {
-    for (const entry of operations) {
+    for (const entry of operations)
       await serially(entry.context.documentId, async () => {
-        try {
-          const deleted = deletedDocumentId(entry);
-          if (deleted !== undefined)
-            await this.projection.deleteDocument(
-              deleted,
-              entry.context.documentType,
-            );
-          else await this.projection.apply(entry);
-        } catch (error) {
-          await this.recordError(entry, error);
-        }
+        // The first operation of a document may come before the pass over all
+        // documents reached it (02 "Recovery").
+        await this.catchUp(entry.context.documentId, () =>
+          this.history?.before(entry),
+        );
+        await this.index(entry);
       });
+    await this.indexed(operations.length);
+  }
+
+  /** Indexes what a document has and its row doesn't show (02 "Recovery"). */
+  async bringUpToDate(
+    documentId: string,
+    documentType: string,
+  ): Promise<number> {
+    let count = 0;
+    await serially(documentId, async () => {
+      count = await this.catchUp(documentId, () =>
+        this.history?.missing(documentId, documentType),
+      );
+    });
+    if (count > 0) await this.indexed(count);
+    return count;
+  }
+
+  /** Drops the rows of a document that was deleted while the index didn't run. */
+  async forget(documentId: string, documentType: string): Promise<void> {
+    await serially(documentId, async () => {
+      try {
+        await this.projection.deleteDocument(documentId, documentType);
+      } catch (error) {
+        await this.recordError(documentId, "", error);
+      }
+    });
+    await this.indexed(1);
+  }
+
+  private async catchUp(
+    documentId: string,
+    read: () => Promise<OperationWithContext[]> | undefined,
+  ): Promise<number> {
+    try {
+      const missed = (await read()) ?? [];
+      for (const entry of missed) await this.index(entry);
+      return missed.length;
+    } catch (error) {
+      await this.recordError(documentId, "", error);
+      return 0;
     }
+  }
+
+  private async index(entry: OperationWithContext): Promise<void> {
+    try {
+      const deleted = deletedDocumentId(entry);
+      if (deleted !== undefined)
+        await this.projection.deleteDocument(
+          deleted,
+          entry.context.documentType,
+        );
+      else await this.projection.apply(entry);
+    } catch (error) {
+      await this.recordError(
+        entry.context.documentId,
+        entry.operation.id,
+        error,
+      );
+    }
+  }
+
+  private async indexed(operations: number): Promise<void> {
     for (const listener of listeners) listener();
     try {
       await this.relationalDb
@@ -95,20 +157,21 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
     } catch {
       // Pruning is retried with the next batch.
     }
-    await analyzeAfter(this.relationalDb, operations.length);
+    await analyzeAfter(this.relationalDb, operations);
   }
 
   private async recordError(
-    entry: OperationWithContext,
+    documentId: string,
+    operationId: string,
     error: unknown,
   ): Promise<void> {
     try {
       await this.relationalDb
         .insertInto("index_errors")
         .values({
-          document_id: entry.context.documentId,
+          document_id: documentId,
           drive_id: this.instanceDrive,
-          operation_id: entry.operation.id,
+          operation_id: operationId,
           error: messageOf(error),
           at: new Date(),
         })

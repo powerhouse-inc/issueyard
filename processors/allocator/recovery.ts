@@ -109,17 +109,21 @@ export async function readSnapshot(
   };
 }
 
-/** True when the counters are gone and a document shows a number was given. */
-export async function tablesLost(
-  db: Kysely<AllocatorDB>,
-  snapshot: store.RecoverySnapshot,
-): Promise<boolean> {
+async function hasCounters(db: Kysely<AllocatorDB>): Promise<boolean> {
   const counter = await db
     .selectFrom("project_counters")
     .select("project_id")
     .limit(1)
     .executeTakeFirst();
-  if (counter) return false;
+  return counter !== undefined;
+}
+
+/** True when the counters are gone and a document shows a number was given. */
+export async function tablesLost(
+  db: Kysely<AllocatorDB>,
+  snapshot: store.RecoverySnapshot,
+): Promise<boolean> {
+  if (await hasCounters(db)) return false;
   return (
     snapshot.workspaces.length > 0 ||
     snapshot.projects.some((p) => p.numberFloor > 0) ||
@@ -139,6 +143,8 @@ export async function recoverIfLost(
   deletedKeys: () => Promise<DeletedKey[]>,
   now = new Date(),
 ): Promise<store.NumberDispatch[] | null> {
+  // The server starts after this, so it reads no document it doesn't need.
+  if (await hasCounters(db)) return null;
   const snapshot = await readSnapshot(source, hostKey, deletedKeys);
   if (!(await tablesLost(db, snapshot))) return null;
   return store.rebuild(db, snapshot, now);

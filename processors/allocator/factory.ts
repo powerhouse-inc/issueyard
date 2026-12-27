@@ -8,11 +8,13 @@ import type { PHDocumentHeader } from "document-model";
 import { inTurn, runRecovery } from "../shared/index.js";
 import {
   documentViewReader,
+  strictDocumentViewReader,
   WorkspaceDirectory,
   workspaceMoving,
 } from "../shared/index.js";
 import { IssueIndex } from "../issue-index/index.js";
 import type { DB as IndexDB } from "../issue-index/index.js";
+import { catchUp } from "./catch-up.js";
 import { up } from "./migrations.js";
 import { Allocator } from "./processor.js";
 import { readSnapshot, recoverIfLost, type DeletedKey } from "./recovery.js";
@@ -30,6 +32,7 @@ let opened:
   | Promise<{ db: IRelationalDb<AllocatorDB>; service: AllocatorService }>
   | undefined;
 let sweepTimer: ReturnType<typeof setInterval> | undefined;
+let caughtUp: Promise<void> | undefined;
 /** The store `opened` belongs to: a restart in one process brings a new one. */
 let openedFor: unknown;
 
@@ -210,6 +213,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
   if (openedFor !== module.relationalDb) {
     openedFor = module.relationalDb;
     opened = undefined;
+    caughtUp = undefined;
     clearInterval(sweepTimer);
     sweepTimer = undefined;
   }
@@ -260,11 +264,21 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     }, REDISPATCH_AFTER_MS);
     // A browser's timers have no unref.
     sweepTimer.unref?.();
+    // Once per process, and here rather than in the outer function: the host
+    // has fixed by now where a new version's deliveries begin, so no operation
+    // falls between the two (02 "Recovery").
+    caughtUp ??= runRecovery(() =>
+      catchUp(db, module.read, strictDocumentViewReader(module), service),
+    ).catch((error: unknown) =>
+      console.warn(`Allocator catch-up failed: ${String(error)}`),
+    );
     return [
       {
         processor,
         filter,
-        startFrom: "beginning",
+        // From the beginning, a new version of the package would wait for the
+        // whole log, once for each drive, before it gave a number.
+        startFrom: "current",
         replayState: "latest",
         id: "allocator",
       },
