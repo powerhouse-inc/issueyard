@@ -211,6 +211,11 @@ export class FakeIndexApi implements IndexApi {
   setRole(input: Input<"setRole">) {
     return this.record("setRole", input, () => this.membersFake.setRole(input));
   }
+  addMembers(input: Input<"addMembers">) {
+    return this.record("addMembers", input, () =>
+      this.membersFake.addMembers(input),
+    );
+  }
   removeMember(input: Input<"removeMember">) {
     return this.record("removeMember", input, () =>
       this.membersFake.removeMember(input),

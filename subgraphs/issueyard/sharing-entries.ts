@@ -21,6 +21,8 @@ import * as replicas from "./replicas.js";
 import {
   AccountImport,
   AccountInfo,
+  AddedMember,
+  AddMembersInput,
   CreateInviteInput,
   DeviceInput,
   ForcedUpgrade,
@@ -38,6 +40,7 @@ import {
 } from "./schema.js";
 import type {
   AccountImportArgs,
+  AddMembersArgs,
   CreateInviteArgs,
   MembershipInputArgs,
   SetRoleArgs,
@@ -278,6 +281,15 @@ export function sharingEntries(
         const context = subgraph.adminContext(request);
         await requireOwnedWorkspace(context, args.input.workspaceId);
         return members.setRole(context, args.input as SetRoleArgs);
+      },
+    }),
+    schema.mutation("addMembers", {
+      args: { input: ph.ref(AddMembersInput, required) },
+      type: ph.list(ph.ref(AddedMember, required), required),
+      resolve: async ({ args, request, subgraph }) => {
+        const context = subgraph.adminContext(request);
+        await requireOwnedWorkspace(context, args.input.workspaceId);
+        return members.addMembers(context, args.input as AddMembersArgs);
       },
     }),
     schema.mutation("removeMember", {

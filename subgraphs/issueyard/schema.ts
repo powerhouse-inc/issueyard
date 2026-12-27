@@ -904,6 +904,32 @@ export const SetRoleInput = ph.input("SetRoleInput", {
     }),
   },
 });
+export const AddMembersInput = ph.input("AddMembersInput", {
+  description: "1-50 addresses.",
+  fields: {
+    workspaceId: ph.PHID(required),
+    addresses: ph.list(ph.EthereumAddress(required), required),
+    role: ph.ref(Role, required),
+  },
+});
+export const AddedMember = ph.object("AddedMember", {
+  fields: {
+    address: ph.EthereumAddress(required),
+    role: ph.ref(Role, {
+      required: true,
+      description:
+        "The role the address holds now: the one asked for, or the one it already had.",
+    }),
+    added: ph.Boolean({
+      required: true,
+      description: "False for an address that already held a role.",
+    }),
+    arrived: ph.Boolean({
+      required: true,
+      description: "Whether they have opened the workspace.",
+    }),
+  },
+});
 export const CreateInviteInput = ph.input("CreateInviteInput", {
   description: "1-30 days, 1-100 uses.",
   fields: {

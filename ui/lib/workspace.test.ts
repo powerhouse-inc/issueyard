@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addedAddresses,
   atLeast,
   filesFromEdges,
   findIssue,
@@ -21,6 +22,19 @@ describe("roles from rosters", () => {
     expect(roleOf(ALICE, { guests: [ALICE] })).toBe("guest");
     expect(roleOf(ALICE, {})).toBeNull();
     expect(roleOf(undefined, { owners: [ALICE] })).toBeNull();
+  });
+
+  it("finds who holds a role and has no profile: added by address, and not here yet", () => {
+    const BOB = "0xB0B0000000000000000000000000000000000002";
+    const CAROL = "0xca50100000000000000000000000000000000003";
+    expect(
+      addedAddresses(
+        // Bob is in two rosters; Alice has a profile, in another case.
+        { owners: [ALICE], admins: [BOB], members: [CAROL, BOB] },
+        [{ address: ALICE.toUpperCase().replace("0X", "0x") }],
+      ),
+    ).toEqual([BOB.toLowerCase(), CAROL]);
+    expect(addedAddresses({}, [])).toEqual([]);
   });
 
   it("orders owner above admin above member above guest", () => {

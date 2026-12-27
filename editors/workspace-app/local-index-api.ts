@@ -80,7 +80,7 @@ export function localIndex(options: {
         rolesEnforced: true,
       }),
     openDrive: ({ driveId, displayName }) =>
-      openDrive(context(), driveId, true, displayName),
+      openDrive(context(), driveId, () => Promise.resolve(true), displayName),
     createProject: (input) => admin.createProject(context(), input),
     setProjectKey: (input) => admin.setProjectKey(context(), input),
     setHandle: (input) => admin.setHandle(context(), input),

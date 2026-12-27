@@ -114,6 +114,21 @@ export type SetRoleInput = {
   /** Restricted projects the member may read; null leaves them as they are. */
   projectIds?: string[] | null;
 };
+export type AddMembersInput = {
+  workspaceId: string;
+  /** 1-50 wallet addresses. */
+  addresses: string[];
+  role: IndexRole;
+};
+export type AddedMember = {
+  address: string;
+  /** The role the address holds now: the one asked for, or the one it already had. */
+  role: IndexRole;
+  /** False for an address that already held a role, which it keeps. */
+  added: boolean;
+  /** Whether they have opened the workspace. */
+  arrived: boolean;
+};
 export type CreateInviteInput = {
   workspaceId: string;
   role: IndexRole;
@@ -389,6 +404,8 @@ export interface IndexApi {
   /** The caller's rows in this owner's devices table. */
   myDevices(): Promise<OwnerDevice[]>;
   setRole(input: SetRoleInput): Promise<IndexRole>;
+  /** Adds addresses with a role before their people have come (18 `addMembers`). */
+  addMembers(input: AddMembersInput): Promise<AddedMember[]>;
   removeMember(input: {
     workspaceId: string;
     address: string;
@@ -581,6 +598,7 @@ export const INDEX_OPERATIONS = {
   membershipStatus: `query MembershipStatus($workspaceId: PHID!) { membershipStatus(workspaceId: $workspaceId) { state slug name } }`,
   myDevices: `query MyDevices { myDevices { switchboardKey label clientVersion registeredAt revokedAt } }`,
   setRole: `mutation SetRole($input: SetRoleInput!) { setRole(input: $input) }`,
+  addMembers: `mutation AddMembers($input: AddMembersInput!) { addMembers(input: $input) { address role added arrived } }`,
   removeMember: `mutation RemoveMember($workspaceId: PHID!, $address: EthereumAddress!) { removeMember(workspaceId: $workspaceId, address: $address) }`,
   leaveWorkspace: `mutation LeaveWorkspace($workspaceId: PHID!) { leaveWorkspace(workspaceId: $workspaceId) }`,
   setWorkspaceSlug: `mutation SetWorkspaceSlug($workspaceId: PHID!, $slug: String!) { setWorkspaceSlug(workspaceId: $workspaceId, slug: $slug) }`,
@@ -729,6 +747,7 @@ export function graphqlIndexApi(options: {
       call("setRole", {
         input: { ...input, projectIds: input.projectIds ?? null },
       }),
+    addMembers: (input) => call("addMembers", { input }),
     removeMember: (input) => call("removeMember", input),
     leaveWorkspace: (input) => call("leaveWorkspace", input),
     setWorkspaceSlug: (input) => call("setWorkspaceSlug", input),

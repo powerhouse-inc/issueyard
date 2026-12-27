@@ -15,6 +15,18 @@ export class FakeMembers {
   membershipStatus: FakeMethod<"membershipStatus"> = ({ workspaceId }) =>
     this.statuses.get(workspaceId) ?? { state: "UNKNOWN" };
   setRole: FakeMethod<"setRole"> = ({ role }) => role;
+  /** Addresses that already hold a role, lowercase, with it. */
+  held = new Map<string, "OWNER" | "ADMIN" | "MEMBER" | "GUEST">();
+  addMembers: FakeMethod<"addMembers"> = ({ addresses, role }) =>
+    addresses.map((address) => {
+      const has = this.held.get(address.toLowerCase());
+      return {
+        address: address.toLowerCase(),
+        role: has ?? role,
+        added: !has,
+        arrived: !!has,
+      };
+    });
   removeMember: FakeMethod<"removeMember"> = () => true;
   leaveWorkspace: FakeMethod<"leaveWorkspace"> = () => true;
   deleteWorkspace: FakeMethod<"deleteWorkspace"> = () => true;

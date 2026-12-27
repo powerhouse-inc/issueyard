@@ -20,6 +20,7 @@ import {
   draft,
   GROUP,
   indexed,
+  memberIndexed,
   newMemberProfile,
   removeDocument,
   requireServer,
@@ -226,6 +227,36 @@ async function giveIcon(context: AdminContext, driveId: string) {
   }
 }
 
+/**
+ * The profile of someone a role roster holds and the workspace doesn't know
+ * yet: they joined just now, or were added by address (`addMembers`) and
+ * come for the first time.
+ */
+async function arrive(
+  context: AdminContext,
+  found: { id: string; state: WorkspaceState },
+  displayName: string | null,
+): Promise<void> {
+  if (
+    found.state.members.some(
+      (member) => member.address.toLowerCase() === context.caller,
+    )
+  )
+    return;
+  await run(context, found.id, [
+    Workspace.actions.upsertMemberProfile({
+      profile: await newMemberProfile(
+        context,
+        found.state.members,
+        context.caller,
+        displayName,
+      ),
+      at: context.now().toISOString(),
+    }),
+  ]);
+  await memberIndexed(context, found.id);
+}
+
 async function join(
   context: AdminContext,
   driveId: string,
@@ -240,35 +271,58 @@ async function join(
     found.state.rosters[role === "MEMBER" ? "members" : "guests"],
     [roster.add(context.caller)],
   );
-  if (
-    !found.state.members.some(
-      (member) => member.address.toLowerCase() === context.caller,
-    )
-  )
-    await run(context, found.id, [
-      Workspace.actions.upsertMemberProfile({
-        profile: await newMemberProfile(
-          context,
-          found.state.members,
-          context.caller,
-          displayName,
-        ),
-        at: context.now().toISOString(),
-      }),
-    ]);
+  await arrive(context, found, displayName);
   await syncOwnedNow(context, found.id, driveId);
 }
 
 /**
- * The drive's workspace, set up on the first visit. The caller may read the
- * drive (the resolver checks it); `canWrite` says whether they may write to
- * it, which setting it up and joining it need. A reader who isn't a member
- * gets the workspace with no role.
+ * The caller's place in the workspace: the role they hold, with their profile
+ * when they come for the first time, or the one they join with. It takes its
+ * turn with `removeMember` and asks for the caller's access again then.
+ * Somebody who opens the drive while they are being removed would otherwise
+ * join again with the access they had a moment ago.
+ */
+function enter(
+  context: AdminContext,
+  driveId: string,
+  workspaceId: string,
+  mayWrite: () => Promise<boolean>,
+  displayName: string | null,
+): Promise<{ role: Role | null; state: WorkspaceState }> {
+  return serialized(workspaceId, async () => {
+    const canWrite = await mayWrite();
+    const document = await context.botRead.get(workspaceId);
+    const state = (document.state as unknown as { global: WorkspaceState })
+      .global;
+    const found = { id: workspaceId, state };
+    const role = await roleOf(context, state);
+    if (role) {
+      // Someone who was added by address comes for the first time.
+      await arrive(context, found, displayName);
+      return { role, state };
+    }
+    // Where roles are enforced, someone who may only read the drive joins as
+    // a guest. Without enforcement there are no guests, and they get no role.
+    const joins = canWrite
+      ? "MEMBER"
+      : (await rolesEnforced(context))
+        ? "GUEST"
+        : null;
+    if (joins) await join(context, driveId, found, joins, displayName);
+    return { role: joins, state };
+  });
+}
+
+/**
+ * The drive's workspace, set up on the first visit. `mayWrite` throws when
+ * the caller may not read the drive, and says whether they may write to it,
+ * which setting it up and joining it need. A reader who isn't a member gets
+ * the workspace with no role.
  */
 export async function openDrive(
   caller: AdminContext,
   driveId: string,
-  canWrite: boolean,
+  mayWrite: () => Promise<boolean>,
   /** The name the caller goes by, for a server that can't ask Renown. */
   name?: string | null,
 ): Promise<OpenedDrive> {
@@ -278,6 +332,7 @@ export async function openDrive(
     clients: { ...caller.clients, read: caller.botRead },
   };
   return serialized(`open-drive:${driveId}`, async () => {
+    const canWrite = await mayWrite();
     if (canWrite) await giveIcon(context, driveId);
     const found = await workspaceIn(context, driveId);
     if (!found?.state) {
@@ -289,21 +344,16 @@ export async function openDrive(
         displayName,
       );
     }
-    const { id, state } = found;
-    if (state.switchboard.appKey !== context.host.key)
+    const { id } = found;
+    if (found.state.switchboard.appKey !== context.host.key)
       fail("NOT_OWNER", "Another Switchboard runs this workspace.");
-    let role = await roleOf(context, state);
-    // Where roles are enforced, someone who may only read the drive joins as
-    // a guest. Without enforcement there are no guests, and they get no role.
-    const joins = canWrite
-      ? "MEMBER"
-      : (await rolesEnforced(context))
-        ? "GUEST"
-        : null;
-    if (!role && joins) {
-      await join(context, driveId, { id, state }, joins, displayName);
-      role = joins;
-    }
+    const { role, state } = await enter(
+      context,
+      driveId,
+      id,
+      mayWrite,
+      displayName,
+    );
     // Someone who joined before their name was known gets it now.
     const member = state.members.find(
       (each) => each.address.toLowerCase() === context.caller,

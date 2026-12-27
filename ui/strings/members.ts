@@ -16,6 +16,41 @@ export const membersStrings = {
   "members.remove.working": "Removing…",
   "members.ownerOnly": "Only an owner changes an owner.",
 
+  "members.add.title": "Add people",
+  "members.add.description":
+    "Enter each person's wallet address and choose their role. They get in the first time they sign in and open this workspace.",
+  "members.add.addresses": "Wallet addresses",
+  "members.add.addresses.placeholder":
+    "0x… One on each line, or separated by commas.",
+  "members.add.role": "Role",
+  "members.add.submit":
+    "{count, plural, =0 {Add} one {Add # person} other {Add # people}}",
+  "members.add.working": "Adding…",
+  "members.add.none": "Enter at least one wallet address.",
+  "members.add.wrong":
+    "{count, plural, one {“{list}” isn't a wallet address.} other {These aren't wallet addresses: {list}.}} A wallet address starts with 0x and has 42 characters.",
+  "members.add.tooMany":
+    "You can add up to {max} people at a time. Add the others afterwards.",
+  "members.add.done":
+    "{count, plural, one {Added # person as {role}.} other {Added # people as {role}.}} They get in the first time they sign in and open this workspace.",
+  "members.add.already":
+    "{count, plural, one {{list} is already here and keeps their role.} other {{list} are already here and keep their roles.}} You can change a role in the list below.",
+  "members.add.copyLink": "Copy the link to send them",
+  "members.add.copied": "Link copied",
+  "members.add.notAllowed":
+    "Only owners and admins can add people, change roles or remove people.",
+  "members.add.yourRole": "Your role is {role}.",
+  "members.add.ask": "Ask {names}.",
+  "members.added.title":
+    "{count, plural, one {# person added, not here yet} other {# people added, not here yet}}",
+  "members.added.description":
+    "They can get in with their role. They join the members below the first time they open this workspace.",
+  "members.added.badge": "Not here yet",
+  "members.added.badge.title": "Added, and hasn't opened this workspace yet",
+  "members.added.remove.description":
+    "{name} can no longer open this workspace. You can add them again later.",
+  "members.added.remove.confirm": "Remove",
+
   "workspace.leave.title": "Leave workspace",
   "workspace.leave.description":
     "You lose access to {name}. An owner can add you again.",

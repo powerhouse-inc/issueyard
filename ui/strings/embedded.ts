@@ -6,11 +6,12 @@ export const embeddedStrings = {
   "embedded.drive.readOnly.title": "This drive isn't set up yet",
   "embedded.drive.readOnly.body":
     "You can only read this drive. Ask someone who can edit it to open it first.",
+  "embedded.drive.noAccess.title": "You don't have access to this workspace",
+  "embedded.drive.noAccess.body":
+    "Ask an owner or an admin of the workspace to add you.",
   "embedded.drive.failed.title": "Issueyard couldn't open this drive",
   "embedded.drive.failed.body": "Try again. If it keeps failing, reload.",
   "embedded.drive.failed.drive": "Drive",
-  "embedded.members.drive":
-    "Whoever may edit this drive joins as a member when they open it. Give people access to the drive to add them.",
   "embedded.members.browser":
     "This drive is only in your browser, so nobody else can open it.",
 } as const;

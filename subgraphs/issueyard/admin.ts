@@ -318,6 +318,24 @@ export async function indexed(
   }
 }
 
+/** Waits, as `indexed` does, until the index knows the caller as a member: it answers them nothing before. */
+export async function memberIndexed(
+  context: AdminContext,
+  workspaceId: string,
+): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const row = await context.index
+      .selectFrom("members")
+      .select("address")
+      .where("workspace_id", "=", workspaceId)
+      .where("address", "=", context.caller)
+      .executeTakeFirst();
+    if (row) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 function requireAllowed(context: AdminContext) {
   if (
     context.allowedAccounts.length &&

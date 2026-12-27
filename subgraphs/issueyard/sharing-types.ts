@@ -63,6 +63,20 @@ export type SetRoleArgs = {
   role: Role;
   projectIds?: string[] | null;
 };
+export type AddMembersArgs = {
+  workspaceId: string;
+  addresses: string[];
+  role: Role;
+};
+export type AddedMemberRow = {
+  address: string;
+  /** The role the address holds now: the one asked for, or the one it had. */
+  role: Role;
+  /** False for an address that already held a role, which it keeps. */
+  added: boolean;
+  /** Whether the workspace has their profile: they have opened it. */
+  arrived: boolean;
+};
 export type CreateInviteArgs = {
   workspaceId: string;
   role: Role;

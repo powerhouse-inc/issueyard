@@ -16,12 +16,13 @@ import type { EditorProps } from "document-model";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Failure } from "../../ui/components/failure.js";
 import { Button } from "../../ui/components/ui/button.js";
-import { useDriveSwitchboard } from "../../ui/lib/drive-switchboard.js";
 import {
-  graphqlIndexApi,
-  IndexApiError,
-  type IndexApi,
-} from "../../ui/lib/index-api.js";
+  isRefusal,
+  useDriveRefused,
+  useRememberDriveSwitchboard,
+} from "../../ui/lib/drive-refusal.js";
+import { useDriveSwitchboard } from "../../ui/lib/drive-switchboard.js";
+import { graphqlIndexApi, type IndexApi } from "../../ui/lib/index-api.js";
 import { IndexGraphqlProvider } from "../../ui/lib/index-graphql.js";
 import { localIndex } from "./local-index-api.js";
 import { embedApp } from "../../ui/lib/mount.js";
@@ -61,7 +62,7 @@ export function Drive(props: { driveId: string; slug: string }) {
       ) : server ? (
         <OnServer {...props} server={server} />
       ) : (
-        <InBrowser {...props} />
+        <WithoutServer {...props} />
       )}
     </div>
   );
@@ -71,12 +72,42 @@ type DriveProps = { driveId: string; slug: string };
 
 function OnServer(props: DriveProps & { server: string }) {
   const { server } = props;
+  useRememberDriveSwitchboard(props.driveId, server);
   const api = useMemo(
     () =>
       graphqlIndexApi({ origin: server, token: ambientRenownTokenProvider }),
     [server],
   );
   return <OpenedDrive {...props} api={api} />;
+}
+
+/** A drive that is only in this browser, or whose Switchboard refused it. */
+function WithoutServer(props: DriveProps) {
+  return useDriveRefused(props.driveId) ? (
+    <NoAccess />
+  ) : (
+    <InBrowser {...props} />
+  );
+}
+
+/**
+ * Somebody who was removed still has this browser's copy of the drive, and
+ * the app stays closed over it. Connect asks for the drive again only when
+ * the page loads, so trying again loads it.
+ */
+function NoAccess() {
+  return (
+    <EmptyState
+      art="empty"
+      title={t("embedded.drive.noAccess.title")}
+      description={t("embedded.drive.noAccess.body")}
+      action={
+        <Button onClick={() => window.location.reload()}>
+          {t("onboarding.retry")}
+        </Button>
+      }
+    />
+  );
 }
 
 function InBrowser(props: DriveProps) {
@@ -94,12 +125,20 @@ function InBrowser(props: DriveProps) {
   );
 }
 
+/** How long a workspace that is already here waits for its Switchboard. */
+const OPENING_WAIT_MS = 3000;
+
 /** Opens the drive's workspace, set up on the first visit, and shows the app. */
 function OpenedDrive(
   props: DriveProps & { api: IndexApi | undefined; server?: string },
 ) {
   const files = useDriveFiles(props.driveId);
   const opening = useOpenDrive(props.driveId, props.api);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), OPENING_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const isWorkspace =
     files !== undefined && filesOfType(files, WORKSPACE_TYPE).length > 0;
 
@@ -114,8 +153,14 @@ function OpenedDrive(
         }
       />
     );
-  // A workspace that is already here opens while its Switchboard answers, or
-  // when it can't. A new one arrives with the drive's sync.
+  const refused = opening.step === "failed" && isRefusal(opening.error);
+  if (isWorkspace && refused) return <NoAccess />;
+  // A workspace can be here before its Switchboard knows the person: they
+  // come for the first time, or were added again. Until it does it answers
+  // them nothing, so the app waits for it, but not long: it also opens when
+  // the Switchboard is slow or can't be reached.
+  if (isWorkspace && opening.step === "opening" && !late)
+    return <ContentSkeleton />;
   if (isWorkspace && props.api)
     return (
       <IndexApiProvider api={props.api}>
@@ -124,7 +169,7 @@ function OpenedDrive(
     );
   if (opening.step !== "failed") return <ContentSkeleton />;
   const { error, retry } = opening;
-  if (error instanceof IndexApiError && error.code === "FORBIDDEN")
+  if (refused)
     return (
       <EmptyState
         art="empty"
