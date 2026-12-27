@@ -1,10 +1,10 @@
 /** @module-tag slow */
 // AC 16-1
-// `pnpm test` runs the unit, api and sync layers in under 10 minutes. This
-// test times a real `pnpm test` in a child process, slow tests included. It
+// `bun run test` runs the unit, api and sync layers in under 10 minutes. This
+// test times a real `bun run test` in a child process, slow tests included. It
 // is excluded from that child, and from every run without
 // ISSUEYARD_SUITE_DURATION, so it never times a run that contains it:
-// `pnpm test:duration` runs it, in the `slow` job.
+// `bun run test:duration` runs it, in the `slow` job.
 //
 // The product owner accepted on 2026-12-08 that the suite may run over 10
 // minutes until the tuning pass meets 16-1: over the limit, the test warns
@@ -28,11 +28,11 @@ type Report = {
 };
 
 it(
-  "pnpm test finishes in under 10 minutes",
+  "bun run test finishes in under 10 minutes",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "suite-duration-"));
     const output = join(dir, "report.json");
-    // The child is a plain `pnpm test`: none of this run's Vitest variables,
+    // The child is a plain `bun run test`: none of this run's Vitest variables,
     // and slow tests included.
     const env = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -45,8 +45,9 @@ it(
     const started = performance.now();
     const code = await new Promise<number | null>((resolve, reject) => {
       const child = spawn(
-        "pnpm",
+        "bun",
         [
+          "run",
           "test",
           "--reporter=dot",
           "--reporter=json",
@@ -68,14 +69,14 @@ it(
       .sort((a, b) => b.s - a.s)
       .slice(0, 15);
     console.log(
-      `pnpm test: ${(elapsed / 1000).toFixed(0)} s, ${report.numTotalTests} tests, ${report.testResults.length} files. Slowest files:\n${slowest.map((f) => `  ${f.s.toFixed(1)} s  ${f.file}`).join("\n")}`,
+      `bun run test: ${(elapsed / 1000).toFixed(0)} s, ${report.numTotalTests} tests, ${report.testResults.length} files. Slowest files:\n${slowest.map((f) => `  ${f.s.toFixed(1)} s  ${f.file}`).join("\n")}`,
     );
-    expect(code, "pnpm test failed").toBe(0);
+    expect(code, "bun run test failed").toBe(0);
     expect(report.numFailedTests).toBe(0);
     if (ENFORCED) expect(elapsed).toBeLessThan(LIMIT_MS);
     else if (elapsed >= LIMIT_MS)
       console.log(
-        `::warning::pnpm test took ${(elapsed / 60_000).toFixed(1)} minutes, over the 10 of 16-1.`,
+        `::warning::bun run test took ${(elapsed / 60_000).toFixed(1)} minutes, over the 10 of 16-1.`,
       );
   },
   // Long enough to finish and report a run over the limit.

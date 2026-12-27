@@ -39,7 +39,7 @@ type Specification = {
 
 /** Runs ph-cli and parses its one JSON report; a non-zero exit still reports. */
 async function ph(...args: string[]): Promise<Record<string, unknown>> {
-  const result = await run("pnpm", ["exec", "ph-cli", ...args, "--json"], {
+  const result = await run("bunx", ["ph-cli", ...args, "--json"], {
     cwd: ROOT,
     maxBuffer: 64 * 1024 * 1024,
   }).catch((error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }));

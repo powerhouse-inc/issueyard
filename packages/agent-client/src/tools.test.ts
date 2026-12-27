@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { inputError, modelTools, tools as specs, toolsAt } from "./schema.js";
@@ -38,11 +38,8 @@ type SchemaValidator = {
 };
 
 function loadAjv(): SchemaValidator {
-  const store = join(import.meta.dirname, "../../../node_modules/.pnpm");
-  const dir = readdirSync(store).find((name) => name.startsWith("ajv@"));
-  if (!dir) throw new Error("ajv is not installed");
   const require = createRequire(import.meta.url) as (id: string) => unknown;
-  const loaded = require(join(store, dir, "node_modules/ajv"));
+  const loaded = require("ajv");
   if (typeof loaded !== "function") throw new Error("ajv did not load");
   const Ajv = loaded as new (options: {
     strict: boolean;
