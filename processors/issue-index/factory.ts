@@ -150,7 +150,9 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
         // each drive. From the beginning, each would read the whole log of the
         // Switchboard again, and new operations would wait for the last one.
         startFrom: "current",
-        replayState: "exact",
+        // The host lets these go before the replays of other packages, which
+        // can take an hour. The index reads the states itself.
+        replayState: "operations",
         id: "issue-index",
       },
     ];

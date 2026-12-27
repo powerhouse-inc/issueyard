@@ -47,6 +47,8 @@ const at = () => new Date().toISOString();
 const DOWN = "issueyard.test-processors-down";
 /** The operations the host gave the index and the allocator since the last start. */
 const DELIVERED = "issueyard.test-delivered";
+/** Deliveries come without a state, as in a replay with `operations`. */
+const STATELESS = "issueyard.test-stateless";
 /** The processors of the last start, by their id; one drive's each. */
 const PROCESSORS = "issueyard.test-processors";
 /** While set, the index waits before the issues, and the allocator behind it. */
@@ -55,6 +57,7 @@ const shared = globalThis as unknown as {
   [DOWN]: boolean;
   [HOLD]?: Promise<void>;
   [DELIVERED]: Map<string, Set<string>>;
+  [STATELESS]?: boolean;
   [PROCESSORS]: Map<string, { clear(): Promise<void> }>;
 };
 
@@ -89,7 +92,13 @@ export const processorFactory = async (module) => {
         const seen = globalThis["${DELIVERED}"];
         if (!seen.has(id)) seen.set(id, new Set());
         for (const { operation } of entries) seen.get(id).add(operation.id);
-        return handle(entries);
+        if (!globalThis["${STATELESS}"]) return handle(entries);
+        return handle(
+          entries.map(({ operation, context }) => ({
+            operation,
+            context: { ...context, resultingState: undefined },
+          })),
+        );
       };
     }
     return records;
@@ -435,5 +444,32 @@ describe("an update of the package", () => {
         10_000,
       ),
     ).toBe(6);
+  });
+
+  it("numbers and lists what a replay brings without a state", async () => {
+    shared[STATELESS] = true;
+    try {
+      const id = await tracker.createIssue(workspace, projectId, "seven");
+      await moveTo(id, "STARTED");
+      await moveTo(id, "COMPLETED");
+      const now = await settled((d) =>
+        d.issues.some(
+          (row) =>
+            row.id === id &&
+            row.key !== null &&
+            row.status_category === "COMPLETED",
+        ),
+      );
+      expect(await numberOf(id)).toBe(7);
+      expect(
+        now.status_history
+          .filter((row) => row.issue_id === id)
+          .map((row) => row.category),
+      ).toEqual(expect.arrayContaining(["STARTED", "COMPLETED"]));
+      const types = await typesOf(id);
+      expect(types.filter((type) => type === "ASSIGN_NUMBER")).toHaveLength(1);
+    } finally {
+      shared[STATELESS] = false;
+    }
   });
 });

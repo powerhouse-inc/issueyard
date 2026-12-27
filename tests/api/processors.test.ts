@@ -75,8 +75,8 @@ describe("processors", () => {
         replayState,
       })),
     ).toEqual([
-      { id: "issue-index", startFrom: "current", replayState: "exact" },
-      { id: "allocator", startFrom: "current", replayState: "latest" },
+      { id: "issue-index", startFrom: "current", replayState: "operations" },
+      { id: "allocator", startFrom: "current", replayState: "operations" },
       { id: "automation", startFrom: "current", replayState: "latest" },
       { id: "agent-gateway", startFrom: "current", replayState: "latest" },
       { id: "github-sync", startFrom: "current", replayState: "latest" },

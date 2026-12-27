@@ -78,15 +78,24 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
   override async onOperations(
     operations: OperationWithContext[],
   ): Promise<void> {
-    for (const entry of operations)
-      await serially(entry.context.documentId, async () => {
+    const read = new Set<string>();
+    for (const entry of operations) {
+      const { documentId, documentType, scope } = entry.context;
+      // A replay brings operations without their state (the factory says why).
+      // What the document has says it all, once for each delivery.
+      if (this.history && scope === "global" && !entry.context.resultingState) {
+        if (read.has(documentId)) continue;
+        read.add(documentId);
+        await this.bringUpToDate(documentId, documentType);
+        continue;
+      }
+      await serially(documentId, async () => {
         // The first operation of a document may come before the pass over all
         // documents reached it (02 "Recovery").
-        await this.catchUp(entry.context.documentId, () =>
-          this.history?.before(entry),
-        );
+        await this.catchUp(documentId, () => this.history?.before(entry));
         await this.index(entry);
       });
+    }
     await this.indexed(operations.length);
   }
 

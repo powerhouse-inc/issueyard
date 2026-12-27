@@ -283,6 +283,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
         console.warn(`Allocator catch-up failed: ${String(error)}`),
       );
     processor.refill = refill;
+    processor.read = strictDocumentViewReader(module);
     // Once, and here rather than in the outer function: the host has fixed by
     // now where a new version's deliveries begin, so no operation falls
     // between the two (02 "Recovery").
@@ -294,7 +295,9 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
         // From the beginning, a new version of the package would wait for the
         // whole log, once for each drive, before it gave a number.
         startFrom: "current",
-        replayState: "latest",
+        // The host lets these go before the replays of other packages, which
+        // can take an hour. The allocator reads the states itself.
+        replayState: "operations",
         id: "allocator",
       },
     ];

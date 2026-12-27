@@ -3,7 +3,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { AllocatorDB } from "./schema.js";
 import type { AllocatorService } from "./service.js";
-import { inTurn } from "../shared/index.js";
+import { type DocumentReader, inTurn } from "../shared/index.js";
 
 /**
  * One instance per drive, all on one namespace and one service: the claim
@@ -21,8 +21,41 @@ export class Allocator extends RelationalDbProcessor<AllocatorDB> {
     await this.refill?.();
   }
 
-  override onOperations(operations: OperationWithContext[]): Promise<void> {
-    return this.service?.onOperations(operations) ?? Promise.resolve();
+  /** Reads a document as it is now; the factory sets it. */
+  read: DocumentReader | undefined;
+
+  override async onOperations(
+    operations: OperationWithContext[],
+  ): Promise<void> {
+    await this.service?.onOperations(await this.withStates(operations));
+  }
+
+  /** A replay brings operations without a state: they get the present one. */
+  private async withStates(
+    operations: OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
+    const { read } = this;
+    if (!read) return operations;
+    const states = new Map<string, string | undefined>();
+    const filled: OperationWithContext[] = [];
+    for (const entry of operations) {
+      const { documentId, resultingState, scope } = entry.context;
+      if (resultingState || scope !== "global") {
+        filled.push(entry);
+        continue;
+      }
+      if (!states.has(documentId)) {
+        const document = await read(documentId);
+        states.set(documentId, document && JSON.stringify(document.state));
+      }
+      const state = states.get(documentId);
+      filled.push(
+        state === undefined
+          ? entry
+          : { ...entry, context: { ...entry.context, resultingState: state } },
+      );
+    }
+    return filled;
   }
 
   override onDisconnect(): Promise<void> {
