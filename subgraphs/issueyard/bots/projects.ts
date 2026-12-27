@@ -20,6 +20,7 @@ import {
   isHexColor,
   isImageIcon,
 } from "../../../document-models/shared/rules.js";
+import { cycleState, overlaps } from "../../../packages/planning/src/index.js";
 import { CLIENT_VERSION } from "../../../packages/agent-client/src/version.js";
 import { defaultLabelColor } from "../../../processors/agent-gateway/index.js";
 import { keyHolder } from "../../../processors/allocator/index.js";
@@ -52,6 +53,8 @@ import {
   type NewIssue,
 } from "./changes.js";
 import {
+  cycleIn,
+  dayIn,
   list,
   parameters,
   PRIORITIES,
@@ -64,6 +67,7 @@ import {
   afresh,
   memberIn,
   namesFor,
+  PROJECT,
   projectIn,
   yardOf,
   type Project,
@@ -338,9 +342,7 @@ async function makeProject(
       ...added,
       text: `${made} ${added.text}`,
       documents: [document, ...added.documents],
-      ...(added.follow
-        ? { follow: { ...(added.follow as object), made } }
-        : {}),
+      ...(added.follow ? { follow: { ...added.follow, made } } : {}),
       links,
     };
   } catch (error) {
@@ -462,4 +464,435 @@ const addProject: Kind = {
   },
 };
 
-export const PROJECT_KINDS: Kind[] = [addProject];
+// ---- Changing one ----
+
+const FEATURES = {
+  cycles: "cycles",
+  initiatives: "initiatives",
+  estimates: "estimates",
+  sub_issues: "subIssues",
+} as const;
+type Feature = keyof typeof FEATURES;
+
+const CATEGORIES = ["backlog", "unstarted", "started", "completed", "canceled"];
+
+const featuresIn = (value: unknown): Feature[] =>
+  strings(value).map((name) => {
+    if (!Object.hasOwn(FEATURES, name))
+      throw new Refusal(
+        `What can be turned on and off is: ${Object.keys(FEATURES).join(", ")}.`,
+      );
+    return name as Feature;
+  });
+
+const listed = (value: unknown): Values[] =>
+  Array.isArray(value) ? (value as Values[]) : [];
+
+const projectPages = (yard: Yard, { key }: Project) => [
+  { label: "Open the project", at: pageAt(yard, key) },
+];
+
+/** The project that is changed, which is open and not archived. */
+function projectOf(yard: Yard, ref: unknown): Project {
+  if (!str(ref))
+    throw new Refusal(
+      `Say which project: ${yard.projects.map(({ key }) => key).join(", ")}.`,
+    );
+  const project = projectIn(yard, str(ref));
+  notArchived(project);
+  return project;
+}
+
+const updateProject: Kind = {
+  name: "issueyard_update_project",
+  label: "Change a project",
+  about:
+    "Its name, description, icon, color, lead, labels and statuses, and whether it has cycles or initiatives. Takes an admin.",
+  description:
+    "Changes a project, or adds labels and statuses to it. Give only what changes. Its key, taking labels or statuses away and archiving are for people.",
+  parameters: parameters(
+    {
+      project: WHICH_PROJECT,
+      name: text(),
+      description: text("Takes the place of the old one"),
+      icon: text("An emoji, or none"),
+      color: text("Such as #6b7280"),
+      lead: text("A member's name, or none"),
+      add_labels: list("New ones"),
+      add_statuses: {
+        type: "array",
+        items: parameters(
+          { name: text(), category: { type: "string", enum: CATEGORIES } },
+          ["name", "category"],
+        ),
+      },
+      rename: {
+        type: "array",
+        items: parameters(
+          {
+            what: { type: "string", enum: ["label", "status"] },
+            from: text(),
+            to: text(),
+          },
+          ["what", "from", "to"],
+        ),
+      },
+      turn_on: {
+        type: "array",
+        items: { type: "string", enum: Object.keys(FEATURES) },
+      },
+      turn_off: {
+        type: "array",
+        items: { type: "string", enum: Object.keys(FEATURES) },
+      },
+    },
+    ["project"],
+  ),
+  careful: false,
+  least: "ADMIN",
+  where: "the project, Settings",
+  work: async (args, ctx, yard) => {
+    const { actions } = ProjectModel;
+    const project = projectOf(yard, args.project);
+    const called = await namesFor(ctx, yard);
+    const lines: CardLine[] = [];
+    const makers: ((changeId: string, at: string) => Action)[] = [];
+
+    const details: Parameters<typeof actions.setProjectDetails>[0] = {
+      at: "",
+    };
+    const name = str(args.name) ? nameIn(args.name) : project.name;
+    if (name !== project.name) {
+      if (
+        yard.projects.some((one) => one !== project && sameName(one.name, name))
+      )
+        throw new Refusal(`There is a project “${name}” already.`);
+      details.name = name;
+      lines.push({ label: "Name", before: project.name, after: name });
+    }
+    const description = describedIn(args.description);
+    const was = project.description ?? "";
+    if (description && description !== was) {
+      details.description = description;
+      lines.push({
+        label: "Description",
+        before: was || "none",
+        after: description,
+      });
+    }
+    const icon = isGone(args.icon) ? null : iconIn(args.icon);
+    if (str(args.icon) && icon !== (project.icon ?? null)) {
+      details.icon = icon;
+      lines.push({
+        label: "Icon",
+        before: iconSaid(project.icon),
+        after: iconSaid(icon),
+      });
+    }
+    const color = colorIn(args.color);
+    if (color && color !== project.color) {
+      details.color = color;
+      lines.push({
+        label: "Color",
+        before: project.color ?? "none",
+        after: color,
+      });
+    }
+    if (str(args.lead)) {
+      const lead = isGone(args.lead)
+        ? null
+        : (await memberIn(ctx, yard, str(args.lead))).address;
+      const had = project.leadAddress ?? null;
+      if (lead !== had) {
+        details.leadAddress = lead;
+        lines.push({
+          label: "Lead",
+          before: had ? called(had) : "none",
+          after: lead ? called(lead) : "none",
+        });
+      }
+    }
+    if (lines.length > 0)
+      makers.push((_, at) => actions.setProjectDetails({ ...details, at }));
+
+    // Names as they will be, so that two in one call can't be the same.
+    const labels = new Map(project.labels.map((one) => [one.id, one.name]));
+    const statuses = new Map(project.statuses.map((one) => [one.id, one.name]));
+    const freeIn = (names: Map<string, string>, name: string, what: string) => {
+      const most = what === "label" ? LABEL_NAME_MAX : STATUS_NAME_MAX;
+      if (name.length < 1 || name.length > most)
+        throw new Refusal(`A ${what} needs a name of up to ${most} letters.`);
+      if ([...names.values()].some((one) => sameName(one, name)))
+        throw new Refusal(`${project.key} has a ${what} “${name}” already.`);
+    };
+    for (const one of listed(args.rename)) {
+      const from = oneLine(one.from);
+      const to = oneLine(one.to);
+      if (one.what === "status") {
+        const status = project.statuses.find((it) => sameName(it.name, from));
+        if (!status) {
+          statusIn(project, from);
+          throw new Refusal(`Name the status of ${project.key} in full.`);
+        }
+        statuses.delete(status.id);
+        freeIn(statuses, to, "status");
+        statuses.set(status.id, to);
+        lines.push({ label: "Status", before: status.name, after: to });
+        makers.push((_, at) =>
+          actions.updateStatus({ id: status.id, name: to, at }),
+        );
+        continue;
+      }
+      const label = project.labels.find((it) => sameName(it.name, from));
+      if (!label)
+        throw new Refusal(
+          `There is no label “${from.slice(0, 80)}” in ${project.key}. There are: ${project.labels.map((it) => it.name).join(", ") || "none"}.`,
+        );
+      // There a label is known by its name, and the bot writes nothing there.
+      if (project.repositories.some(({ syncMode }) => syncMode === "TWO_WAY"))
+        throw new Refusal(
+          `The labels of ${project.key} are synced with GitHub, so they are renamed in Issueyard: open ${project.key}, Settings, Labels.`,
+        );
+      labels.delete(label.id);
+      freeIn(labels, to, "label");
+      labels.set(label.id, to);
+      lines.push({ label: "Label", before: label.name, after: to });
+      makers.push((_, at) => actions.updateLabel({ ...label, name: to, at }));
+    }
+    const newLabels = labelNamesIn(strings(args.add_labels));
+    newLabels.forEach((label, nth) => {
+      freeIn(labels, label, "label");
+      labels.set(`new ${nth}`, label);
+      makers.push((changeId, at) =>
+        actions.createLabel({
+          id: idFrom(changeId, `label ${nth}`),
+          name: label,
+          color: defaultLabelColor(label),
+          at,
+        }),
+      );
+    });
+    if (newLabels.length > 0)
+      lines.push({ label: "New labels", after: newLabels.join(", ") });
+    listed(args.add_statuses).forEach((one, nth) => {
+      const status = oneLine(one.name);
+      const category = str(one.category).toLowerCase();
+      if (!CATEGORIES.includes(category))
+        throw new Refusal(
+          `Say what kind of status “${status.slice(0, 80)}” is: ${CATEGORIES.join(", ")}.`,
+        );
+      freeIn(statuses, status, "status");
+      statuses.set(`new ${nth}`, status);
+      const kind = category.toUpperCase() as "STARTED";
+      const color =
+        project.statuses.find((it) => it.category === kind)?.color ?? "#6b7280";
+      lines.push({ label: "New status", after: `${status} (${category})` });
+      makers.push((changeId, at) =>
+        actions.addStatus({
+          id: idFrom(changeId, `status ${nth}`),
+          name: status,
+          category: kind,
+          color,
+          at,
+        }),
+      );
+    });
+
+    const on = featuresIn(args.turn_on);
+    const off = featuresIn(args.turn_off);
+    if (on.some((one) => off.includes(one)))
+      throw new Refusal("Something can't be turned on and off at once.");
+    const turned = (some: Feature[], to: boolean) =>
+      some.filter((one) => project.features[FEATURES[one]] !== to);
+    const [turnedOn, turnedOff] = [turned(on, true), turned(off, false)];
+    if (turnedOn.length + turnedOff.length > 0) {
+      const said = (some: Feature[]) => some.join(", ").replace("_", "-");
+      if (turnedOn.length > 0)
+        lines.push({ label: "Turned on", after: said(turnedOn) });
+      if (turnedOff.length > 0)
+        lines.push({ label: "Turned off", after: said(turnedOff) });
+      const { cycles, initiatives, estimates, subIssues } = project.features;
+      const features = {
+        ...{ cycles, initiatives, estimates, subIssues },
+        ...Object.fromEntries(turnedOn.map((one) => [FEATURES[one], true])),
+        ...Object.fromEntries(turnedOff.map((one) => [FEATURES[one], false])),
+      };
+      makers.push((_, at) => actions.setFeatures({ features, at }));
+    }
+
+    if (makers.length === 0)
+      throw new Refusal(
+        `${project.key} is like that already, so there is nothing to change.`,
+      );
+    if (lines.length > 28)
+      throw new Refusal("That is too much for one card. Do it in parts.");
+    return {
+      title: cardTitle(`Change the project ${project.key} `, project.name),
+      lines: [
+        { label: "Project", after: `${project.key} ${project.name}` },
+        ...lines,
+      ],
+      on: project,
+      from: [details, project.features, project.labels, project.statuses],
+      carryOut: async (change) => {
+        const at = new Date().toISOString();
+        await send(
+          change,
+          project.id,
+          "change",
+          makers.map((make) => make(change.changeId, at)),
+        );
+        return {
+          text: `Changed the project ${project.key} ${name}.`,
+          documents: [{ id: project.id, title: `${project.key} ${name}` }],
+          links: projectPages(yard, project),
+        };
+      },
+    };
+  },
+};
+
+// ---- Cycles ----
+
+const MOST_CYCLE_NAME = 80;
+const MOST_GOAL = 500;
+
+type CycleRecord = Project["cycles"][number];
+const datesOf = ({ startDate, endDate, completedAt }: CycleRecord) => ({
+  startDate: startDate ?? "",
+  endDate: endDate ?? "",
+  completedAt: completedAt ?? null,
+});
+
+const saveCycle: Kind = {
+  name: "issueyard_cycle",
+  label: "Make or change a cycle",
+  about:
+    "A stretch of time that a project plans its issues for: its name, goal and dates.",
+  description:
+    "Makes a cycle in a project, or changes the one named in cycle. See issueyard_project for those that are there; they can't overlap. issueyard_update_issue puts an issue into one. Finishing and deleting are for people.",
+  parameters: parameters(
+    {
+      project: WHICH_PROJECT,
+      cycle: text("Its name, or active, to change it"),
+      name: text(),
+      goal: text(),
+      start_date: text("YYYY-MM-DD"),
+      end_date: text("YYYY-MM-DD, its last day"),
+    },
+    ["project"],
+  ),
+  careful: false,
+  least: "MEMBER",
+  types: [PROJECT],
+  work: async (args, ctx, yard) => {
+    const { actions } = ProjectModel;
+    const project = projectOf(yard, args.project);
+    if (!project.features.cycles)
+      throw new Refusal(
+        `${project.key} has cycles turned off. An admin turns them on: with issueyard_update_project, or in Issueyard under ${project.key}, Settings, Features.`,
+      );
+    const found = str(args.cycle)
+      ? cycleIn(project, str(args.cycle))
+      : undefined;
+    const one = project.cycles.find(({ id }) => id === found?.id);
+    const name = str(args.name) || !one ? oneLine(args.name) : one.name;
+    if (name.length < 1 || name.length > MOST_CYCLE_NAME)
+      throw new Refusal(
+        `A cycle needs a name of up to ${MOST_CYCLE_NAME} letters.`,
+      );
+    if (
+      project.cycles.some(
+        (it) => it.id !== one?.id && sameName(it.name, name) && !it.completedAt,
+      )
+    )
+      throw new Refusal(`${project.key} has a cycle “${name}” already.`);
+    const goal = str(args.goal) || one?.goal || "";
+    if (goal.length > MOST_GOAL)
+      throw new Refusal(`The goal of a cycle has up to ${MOST_GOAL} letters.`);
+    const startDate = dayIn(args.start_date, "start_date") ?? one?.startDate;
+    const endDate = dayIn(args.end_date, "end_date") ?? one?.endDate;
+    if (!startDate || !endDate)
+      throw new Refusal("Say when the cycle starts and what its last day is.");
+    if (endDate < startDate)
+      throw new Refusal("A cycle can't end before it starts.");
+    const today = new Date().toISOString().slice(0, 10);
+    const dates = {
+      startDate,
+      endDate,
+      completedAt: one?.completedAt ?? null,
+    };
+    if (one && cycleState(datesOf(one), today) === "ACTIVE") {
+      if (startDate !== one.startDate)
+        throw new Refusal(`“${one.name}” has started, so its start stays.`);
+      if (endDate !== one.endDate && endDate < today)
+        throw new Refusal(
+          `“${one.name}” can't end in the past. Somebody finishes it in Issueyard, on its page.`,
+        );
+    }
+    const other = project.cycles.find(
+      (it) => it.id !== one?.id && overlaps(dates, datesOf(it)),
+    );
+    if (other)
+      throw new Refusal(
+        `That overlaps with “${other.name}”, ${other.startDate} to ${other.endDate}.`,
+      );
+    const lines: CardLine[] = [];
+    const line = (label: string, before: string | undefined, after: string) => {
+      if (one ? before !== after : after)
+        lines.push({
+          label,
+          ...(one ? { before: before || "none" } : {}),
+          after,
+        });
+    };
+    line("Name", one?.name, name);
+    line("Goal", one?.goal ?? "", goal);
+    line("Start", one?.startDate ?? "", startDate);
+    line("Last day", one?.endDate ?? "", endDate);
+    if (lines.length === 0)
+      throw new Refusal(
+        `“${name}” is like that already, so there is nothing to change.`,
+      );
+    return {
+      title: one
+        ? cardTitle("Change the cycle ", one.name, ` of ${project.key}`)
+        : cardTitle("Make the cycle ", name, ` in ${project.key}`),
+      lines: [
+        { label: "Project", after: `${project.key} ${project.name}` },
+        ...(one ? [{ label: "Cycle", after: one.name }] : []),
+        ...lines,
+      ],
+      on: project,
+      from: project.cycles,
+      carryOut: async (change) => {
+        const id = one?.id ?? idFrom(change.changeId, "cycle");
+        const fields = {
+          id,
+          name,
+          goal: goal || null,
+          startDate,
+          endDate,
+          at: new Date().toISOString(),
+        };
+        await send(change, project.id, "change", [
+          one ? actions.updateCycle(fields) : actions.addCycle(fields),
+        ]);
+        return {
+          text: `${one ? "Changed" : "Made"} the cycle ${name} of ${project.key}, ${startDate} to ${endDate}.`,
+          documents: [
+            { id: project.id, title: `${project.key} ${project.name}` },
+          ],
+          links: [
+            {
+              label: "Open the cycle",
+              at: pageAt(yard, project.key, "cycles", id),
+            },
+          ],
+        };
+      },
+    };
+  },
+};
+
+export const PROJECT_KINDS: Kind[] = [addProject, updateProject, saveCycle];

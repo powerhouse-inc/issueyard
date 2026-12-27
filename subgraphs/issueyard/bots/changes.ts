@@ -17,6 +17,7 @@ import {
 } from "document-model";
 import { generateKeyBetween } from "fractional-indexing";
 import { createHash } from "node:crypto";
+import { Initiative as InitiativeModel } from "../../../document-models/initiative/index.js";
 import { Issue as IssueModel } from "../../../document-models/issue/index.js";
 import { issuePolicy } from "../../../document-models/issue/policy.js";
 import {
@@ -37,6 +38,7 @@ import type {
 } from "../../../processors/agent-gateway/index.js";
 import { workspaceMoving } from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
+import { savedIn, savedOf } from "./saved.js";
 import {
   Refusal,
   type Answer,
@@ -73,6 +75,7 @@ import {
   lyingHere,
   memberIn,
   namesFor,
+  INITIATIVE,
   needs,
   operationsOf,
   PROJECT,
@@ -136,6 +139,8 @@ export type Kind = Omit<BotChange, "plan" | "run" | "may"> & {
   /** The types an admin of the chat has to have opened; projects and issues if left out. */
   types?: readonly string[];
   work(args: Values, ctx: Working, yard: Yard): Promise<Worked>;
+  /** Ends what a stop left, once the first document has its change. */
+  again?(args: Values, ctx: Carrying, yard: Yard): Promise<Done>;
 };
 
 /** All that carrying it out needs, as JSON. */
@@ -282,7 +287,7 @@ export function pieces(label: string, words: string): CardLine[] {
   return lines;
 }
 
-const priorityIn = (value: unknown) => {
+export const priorityIn = (value: unknown) => {
   const priority = str(value).toLowerCase() || "none";
   if (!PRIORITIES.includes(priority))
     throw new Refusal(`A priority is one of: ${PRIORITIES.join(", ")}.`);
@@ -516,13 +521,18 @@ export async function topKey(
 }
 
 type Model = Parameters<typeof headNewDocument>[0];
-type PolicyOf = (rosters: RosterIds, bot: string) => Policy;
+/** A type of document, with the policy that the app gives a new one. */
+export type NewType = {
+  type: string;
+  model: unknown;
+  policy: (rosters: RosterIds, bot: string) => Policy;
+};
 
 /** An empty document as the app makes one, with an id that a repeat has too. */
 export async function newDocument(
   ctx: WriteContext,
   yard: Yard,
-  { type, model, policy }: { type: string; model: unknown; policy: PolicyOf },
+  { type, model, policy }: NewType,
   /** What it is called among those that this change makes. */
   name: string,
   title: string,
@@ -1030,7 +1040,7 @@ const updateIssue: Kind = {
   name: "issueyard_update_issue",
   label: "Change an issue",
   about:
-    "Its status, also to close it, and its title, priority, people, labels, dates, cycle and parent.",
+    "Its status, also to close it, and its title, priority, people, labels, dates, cycle, initiative and parent.",
   description:
     "Changes fields of an issue. Read it first with issueyard_issue. To close it, set a completed status if the work is done and a canceled one if it won't be done; ask if that isn't clear. Give only the fields that change.",
   parameters: parameters(
@@ -1046,6 +1056,7 @@ const updateIssue: Kind = {
       start_date: text("YYYY-MM-DD, or none"),
       due_date: text("YYYY-MM-DD, or none"),
       cycle: text("A cycle by name, or active, or none"),
+      initiative: text("Its title, or none"),
       parent: text("The key of the issue that it is a part of, or none"),
     },
     ["issue"],
@@ -1167,6 +1178,7 @@ const updateIssue: Kind = {
     if (starts || ends)
       makers.push((at) => actions.setDates({ startDate, dueDate, at }));
 
+    let initiative: string | null = null;
     const cycleId = isGone(args.cycle)
       ? null
       : str(args.cycle)
@@ -1180,6 +1192,29 @@ const updateIssue: Kind = {
         cycleName(project, cycleId),
       );
       makers.push((at) => actions.setCycle({ cycleId, at }));
+    }
+
+    if (str(args.initiative)) {
+      needs(ctx, INITIATIVE);
+      if (!project.features.initiatives && !isGone(args.initiative))
+        throw new Refusal(`${project.key} has initiatives turned off.`);
+      const wanted = isGone(args.initiative)
+        ? undefined
+        : await savedIn(ctx, yard, INITIATIVE, str(args.initiative));
+      const initiativeId = wanted?.id ?? null;
+      if (initiativeId !== (state.initiativeId ?? null)) {
+        const now = (await savedOf(ctx, yard, INITIATIVE)).find(
+          ({ id }) => id === state.initiativeId,
+        );
+        differs(
+          "initiative",
+          "Initiative",
+          now?.name ?? "",
+          wanted?.name ?? "",
+        );
+        makers.push((at) => actions.setInitiative({ initiativeId, at }));
+      }
+      initiative = initiativeId;
     }
 
     const parent =
@@ -1230,6 +1265,7 @@ const updateIssue: Kind = {
         plusLabels,
         minusLabels,
         cycleId,
+        initiative,
         parentId,
       ],
       carryOut: async (change) => {
@@ -1254,62 +1290,115 @@ const updateIssue: Kind = {
 
 const rewriteDescription: Kind = {
   name: "issueyard_rewrite_description",
-  label: "Rewrite the description of an issue",
-  about: "Puts a new text in place of the old one, which is gone then.",
+  label: "Rewrite a description",
+  about:
+    "Puts a new text in place of the description of an issue or an initiative, which is gone then.",
   description:
-    "Replaces the whole description of an issue. Read it first with issueyard_issue and keep what still holds. To add something, comment.",
+    "Replaces the whole description of an issue or of an initiative. Read it first with issueyard_issue or issueyard_saved and keep what still holds. To add something to an issue, comment.",
   parameters: parameters(
-    { issue: WHICH_ISSUE, description: text("The whole new text, Markdown") },
-    ["issue", "description"],
+    {
+      issue: WHICH_ISSUE,
+      initiative: text("Its title, in place of issue"),
+      description: text("The whole new text, Markdown"),
+    },
+    ["description"],
   ),
   careful: true,
   least: "MEMBER",
   work: async (args, ctx, yard) => {
-    const issue = await changeable(ctx, yard, args.issue);
-    const { state, key } = issue;
     const description = str(args.description);
-    if (description === state.description) throw NOTHING_TO_DO(key);
-    notOnGitHub(issue, ["description"]);
-    return {
-      title: cardTitle(`Rewrite the description of ${key} `, state.title),
-      lines: [
-        { label: "Issue", after: `${key} ${state.title}` },
-        ...(state.description.length <= MOST_IN_A_LINE &&
-        description.length <= MOST_IN_A_LINE
-          ? [
-              {
-                label: "Description",
-                before: state.description || "none",
-                after: description || "none",
-              },
-            ]
-          : [
-              {
-                label: "Goes away",
-                after: `The description of ${state.description.length.toLocaleString("en")} letters that is there now`,
-              },
-              ...pieces("New description", description || "none"),
-            ]),
-      ],
-      on: issue,
-      from: state.descriptionRevisionId,
-      carryOut: async (change) => {
-        await send(change, issue.id, "change", [
-          IssueModel.actions.setDescription({
+    if (str(args.issue) && str(args.initiative))
+      throw new Refusal("Name an issue or an initiative, not both.");
+    if (str(args.initiative)) {
+      needs(ctx, INITIATIVE);
+      const { id, name, state } = await savedIn(
+        ctx,
+        yard,
+        INITIATIVE,
+        str(args.initiative),
+      );
+      return rewritten(
+        { id, name, what: "Initiative", state },
+        description,
+        (revisionId) =>
+          InitiativeModel.actions.setInitiativeDescription({
             description,
             expectedRevisionId: state.descriptionRevisionId,
-            revisionId: idFrom(change.changeId, "revision"),
+            revisionId,
             at: new Date().toISOString(),
           }),
-        ]);
-        return {
-          text: `Rewrote the description of ${key}.`,
-          documents: [named(issue)],
-        };
-      },
-    };
+      );
+    }
+    const issue = await changeable(ctx, yard, args.issue);
+    const { id, key, state } = issue;
+    const worked = rewritten(
+      { id, name: `${key} ${state.title}`, what: "Issue", state },
+      description,
+      (revisionId) =>
+        IssueModel.actions.setDescription({
+          description,
+          expectedRevisionId: state.descriptionRevisionId,
+          revisionId,
+          at: new Date().toISOString(),
+        }),
+    );
+    notOnGitHub(issue, ["description"]);
+    return worked;
   },
 };
+
+function rewritten(
+  {
+    id,
+    name,
+    what,
+    state,
+  }: {
+    id: string;
+    name: string;
+    what: string;
+    state: { description: string; descriptionRevisionId: string };
+  },
+  description: string,
+  action: (revisionId: string) => Action,
+): Worked {
+  const { description: was } = state;
+  if (description === was) throw NOTHING_TO_DO(name);
+  const isShort =
+    was.length <= MOST_IN_A_LINE && description.length <= MOST_IN_A_LINE;
+  return {
+    title: cardTitle("Rewrite the description of ", name),
+    lines: [
+      { label: what, after: name },
+      ...(isShort
+        ? [
+            {
+              label: "Description",
+              before: was || "none",
+              after: description || "none",
+            },
+          ]
+        : [
+            {
+              label: "Goes away",
+              after: `The description of ${was.length.toLocaleString("en")} letters that is there now`,
+            },
+            ...pieces("New description", description || "none"),
+          ]),
+    ],
+    on: { id },
+    from: state.descriptionRevisionId,
+    carryOut: async (change) => {
+      await send(change, id, "change", [
+        action(idFrom(change.changeId, "revision")),
+      ]);
+      return {
+        text: `Rewrote the description of ${name}.`,
+        documents: [{ id, title: name }],
+      };
+    },
+  };
+}
 
 const addComment: Kind = {
   name: "issueyard_comment",
@@ -1559,6 +1648,7 @@ async function carriedOut(
   await mayChange(ctx, yard, kind);
   await wasAllowed(ctx, yard, kind.least);
   if (await wasDone(ctx, todo)) {
+    if (kind.again) return kind.again(todo.args, ctx, yard);
     const issue = await issueById(ctx, yard, todo.on!);
     return {
       text: "That was done already.",

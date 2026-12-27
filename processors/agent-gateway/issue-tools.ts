@@ -1343,7 +1343,11 @@ async function issueUpdate(ctx: Ctx, args: Args): Promise<Perform> {
 }
 
 /** Maps an issue's status and labels into another project (05 "Move to another project"). */
-function mapped(issue: IssueRecord, from: ProjectRecord, to: ProjectRecord) {
+export function mapped(
+  issue: IssueRecord,
+  from: ProjectRecord,
+  to: ProjectRecord,
+) {
   const current = from.statuses.find(
     (status) => status.id === issue.state.statusId,
   );

@@ -33,6 +33,8 @@ export const PROJECT = "issueyard/project";
 export const ISSUE = "issueyard/issue";
 export const PLAN = "issueyard/plan";
 export const INITIATIVE = "issueyard/initiative";
+export const VIEW = "issueyard/view";
+export const DASHBOARD = "issueyard/dashboard";
 
 const PLURAL: Record<string, string> = {
   [WORKSPACE]: "the workspace",
@@ -40,6 +42,8 @@ const PLURAL: Record<string, string> = {
   [ISSUE]: "issues",
   [PLAN]: "plans",
   [INITIATIVE]: "initiatives",
+  [VIEW]: "views",
+  [DASHBOARD]: "dashboards",
 };
 
 export type Project = ProjectRecord & { changedAt: string };
@@ -477,16 +481,15 @@ export async function levelsAbove(
   return ids;
 }
 
-/** How many levels an issue has with its sub-issues: 1 without any. */
-export async function levelsBelow(
+/** The ids of what lies under an issue, level by level. */
+export async function idsBelow(
   ctx: BotContext,
   yard: Yard,
   issue: Issue,
-): Promise<number> {
+): Promise<string[][]> {
+  const levels: string[][] = [];
   let parents = [issue.id];
-  let levels = 0;
-  while (parents.length > 0 && levels < MOST_WALKED) {
-    levels += 1;
+  while (parents.length > 0 && levels.length < MOST_WALKED) {
     const next: string[] = [];
     // The index takes up to 100 at once.
     for (let from = 0; from < parents.length; from += 100) {
@@ -502,10 +505,15 @@ export async function levelsBelow(
       )) as { issueChildren: { id: string }[] };
       next.push(...issueChildren.map(({ id }) => id));
     }
+    if (next.length > 0) levels.push(next);
     parents = next;
   }
   return levels;
 }
+
+/** How many levels an issue has with its sub-issues: 1 without any. */
+export const levelsBelow = async (ctx: BotContext, yard: Yard, issue: Issue) =>
+  Math.min((await idsBelow(ctx, yard, issue)).length + 1, MOST_WALKED);
 
 export const statusOf = ({
   state,

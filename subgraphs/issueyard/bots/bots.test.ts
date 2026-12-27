@@ -207,6 +207,7 @@ describe("the offer", () => {
     expect(offer.tools.map(({ name }) => name)).toEqual([
       "issueyard_overview",
       "issueyard_project",
+      "issueyard_saved",
       "issueyard_issues",
       "issueyard_search",
       "issueyard_issue",
@@ -220,7 +221,14 @@ describe("the offer", () => {
       ["issueyard_rewrite_description", true],
       ["issueyard_comment", false],
       ["issueyard_relate_issues", false],
+      ["issueyard_move_issue", false],
       ["issueyard_add_project", true],
+      ["issueyard_update_project", false],
+      ["issueyard_cycle", false],
+      ["issueyard_initiative", false],
+      ["issueyard_save_plan", false],
+      ["issueyard_view", false],
+      ["issueyard_dashboard", false],
     ]);
     // Power Chat puts an offer of more than 6,000 letters behind a call.
     const letters = JSON.stringify([
@@ -1210,6 +1218,20 @@ describe("an issue synced with GitHub", () => {
       await expect(
         propose(ctx, "issueyard_update_issue", { issue: id, ...args }),
       ).rejects.toThrow("is synced with GitHub");
+    // Its repository belongs to this project.
+    await expect(
+      propose(ctx, "issueyard_move_issue", { issue: id, project: "API" }),
+    ).rejects.toThrow("stay in the project of their repository");
+    await done("issueyard_update_project", {
+      project: "GIT",
+      add_labels: ["bug"],
+    });
+    await expect(
+      propose(ctx, "issueyard_update_project", {
+        project: "GIT",
+        rename: [{ what: "label", from: "bug", to: "defect" }],
+      }),
+    ).rejects.toThrow("are synced with GitHub");
     await done("issueyard_update_issue", { issue: id, priority: "high" });
     const { plan } = await done("issueyard_comment", {
       issue: id,

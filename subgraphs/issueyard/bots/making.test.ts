@@ -10,6 +10,7 @@ import {
   carryOut,
   changeAs,
   look,
+  lyingIn,
   offerHere,
   propose,
   type ContextOptions,
@@ -326,9 +327,11 @@ describe("making a project", () => {
     ).rejects.toThrow("Bob may not change this in Issueyard, so an admin");
     expect((await projectsNow()).length).toBe(before);
     // The card asks for it before anybody clicks.
-    const { may } = offered(name);
+    const change = offered(name);
     const mays = await Promise.all(
-      [alice, adam, bob, gina].map(({ address }) => may!(address, {}, ctx)),
+      [alice, adam, bob, gina].map(({ address }) =>
+        change.may!(address, {}, ctx),
+      ),
     );
     expect(mays).toEqual([true, true, false, false]);
     await done(name, args, { ctx, by: { asker: "Bob", decided: "Adam" } });
@@ -533,5 +536,547 @@ describe("making a project", () => {
       issues: Array.from({ length: 20 }, (_, nth) => ({ title: `No. ${nth}` })),
     });
     expect(plan.lines.length).toBeLessThanOrEqual(30);
+  });
+});
+
+/** Puts a document into the drive, as the app does. */
+async function lay(type: string, name: string, begin: Action) {
+  const { read, write } = tracker.switchboard.client;
+  const document = await read.newDocument(type, { name });
+  const added = await write.drives.addFile(workspace.driveId, document);
+  await added.readable;
+  await run(added.documentId, begin);
+  return added.documentId;
+}
+
+const documentsNow = async () =>
+  (await lyingIn(tracker, workspace.driveId)).size;
+
+/** What each kind makes when it is asked for something new. */
+const NEW: [string, Values][] = [
+  ["issueyard_initiative", { title: "Once only" }],
+  ["issueyard_save_plan", { issue: "BIL-1", title: "Once only", text: "How" }],
+  ["issueyard_view", { name: "Once only", everybody: true }],
+  ["issueyard_dashboard", { name: "Once only", add: [{ show: "pulse" }] }],
+];
+
+describe("making what isn't a project", () => {
+  beforeAll(async () => {
+    const { answer } = await done("issueyard_add_issue", {
+      project: "BIL",
+      title: "Send the invoices",
+    });
+    expect(answer.text).toContain("BIL-1");
+  });
+
+  it("is for members, and for whoever says yes no less", async () => {
+    const isAt = await documentsNow();
+    for (const [name, args] of NEW) {
+      await expect(propose(ctxFor([gina, alice]), name, args)).rejects.toThrow(
+        "Guests can read and comment",
+      );
+      const ctx = ctxFor([bob, alice, gina]);
+      const plan = await propose(ctx, name, args);
+      expect(
+        [lineOf(plan, "Who sees it")],
+        `${name} says who will see it`,
+      ).toEqual(["Everybody in the workspace"]);
+      await expect(
+        carryOut(tracker, ctx, name, plan, generateId(), {
+          asker: "Bob",
+          decided: "Gina",
+        }),
+      ).rejects.toThrow("Gina may not change this");
+    }
+    expect(await documentsNow()).toBe(isAt);
+  });
+
+  it("makes one, however often and wherever it was stopped", async () => {
+    for (const [name, args] of NEW)
+      for (const how of ["before", "after"] as const) {
+        const its = { ...args };
+        for (const key of ["name", "title"])
+          if (key in its) its[key] = `Stopped ${how}`;
+        const isAt = await documentsNow();
+        const changeId = generateId();
+        // The document is there by then, but its first action isn't sure.
+        const half = await stopped(name, its, changeId, (mutation) =>
+          mutation.includes("IssueyardChange") ? how : false,
+        );
+        await expect(half.run).rejects.toThrow();
+        const again = () =>
+          carryOut(tracker, ctxFor([alice]), name, half.plan, changeId, ALICE);
+        const first = await again();
+        const second = await again();
+        expect(second.documents, name).toEqual(first.documents);
+        expect(await documentsNow(), `${name} stopped ${how}`).toBe(isAt + 1);
+      }
+  });
+
+  it("makes no second one of the same name", async () => {
+    for (const [name, args] of NEW.filter(
+      ([name]) => name !== "issueyard_save_plan",
+    )) {
+      await done(name, args);
+      await expect(propose(ctxFor([alice]), name, args)).rejects.toThrow(
+        "There is one called “Once only” already",
+      );
+    }
+  });
+
+  it("makes an initiative, shows it and changes it", async () => {
+    const name = "issueyard_initiative";
+    const { answer, id, plan } = await done(name, {
+      title: "Go live",
+      description: "All of it",
+      status: "active",
+      owner: "Bob",
+      target_date: "2030-02-01",
+      add_projects: ["BIL"],
+    });
+    expect(answer.links).toEqual([
+      { label: "Open the initiative", at: `#/acme/initiatives/${id}` },
+    ]);
+    expect(lineOf(plan, "Projects")).toBe("BIL");
+    const told = await tell("issueyard_saved", {
+      kind: "initiative",
+      name: "go live",
+    });
+    for (const said of ["Status: active", "Owner: Bob", "BIL", "All of it"])
+      expect(told).toContain(said);
+    expect(await tell("issueyard_overview")).toContain("Go live");
+
+    // A restricted project in it stays, and nobody is told of it.
+    const { Initiative } =
+      await import("../../../document-models/initiative/index.js");
+    await run(
+      id,
+      Initiative.actions.addInitiativeProject({ projectId: secret, at: at() }),
+    );
+    const change = await done(name, {
+      initiative: "Go live",
+      title: "Live",
+      status: "completed",
+      target_date: "none",
+      remove_projects: ["BIL"],
+    });
+    expect(change.plan.lines).toEqual([
+      { label: "Initiative", after: "Go live" },
+      { label: "Title", before: "Go live", after: "Live" },
+      { label: "Status", before: "active", after: "completed" },
+      { label: "Target", before: "2030-02-01", after: "none" },
+      { label: "Projects", before: "BIL", after: "none" },
+    ]);
+    expect(await stateOf<Record<string, unknown>>(id)).toMatchObject({
+      title: "Live",
+      status: "COMPLETED",
+      targetDate: null,
+      projectIds: [secret],
+    });
+    expect(
+      await tell("issueyard_saved", { kind: "initiative", name: "Live" }),
+    ).toMatch(/Projects: none/);
+    await expect(
+      propose(ctxFor([alice]), name, { initiative: "Live", title: "Live" }),
+    ).rejects.toThrow("like that already");
+    await expect(
+      propose(ctxFor([alice]), name, {
+        title: "Backwards",
+        start_date: "2030-02-01",
+        target_date: "2030-01-01",
+      }),
+    ).rejects.toThrow("can't end before it starts");
+    await expect(
+      propose(ctxFor([alice]), name, { title: "S", add_projects: ["SEC"] }),
+    ).rejects.toThrow(/^(?!.*Takeover).*SEC/);
+  });
+
+  it("writes a plan and changes it, and Issueyard keeps the old text", async () => {
+    const name = "issueyard_save_plan";
+    const { id } = await done(name, {
+      issue: "BIL-1",
+      title: "How to send them",
+      text: "First this",
+    });
+    // Its number comes by itself.
+    const ref = await until(
+      async () =>
+        /BIL-1\/P\d+(?=[^\n]*How to send them)/.exec(
+          await tell("issueyard_issue", { issue: "BIL-1" }),
+        )?.[0],
+      Boolean,
+      10_000,
+    );
+    const args = { plan: ref, text: "Then that" };
+    const ctx = ctxFor([alice]);
+    const late = await propose(ctx, name, args);
+    await done(name, args);
+    const state = await stateOf<{ body: string }>(id);
+    expect(state.body).toBe("Then that");
+    const kept = await tracker.switchboard.client.read.getOperations(id);
+    expect(JSON.stringify(kept.results)).toContain("First this");
+    // What was shown is about a text that is no longer there.
+    await expect(
+      carryOut(tracker, ctx, name, late, generateId(), ALICE),
+    ).rejects.toThrow();
+    expect((await stateOf<{ body: string }>(id)).body).toBe("Then that");
+  });
+
+  it("saves a view only for everybody, and tells nothing of private ones", async () => {
+    const name = "issueyard_view";
+    await expect(
+      propose(ctxFor([alice]), name, { name: "Mine" }),
+    ).rejects.toThrow("that person saves it in Issueyard");
+    const { answer, id, plan } = await done(name, {
+      name: "Bob's urgent",
+      everybody: true,
+      project: "BIL",
+      priority: "urgent",
+      assignee: "Bob",
+      status: "open",
+      layout: "table",
+      sort: "dueDate",
+    });
+    expect(lineOf(plan, "Shows")).toMatch(/assignee Bob, priority urgent/);
+    expect(answer.links?.[0].at).toBe(`#/acme/BIL/view/${id}`);
+    const state = await stateOf<{
+      filters: string;
+      display: string;
+      private: boolean;
+    }>(id);
+    expect(state.private).toBe(false);
+    const { readFilterSet } =
+      await import("../../../packages/filters/src/index.js");
+    expect(readFilterSet(JSON.parse(state.filters))).toBeTruthy();
+
+    const { View } = await import("../../../document-models/view/index.js");
+    const viewOf = (title: string, isPrivate: boolean, projectId?: string) =>
+      lay(
+        "issueyard/view",
+        title,
+        View.actions.initView({
+          name: title,
+          icon: null,
+          scope: projectId
+            ? { kind: "PROJECT", projectId }
+            : { kind: "WORKSPACE", projectId: null },
+          layout: "BOARD",
+          filters: "{}",
+          display: "{}",
+          private: isPrivate,
+          position: 1,
+          at: at(),
+        }),
+      );
+    await viewOf("Just for me", true);
+    await viewOf("Of the takeover", false, secret);
+    const all = await tell("issueyard_overview");
+    expect(all).toContain("Bob's urgent");
+    for (const hidden of ["Just for me", "Of the takeover"]) {
+      expect(all).not.toContain(hidden);
+      const refusal = await tell("issueyard_saved", {
+        kind: "view",
+        name: hidden,
+      }).catch((error: Error) => error.message);
+      expect(refusal).toContain("There is no view");
+      await expect(
+        propose(ctxFor([alice]), name, { view: hidden, name: "New" }),
+      ).rejects.toThrow("There is no view");
+    }
+
+    const change = await done(name, {
+      view: "bob's urgent",
+      name: "Urgent",
+      priority: "high",
+      layout: "board",
+    });
+    expect(change.plan.lines.map(({ label }) => label)).toEqual([
+      "View",
+      "Name",
+      "Shows",
+      "As",
+      "Changes for",
+    ]);
+    expect(
+      await tell("issueyard_saved", { kind: "view", name: "Urgent" }),
+    ).toMatch(/Shows: priority high\nAs: board/);
+  });
+
+  it("makes a dashboard, and changes what is on it", async () => {
+    const name = "issueyard_dashboard";
+    const { answer, id } = await done(name, {
+      name: "Week",
+      project: "BIL",
+      add: [
+        { show: "issue_count", title: "Open" },
+        { show: "breakdown", by: "assignee" },
+        { show: "recent_issues", priority: "urgent" },
+      ],
+    });
+    expect(answer.links?.[0].at).toBe(`#/acme/BIL/dashboards/${id}`);
+    type Widgets = {
+      widgets: { id: string; type: string; x: number; y: number }[];
+    };
+    const { widgets } = await stateOf<Widgets>(id);
+    expect(widgets.map(({ type, x, y }) => [type, x, y])).toEqual([
+      ["issue_count", 0, 0],
+      ["breakdown", 3, 0],
+      ["recent_issues", 0, 5],
+    ]);
+    const told = await tell("issueyard_saved", {
+      kind: "dashboard",
+      name: "Week",
+    });
+    expect(told).toContain("On it: 3");
+    expect(told).toContain("priority urgent");
+    await done(name, {
+      dashboard: "Week",
+      add: [{ show: "activity_feed" }],
+      remove: ["Open"],
+    });
+    const after = (await stateOf<Widgets>(id)).widgets;
+    expect(after.map(({ type }) => type)).toEqual([
+      "breakdown",
+      "recent_issues",
+      "activity_feed",
+    ]);
+    expect(after.slice(0, 2)).toMatchObject(widgets.slice(1));
+    await expect(
+      propose(ctxFor([alice]), name, { dashboard: "Week", remove: ["Open"] }),
+    ).rejects.toThrow("There is nothing called “Open” on it");
+    await expect(
+      propose(ctxFor([alice]), name, {
+        dashboard: "Week",
+        add: [{ show: "burnup", priority: "high" }],
+      }),
+    ).rejects.toThrow("has no filters");
+  });
+});
+
+describe("changing a project", () => {
+  const name = "issueyard_update_project";
+  let id: string;
+
+  beforeAll(async () => {
+    ({ id } = await done("issueyard_add_project", {
+      name: "Workshop",
+      key: "WORK",
+      labels: ["Old"],
+    }));
+  });
+
+  it("takes an admin, and does what its card says", async () => {
+    const args = {
+      project: "WORK",
+      name: "Workshops",
+      icon: "🔧",
+      lead: "Bob",
+      add_labels: ["Wood", "Metal"],
+      rename: [
+        { what: "label", from: "old", to: "Paint" },
+        { what: "status", from: "In Review", to: "Check" },
+      ],
+      add_statuses: [{ name: "Waiting", category: "started" }],
+      turn_on: ["cycles"],
+    };
+    await expect(propose(ctxFor([bob, alice]), name, args)).rejects.toThrow(
+      "Only admins and owners",
+    );
+    const { plan, answer, changeId } = await done(name, args);
+    expect(plan.lines).toEqual([
+      { label: "Project", after: "WORK Workshop" },
+      { label: "Name", before: "Workshop", after: "Workshops" },
+      { label: "Icon", before: "none", after: "🔧" },
+      { label: "Lead", before: "none", after: "Bob" },
+      { label: "Label", before: "Old", after: "Paint" },
+      { label: "Status", before: "In Review", after: "Check" },
+      { label: "New labels", after: "Wood, Metal" },
+      { label: "New status", after: "Waiting (started)" },
+      { label: "Turned on", after: "cycles" },
+    ]);
+    expect(answer.links?.[0].at).toBe("#/acme/WORK");
+    await carryOut(tracker, ctxFor([alice]), name, plan, changeId, ALICE);
+    const state = await stateOf<ProjectState>(id);
+    expect(state).toMatchObject({
+      name: "Workshops",
+      icon: "🔧",
+      leadAddress: bob.address.toLowerCase(),
+      features: { cycles: true, initiatives: true, subIssues: true },
+    });
+    expect(state.labels.map((one) => one.name)).toEqual([
+      "Paint",
+      "Wood",
+      "Metal",
+    ]);
+    expect(state.statuses.filter((one) => one.name === "Waiting")).toHaveLength(
+      1,
+    );
+    expect(state.statuses.some((one) => one.name === "Check")).toBe(true);
+  });
+
+  it("refuses what the app wouldn't take", async () => {
+    const wrong: [Values, string][] = [
+      [{ add_labels: ["wood"] }, "has a label “wood” already"],
+      [{ rename: [{ what: "label", from: "Nope", to: "X" }] }, "no label"],
+      [
+        { add_statuses: [{ name: "Done", category: "completed" }] },
+        "has a status “Done” already",
+      ],
+      [{ name: "BIL" }, "There is a project"],
+      [{ name: "Workshops" }, "like that already"],
+      [{ turn_on: ["cycles"], turn_off: ["cycles"] }, "at once"],
+    ];
+    for (const [args, why] of wrong)
+      await expect(
+        propose(ctxFor([alice]), name, { project: "WORK", ...args }),
+      ).rejects.toThrow(why);
+    await expect(
+      propose(ctxFor([alice]), name, { project: "SEC", name: "X" }),
+    ).rejects.toThrow(/^(?!.*Takeover)/);
+  });
+
+  it("gets a cycle from a member, once, and none that overlaps", async () => {
+    const cycle = "issueyard_cycle";
+    const ctx = ctxFor([bob, alice]);
+    const by = { asker: "Bob", decided: "Bob" };
+    const args = {
+      project: "WORK",
+      name: "Sprint 1",
+      start_date: "2031-01-01",
+      end_date: "2031-01-14",
+    };
+    await expect(
+      propose(ctx, cycle, { ...args, project: "BIL" }),
+    ).rejects.toThrow("cycles turned off");
+    await expect(propose(ctxFor([gina]), cycle, args)).rejects.toThrow(
+      "Guests can read",
+    );
+    const { plan, changeId } = await done(cycle, args, { ctx, by });
+    await carryOut(tracker, ctx, cycle, plan, changeId, by);
+    expect((await stateOf<ProjectState>(id)).cycles).toHaveLength(1);
+    await expect(
+      propose(ctx, cycle, { ...args, name: "Sprint 2" }),
+    ).rejects.toThrow("overlaps with “Sprint 1”");
+    await done(
+      cycle,
+      {
+        project: "WORK",
+        cycle: "Sprint 1",
+        goal: "Tidy",
+        end_date: "2031-01-10",
+      },
+      { ctx, by },
+    );
+    expect((await stateOf<ProjectState>(id)).cycles).toMatchObject([
+      { name: "Sprint 1", goal: "Tidy", endDate: "2031-01-10" },
+    ]);
+  });
+});
+
+describe("moving an issue", () => {
+  const name = "issueyard_move_issue";
+  const add = async (args: Values) =>
+    (await done("issueyard_add_issue", args)).id;
+  const keyNow = async (id: string) =>
+    (await tell("issueyard_issue", { issue: id })).split("\n")[0];
+
+  it("takes what lies under it along, and ends what a stop left", async () => {
+    await done("issueyard_add_project", { name: "Target", key: "TGT" });
+    await done("issueyard_update_project", {
+      project: "BIL",
+      add_labels: ["Only here"],
+    });
+    for (const how of ["whole", "before", "after"] as const) {
+      const top = await add({
+        project: "BIL",
+        title: `Top ${how}`,
+        labels: ["Only here"],
+        status: "In Progress",
+      });
+      const topKey = /BIL-\d+/.exec(await keyNow(top))![0];
+      const child = await add({
+        project: "BIL",
+        title: `Child ${how}`,
+        parent: topKey,
+      });
+      const childKey = /BIL-\d+/.exec(await keyNow(child))![0];
+      const grandchild = await add({
+        project: "BIL",
+        title: `Grandchild ${how}`,
+        parent: childKey,
+      });
+      const args = { issue: topKey, project: "TGT" };
+      const changeId = generateId();
+      let sent = 0;
+      const half = await stopped(name, args, changeId, (mutation) =>
+        how !== "whole" && mutation.includes("IssueyardChange") && ++sent === 2
+          ? how
+          : false,
+      );
+      expect(lineOf(half.plan, "Goes with it")).toContain(childKey);
+      expect(lineOf(half.plan, "Labels lost")).toContain("Only here");
+      expect(lineOf(half.plan, "Status")).toBe("In Progress");
+      if (how === "whole")
+        expect((await half.run).text).toMatch(
+          /^Moved BIL-\d+ to TGT Target, with the 2 issues under it\. It is TGT-\d+ now\.$/,
+        );
+      else
+        await expect(half.run).rejects.toThrow(
+          "but not everything that lies under it",
+        );
+      await carryOut(tracker, half.ctx, name, half.plan, changeId, ALICE);
+      const [a, b, c] = await Promise.all(
+        [top, child, grandchild].map((id) => stateOf<IssueState>(id)),
+      );
+      expect(new Set([a, b, c].map((one) => one.projectId)).size).toBe(1);
+      expect(a.projectId).not.toBe(workspace.workspaceId);
+      expect([a.parentId ?? null, b.parentId, c.parentId]).toEqual([
+        null,
+        top,
+        child,
+      ]);
+      expect(a.labelIds).toEqual([]);
+      for (const one of [a, b, c]) expect(one.formerNumbers).toHaveLength(1);
+      // The old key still leads to it.
+      expect(await keyNow(topKey)).toContain("TGT-");
+    }
+  });
+
+  it("is refused where the app refuses it", async () => {
+    const id = await add({ project: "BIL", title: "Stays" });
+    const key = /BIL-\d+/.exec(await keyNow(id))![0];
+    await expect(
+      propose(ctxFor([alice]), name, { issue: key, project: "BIL" }),
+    ).rejects.toThrow("in BIL already");
+    await expect(
+      propose(ctxFor([gina]), name, { issue: key, project: "TGT" }),
+    ).rejects.toThrow("Guests can read");
+    await expect(
+      propose(ctxFor([alice]), name, { issue: key, project: "SEC" }),
+    ).rejects.toThrow(/^(?!.*Takeover)/);
+  });
+
+  it("puts an issue into an initiative, and rewrites that one's text", async () => {
+    const { id: initiative } = await done("issueyard_initiative", {
+      title: "Bigger aim",
+      description: "Old text",
+    });
+    const id = await add({ project: "BIL", title: "Part of it" });
+    const key = /BIL-\d+/.exec(await keyNow(id))![0];
+    const { plan } = await done("issueyard_update_issue", {
+      issue: key,
+      initiative: "bigger aim",
+    });
+    expect(lineOf(plan, "Initiative")).toBe("Bigger aim");
+    expect((await stateOf<IssueState>(id)).initiativeId).toBe(initiative);
+    await done("issueyard_rewrite_description", {
+      initiative: "Bigger aim",
+      description: "New text",
+    });
+    expect(
+      (await stateOf<{ description: string }>(initiative)).description,
+    ).toBe("New text");
+    await done("issueyard_update_issue", { issue: key, initiative: "none" });
+    expect((await stateOf<IssueState>(id)).initiativeId ?? null).toBeNull();
   });
 });

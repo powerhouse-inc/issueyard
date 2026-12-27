@@ -21,8 +21,20 @@ import {
 } from "./agreement.js";
 import { eventsOf } from "./history.js";
 import {
+  CALLED,
+  filtersSaid,
+  savedIn,
+  savedLine,
+  savedOf,
+  widgetSaid,
+  type Condition,
+  type Saved,
+  type SavedType,
+} from "./saved.js";
+import {
   actorsFor,
   askIndex,
+  DASHBOARD,
   documentOf,
   INITIATIVE,
   ISSUE,
@@ -38,6 +50,7 @@ import {
   projectIn,
   resolved,
   statusOf,
+  VIEW,
   WORKSPACE,
   yardOf,
   type Issue,
@@ -193,8 +206,6 @@ const documentsOf = (rows: readonly (Row & { project: Project })[]) =>
     title: `${keyOf(row, row.project)} ${row.title}`,
   }));
 
-type Condition = { field: string; op: string; values: unknown[] };
-
 async function listed(
   ctx: BotContext,
   yard: Yard,
@@ -267,30 +278,13 @@ const openCount = async (ctx: BotContext, yard: Yard, project: Project) => {
   return [`${all} open issues`];
 };
 
-type InitiativeRow = {
-  id: string;
-  title: string;
-  status: string;
-  targetDate: string | null;
-};
-
-async function initiativesOf(ctx: BotContext, yard: Yard) {
-  if (!isOpen(ctx, INITIATIVE)) return [];
-  if (!yard.projects.some(({ features }) => features.initiatives)) return [];
-  const { initiatives } = (await askIndex(
-    ctx,
-    `query IssueyardInitiatives($workspaceId: PHID!) {
-      initiatives(workspaceId: $workspaceId, first: 50) {
-        rows { id title status targetDate }
-      }
-    }`,
-    { workspaceId: yard.workspace.id },
-  )) as { initiatives: { rows: InitiativeRow[] } };
-  const here = await lyingHere(
-    ctx,
-    initiatives.rows.map(({ id }) => id),
-  );
-  return initiatives.rows.filter(({ id }) => here.has(id));
+/** What the bot was let see of these, and nothing said of what it wasn't. */
+async function savedIfOpen<T extends SavedType>(
+  ctx: BotContext,
+  yard: Yard,
+  type: T,
+) {
+  return isOpen(ctx, type) ? savedOf(ctx, yard, type) : [];
 }
 
 async function overview(_: Values, ctx: BotContext): Promise<Answer> {
@@ -309,7 +303,15 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
       ].join(" | "),
     ),
   );
-  const initiatives = await initiativesOf(ctx, yard);
+  const [initiatives, views, dashboards] = await Promise.all([
+    savedIfOpen(ctx, yard, INITIATIVE),
+    savedIfOpen(ctx, yard, VIEW),
+    savedIfOpen(ctx, yard, DASHBOARD),
+  ]);
+  const others = [
+    { title: "Views that everybody sees", all: views },
+    { title: "Dashboards", all: dashboards },
+  ];
   const people = workspace.members.filter(({ address }) =>
     yard.roles.has(address),
   );
@@ -323,11 +325,16 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
         ? [
             "Initiatives:",
             ...initiatives.map(
-              ({ id, title, status, targetDate }) =>
-                `- ${[`${title} (${id})`, status.toLowerCase(), ...some("target", targetDate)].join(" | ")}`,
+              (one) =>
+                `- ${[savedLine(one), one.state.status.toLowerCase(), ...some("target", one.state.targetDate)].join(" | ")}`,
             ),
           ]
         : []),
+      ...others.flatMap(({ title, all }) =>
+        all.length > 0
+          ? [`${title}:`, ...all.map((one) => `- ${savedLine(one)}`)]
+          : [],
+      ),
       ...(isOpen(ctx, WORKSPACE)
         ? [
             `Members: ${people
@@ -342,9 +349,66 @@ async function overview(_: Values, ctx: BotContext): Promise<Answer> {
         id,
         title: `${key} ${called}`,
       })),
-      ...initiatives.map(({ id, title }) => ({ id, title })),
+      ...[...initiatives, ...views, ...dashboards].map(
+        ({ id, name: title }) => ({
+          id,
+          title,
+        }),
+      ),
     ],
   };
+}
+
+/** An initiative, a view or a dashboard, with what is in it. */
+async function savedInFull(args: Values, ctx: BotContext): Promise<Answer> {
+  needs(ctx, PROJECT);
+  const yard = await yardOf(ctx);
+  const type = SAVED_KINDS[str(args.kind)];
+  if (!type) throw new Refusal(`Say which kind: ${KINDS_SAID}.`);
+  needs(ctx, type);
+  const name = await namesFor(ctx, yard);
+  const answer = (one: Saved<SavedType>, lines: string[]): Answer => ({
+    text: [`${CALLED[type]} ${savedLine(one)}`, ...lines].join("\n"),
+    documents: [{ id: one.id, title: one.name }],
+  });
+  if (type === INITIATIVE) {
+    const one = await savedIn(ctx, yard, INITIATIVE, str(args.name));
+    const { state } = one;
+    const actor = await actorsFor(ctx, yard);
+    const projects = yard.projects.filter(({ id }) =>
+      state.projectIds.includes(id),
+    );
+    return answer(one, [
+      `Status: ${state.status.toLowerCase()}`,
+      `Priority: ${state.priority.toLowerCase()}`,
+      ...some("Owner", state.ownerAddress && name(state.ownerAddress)),
+      ...some("Start", state.startDate),
+      ...some("Target", state.targetDate),
+      `Projects: ${projects.map(({ key }) => key).join(", ") || "none"}`,
+      "Description:",
+      cut(state.description, 8_000) || "none",
+      ...state.updates
+        .slice(-5)
+        .map(
+          ({ author, body, createdAt }) =>
+            `- ${day(createdAt)} ${actor(author)}: ${cut(body, 500)}`,
+        ),
+    ]);
+  }
+  if (type === VIEW) {
+    const one = await savedIn(ctx, yard, VIEW, str(args.name));
+    return answer(one, [
+      `Shows: ${filtersSaid(one.state.filters, one.project, name)}`,
+      `As: ${one.state.layout.toLowerCase()}`,
+    ]);
+  }
+  const one = await savedIn(ctx, yard, DASHBOARD, str(args.name));
+  return answer(one, [
+    `On it: ${one.state.widgets.length}`,
+    ...one.state.widgets.map(
+      (widget) => `- ${widgetSaid(widget, one.project, name)}`,
+    ),
+  ]);
 }
 
 async function projectInFull(args: Values, ctx: BotContext): Promise<Answer> {
@@ -426,6 +490,68 @@ function labelCondition(projects: readonly Project[], ref: string): Condition {
   return { field: "labels", op: "is", values: [`name:${lower}`] };
 }
 
+/** What a view or a part of a dashboard keeps in; of one project by its own ids. */
+export async function savedFilters(
+  args: Values,
+  ctx: BotContext,
+  yard: Yard,
+  project: Project | undefined,
+): Promise<Condition[]> {
+  const projects = project ? [project] : projectsIn(yard, undefined);
+  const conditions: Condition[] = [];
+  const status = str(args.status);
+  if (status && status.toLowerCase() !== "all") {
+    const found = statusCondition(projects, status);
+    conditions.push(
+      project && found.field === "status"
+        ? { ...found, values: [statusIn(project, status).id] }
+        : found,
+    );
+  }
+  if (str(args.label))
+    conditions.push(
+      project
+        ? {
+            field: "labels",
+            op: "is",
+            values: labelsIn(project, [str(args.label)]).map(({ id }) => id),
+          }
+        : labelCondition(projects, str(args.label)),
+    );
+  conditions.push(
+    ...(await assigneeCondition(args.assignee, ctx, yard)),
+    ...priorityCondition(args.priority),
+    ...(args.blocked === true
+      ? [{ field: "blocked", op: "is", values: [true] }]
+      : []),
+    ...(args.overdue === true
+      ? [{ field: "dueDate", op: "before", values: ["today"] }]
+      : []),
+  );
+  return conditions;
+}
+
+async function assigneeCondition(
+  value: unknown,
+  ctx: BotContext,
+  yard: Yard,
+): Promise<Condition[]> {
+  const assignee = str(value);
+  if (!assignee) return [];
+  const values = /^(nobody|none|unassigned)$/i.test(assignee)
+    ? [null]
+    : [(await memberIn(ctx, yard, assignee)).address];
+  return [{ field: "assignee", op: "is", values }];
+}
+
+function priorityCondition(value: unknown): Condition[] {
+  const priority = str(value).toLowerCase();
+  if (!priority) return [];
+  if (!PRIORITIES.includes(priority))
+    throw new Refusal(`A priority is one of: ${PRIORITIES.join(", ")}.`);
+  return [{ field: "priority", op: "is", values: [priority.toUpperCase()] }];
+}
+
 async function issues(args: Values, ctx: BotContext): Promise<Answer> {
   needs(ctx, PROJECT, ISSUE);
   const yard = await yardOf(ctx);
@@ -436,27 +562,10 @@ async function issues(args: Values, ctx: BotContext): Promise<Answer> {
   const status = str(args.status);
   if (status.toLowerCase() !== "all")
     conditions.push(statusCondition(projects, status));
-  const assignee = str(args.assignee);
-  if (/^(nobody|none|unassigned)$/i.test(assignee))
-    conditions.push({ field: "assignee", op: "is", values: [null] });
-  else if (assignee)
-    conditions.push({
-      field: "assignee",
-      op: "is",
-      values: [(await memberIn(ctx, yard, assignee)).address],
-    });
+  conditions.push(...(await assigneeCondition(args.assignee, ctx, yard)));
   if (str(args.label))
     conditions.push(labelCondition(projects, str(args.label)));
-  const priority = str(args.priority).toLowerCase();
-  if (priority) {
-    if (!PRIORITIES.includes(priority))
-      throw new Refusal(`A priority is one of: ${PRIORITIES.join(", ")}.`);
-    conditions.push({
-      field: "priority",
-      op: "is",
-      values: [priority.toUpperCase()],
-    });
-  }
+  conditions.push(...priorityCondition(args.priority));
   const dates = [
     ["due_from", "dueDate", "after", -1],
     ["due_to", "dueDate", "before", 1],
@@ -727,10 +836,8 @@ const unique = (documents: Answer["documents"]) => [
   ...new Map(documents.map((one) => [one.id, one] as const)).values(),
 ];
 
-async function planInFull(args: Values, ctx: BotContext): Promise<Answer> {
-  needs(ctx, PROJECT, ISSUE, PLAN);
-  const yard = await yardOf(ctx);
-  const ref = str(args.plan);
+/** A plan by its issue, or by its id. */
+export async function planNamed(ctx: BotContext, yard: Yard, ref: string) {
   const { planId, issueId } = await resolved(ctx, yard, ref);
   const issue = issueId ? await issueById(ctx, yard, issueId) : undefined;
   const plan = issue
@@ -740,6 +847,13 @@ async function planInFull(args: Values, ctx: BotContext): Promise<Answer> {
     throw new Refusal(
       `There is no plan “${ref.slice(0, 60)}” that a bot can see. Plans are named by their issue, such as API-12/P1.`,
     );
+  return { plan, issue };
+}
+
+async function planInFull(args: Values, ctx: BotContext): Promise<Answer> {
+  needs(ctx, PROJECT, ISSUE, PLAN);
+  const yard = await yardOf(ctx);
+  const { plan, issue } = await planNamed(ctx, yard, str(args.plan));
   const actor = await actorsFor(ctx, yard);
   const { state } = plan;
   const open = state.comments.filter(
@@ -854,12 +968,19 @@ const tool = (
   },
 });
 
+const SAVED_KINDS: Record<string, SavedType> = {
+  initiative: INITIATIVE,
+  view: VIEW,
+  dashboard: DASHBOARD,
+};
+const KINDS_SAID = Object.keys(SAVED_KINDS).join(", ");
+
 const PROJECT_REF = text("Key or name; all if left out");
 
 export const TOOLS: BotTool[] = [
   tool(
     "issueyard_overview",
-    "The workspace: its projects with their open issues, initiatives and members.",
+    "The workspace: its projects with their open issues, initiatives, views, dashboards and members.",
     parameters({}),
     overview,
   ),
@@ -868,6 +989,18 @@ export const TOOLS: BotTool[] = [
     "One project: its statuses, labels, cycles, lead and repositories.",
     parameters({ project: text("Key or name") }, ["project"]),
     projectInFull,
+  ),
+  tool(
+    "issueyard_saved",
+    "An initiative, a view or a dashboard in full.",
+    parameters(
+      {
+        kind: { type: "string", enum: Object.keys(SAVED_KINDS) },
+        name: text("Or its id"),
+      },
+      ["kind", "name"],
+    ),
+    savedInFull,
   ),
   tool(
     "issueyard_issues",

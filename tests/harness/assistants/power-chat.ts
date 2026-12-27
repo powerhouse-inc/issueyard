@@ -256,7 +256,7 @@ export function answerFrom(
   lying: ReadonlyMap<string, string>,
   types: readonly string[] | null,
 ): AssistantAnswer {
-  const { text, documents } = isObject(given) ? given : {};
+  const { text, documents, links } = isObject(given) ? given : {};
   const isWhole =
     typeof text === "string" &&
     Array.isArray(documents) &&
@@ -277,5 +277,18 @@ export function answerFrom(
   return {
     text: text.slice(0, MOST_TEXT),
     documents: documents as AssistantAnswer["documents"],
+    ...(Array.isArray(links) ? { links: linksFrom(links) } : {}),
   };
 }
+
+/** As a change's card takes them (`bots/changes.ts`). */
+const linksFrom = (links: unknown[]) =>
+  links
+    .filter(
+      (one): one is { label: string; at: string } =>
+        isObject(one) &&
+        typeof one.label === "string" &&
+        typeof one.at === "string" &&
+        /^[?#][!-~]{1,250}$/.test(one.at),
+    )
+    .slice(0, 3);
