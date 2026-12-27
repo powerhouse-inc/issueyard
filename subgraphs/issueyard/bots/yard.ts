@@ -371,7 +371,7 @@ export function projectIn({ projects }: Yard, ref: string): Project {
     ) ?? projects.filter(({ name }) => name.toLowerCase() === lower).at(0);
   if (!found)
     throw new Refusal(
-      `There is no project “${text}” that a bot can see. There are: ${listed(projects.filter(({ archivedAt }) => !archivedAt).map(({ key, name }) => `${key} (${name})`))}.`,
+      `There is no project “${text.slice(0, 80)}” that a bot can see. There are: ${listed(projects.filter(({ archivedAt }) => !archivedAt).map(({ key, name }) => `${key} (${name})`))}.`,
     );
   return found;
 }
@@ -396,14 +396,14 @@ export async function memberIn(ctx: BotContext, yard: Yard, ref: string) {
     if (found.length === 1) return found[0];
     if (found.length > 1)
       throw new Refusal(
-        `More than one member is called “${text}”. Say it by handle: ${listed(found.map(({ handle }) => `@${handle}`))}.`,
+        `More than one member is called “${text.slice(0, 80)}”. Say it by handle: ${listed(found.map(({ handle }) => `@${handle}`))}.`,
       );
   }
   const name = await namesFor(ctx, yard);
   const all = members.filter(({ address }) => yard.roles.has(address));
   const some = all.slice(0, 20).map(({ address }) => name(address));
   throw new Refusal(
-    `Nobody in the workspace is called “${text}”. There are: ${listed(some)}${all.length > 20 ? " and others" : ""}.`,
+    `Nobody in the workspace is called “${text.slice(0, 80)}”. There are: ${listed(some)}${all.length > 20 ? " and others" : ""}.`,
   );
 }
 
@@ -486,8 +486,11 @@ export async function idsBelow(
   ctx: BotContext,
   yard: Yard,
   issue: Issue,
+  /** Archived ones too, and what lies under them. */
+  archived = false,
 ): Promise<string[][]> {
   const levels: string[][] = [];
+  const seen = new Set([issue.id]);
   let parents = [issue.id];
   while (parents.length > 0 && levels.length < MOST_WALKED) {
     const next: string[] = [];
@@ -495,15 +498,17 @@ export async function idsBelow(
     for (let from = 0; from < parents.length; from += 100) {
       const { issueChildren } = (await askIndex(
         ctx,
-        `query IssueyardBelow($workspaceId: PHID!, $ids: [PHID!]!) {
-          issueChildren(workspaceId: $workspaceId, parentIds: $ids) { id }
+        `query IssueyardBelow($workspaceId: PHID!, $ids: [PHID!]!, $archived: Boolean!) {
+          issueChildren(workspaceId: $workspaceId, parentIds: $ids, includeArchived: $archived) { id }
         }`,
         {
           workspaceId: yard.workspace.id,
           ids: parents.slice(from, from + 100),
+          archived,
         },
       )) as { issueChildren: { id: string }[] };
-      next.push(...issueChildren.map(({ id }) => id));
+      for (const { id } of issueChildren) if (!seen.has(id)) next.push(id);
+      for (const id of next) seen.add(id);
     }
     if (next.length > 0) levels.push(next);
     parents = next;

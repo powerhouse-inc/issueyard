@@ -259,6 +259,108 @@ describe("whatever a model passes in", () => {
   });
 });
 
+describe("moving an issue with what lies under it", () => {
+  const name = "issueyard_move_issue";
+  const add = async (args: Values) => {
+    const { answer, id } = await done("issueyard_add_issue", {
+      project: "BIL",
+      ...args,
+    });
+    return { id, key: /BIL-\d+/.exec(answer.text)![0] };
+  };
+
+  it("takes archived ones along, and says which status each one gets", async () => {
+    const top = await add({ title: "Top" });
+    const open = await add({
+      title: "x".repeat(200),
+      parent: top.key,
+      status: "Waiting",
+    });
+    const old = await add({ title: "Old", parent: top.key });
+    await run(old.id, Issue.actions.archive({ at: at() }));
+    const plan = await until(
+      () => propose(ctxFor(), name, { issue: top.key, project: "TGT" }),
+      ({ touches }) => touches.length === 3,
+      10_000,
+    );
+    expect(lineOf(plan, "Goes with it")).toContain(`${old.key} Old`);
+    expect(lineOf(plan, "Other status")).toBe(
+      `${open.key}: Waiting → In Progress`,
+    );
+    const answer = await carryOut(
+      tracker,
+      ctxFor(),
+      name,
+      plan,
+      generateId(),
+      ALICE,
+    );
+    expect(answer.text).toMatch(/^Moved BIL-\d+ to TGT Target, with the 2/);
+    const [a, b, c] = await Promise.all(
+      [top, open, old].map(({ id }) => stateOf<IssueState>(id)),
+    );
+    expect(b.projectId).toBe(a.projectId);
+    expect(c.projectId).toBe(a.projectId);
+    expect(c.archivedAt).toBeTruthy();
+  }, 60_000);
+
+  it("says nothing of one that lies in a restricted project", async () => {
+    const top = await add({ title: "Seen" });
+    const { read, write } = tracker.switchboard.client;
+    const { statuses } = await stateOf<ProjectState>(secret);
+    const document = await read.newDocument("issueyard/issue", { name: "Hid" });
+    const added = await write.drives.addFile(secretDrive, document);
+    await added.readable;
+    await run(
+      added.documentId,
+      Issue.actions.initIssue({
+        projectId: secret,
+        title: "Hidden",
+        description: "",
+        revisionId: generateId(),
+        statusId: statuses[0].id,
+        sortKey: "a0",
+        priority: "NONE",
+        source: "NATIVE",
+        parentId: top.id,
+        at: at(),
+      }),
+    );
+    // Its owner's index does know it.
+    await until(
+      () =>
+        ctxFor().ask(
+          "issueyard",
+          `query ($w: PHID!, $ids: [PHID!]!) { issueChildren(workspaceId: $w, parentIds: $ids) { id } }`,
+          { w: workspace.workspaceId, ids: [top.id] },
+        ),
+      ({ issueChildren }) => (issueChildren as unknown[]).length === 1,
+      10_000,
+    );
+    const { plan } = await done(name, { issue: top.key, project: "TGT" });
+    expect(plan.touches).toEqual([top.id]);
+    expect(JSON.stringify(plan)).not.toMatch(/Hidden|Goes with it/);
+    expect((await stateOf<IssueState>(added.documentId)).projectId).toBe(
+      secret,
+    );
+  }, 60_000);
+
+  it("still says what moved when it is asked for again", async () => {
+    const top = await add({ title: "Twice" });
+    const ctx = ctxFor();
+    const plan = await propose(ctx, name, {
+      issue: top.key,
+      project: "Target",
+    });
+    const changeId = generateId();
+    await carryOut(tracker, ctx, name, plan, changeId, ALICE);
+    // A name isn't a project's for good; what was shown is still that one.
+    await done("issueyard_update_project", { project: "TGT", name: "Renamed" });
+    const again = await carryOut(tracker, ctx, name, plan, changeId, ALICE);
+    expect(again.text).toMatch(new RegExp(`^Moved ${top.key} to TGT Renamed`));
+  }, 60_000);
+});
+
 describe("asking for a project once", () => {
   const once = (id = generateId()) => ({ id, at: at(), client: "99.0.0" });
 
