@@ -120,7 +120,7 @@ function ownForm(body: Values): Item {
   const comment = outsideText(str(body.comment), MOST_COMMENT);
   const id = idIn(body.id);
   const state = stateIn(body.state);
-  if (!title && (id === null || (!comment && state !== "solved")))
+  if (!title && (id === null || (!comment && state === null)))
     throw new Unreadable(422, 'It needs a "title".');
   return {
     title: title || null,

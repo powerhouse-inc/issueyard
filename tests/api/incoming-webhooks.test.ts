@@ -4,6 +4,7 @@
 // with its number, by the webhook and by nobody else.
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -471,6 +472,104 @@ describe("incoming webhooks on a Switchboard", () => {
     });
     expect((await issueOf(second.body.issue!.id)).statusId).toBe(target.id);
   });
+
+  it("leave a canceled issue closed, and only comment on an archived one", async () => {
+    const { token } = await make({ name: "Hands off" });
+    const canceled = statuses.find((one) => one.category === "CANCELED")!;
+    const at = () => new Date().toISOString();
+    const add = async (id: string) =>
+      (await post(token, { title: id, id })).body.issue!.id;
+    const [first, second] = [await add("canceled"), await add("archived")];
+    await run(first, [
+      Issue.actions.setStatus({
+        statusId: canceled.id,
+        sortKey: "a0",
+        at: at(),
+      }),
+    ]);
+    await run(second, [Issue.actions.archive({ at: at() })]);
+    expect(
+      (await post(token, { id: "canceled", state: "open" })).body.result,
+    ).toBe("there");
+    expect(
+      (await post(token, { id: "never-seen", state: "open" })).status,
+    ).toBe(422);
+    expect(await statusOf(first)).toBe("CANCELED");
+    expect(
+      (await post(token, { id: "archived", state: "solved" })).body.result,
+    ).toBe("there");
+    expect(await statusOf(second)).toBe("UNSTARTED");
+    expect(
+      (await post(token, { id: "archived", comment: "Still there" })).body
+        .result,
+    ).toBe("commented");
+  });
+
+  it("stay out of restricted and archived projects", async () => {
+    const created = await tracker.call<{
+      createProject: { projectId: string };
+    }>(
+      `mutation ($w: PHID!) { createProject(input: { workspaceId: $w, key: "SEC", name: "Secret", restricted: true }) { projectId } }`,
+      { w: workspace.workspaceId },
+      alice,
+    );
+    const { projectId: secret } = ok(created).createProject;
+    expect(
+      await codes(call(CREATE, { input: { name: "x", projectId: secret } })),
+    ).toEqual(["INVALID_INPUT"]);
+
+    const old = await tracker.createProject(alice, workspace, "OLD");
+    const { token, webhook } = await make({ name: "Old", projectId: old });
+    await run(old, [
+      Project.actions.archiveProject({ at: new Date().toISOString() }),
+    ]);
+    expect((await post(token, "x")).status).toBe(403);
+    const { incomingWebhooks } = ok(await call(LIST));
+    expect(incomingWebhooks.find(({ id }) => id === webhook.id)?.stopped).toBe(
+      "PROJECT_GONE",
+    );
+  });
+
+  it("take nothing unsigned when the server's key has changed", async () => {
+    const { token, webhook } = await make({
+      name: "Key",
+      secret: "sign-it-please",
+    });
+    const key = process.env.ISSUEYARD_TOKEN_KEY;
+    process.env.ISSUEYARD_TOKEN_KEY = Buffer.alloc(32, 6).toString("base64");
+    try {
+      expect((await post(token, "x")).status).toBe(403);
+      const { incomingWebhooks } = ok(await call(LIST));
+      expect(
+        incomingWebhooks.find(({ id }) => id === webhook.id)?.stopped,
+      ).toBe("SECRET_UNREADABLE");
+    } finally {
+      process.env.ISSUEYARD_TOKEN_KEY = key;
+    }
+  });
+
+  it("don't wait long for a body, nor hold many open", async () => {
+    const { token } = await make({ name: "Slow" });
+    const url = new URL(`${serverUrl(tracker)}/hooks/${token}`);
+    const slow = () =>
+      new Promise<number>((resolve, reject) => {
+        const req = request(
+          url,
+          { method: "POST", headers: { "content-length": "100" } },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode!);
+          },
+        );
+        req.on("error", reject);
+        req.write("a");
+      });
+    const answers = await Promise.all(Array.from({ length: 7 }, slow));
+    expect(answers.toSorted((a, b) => a - b)).toEqual([
+      408, 408, 408, 408, 408, 429, 429,
+    ]);
+    expect((await post(token, "Right after")).body.result).toBe("added");
+  }, 40_000);
 
   it("answer every wrong address alike", async () => {
     const { token, webhook } = await make({ name: "Gone soon" });

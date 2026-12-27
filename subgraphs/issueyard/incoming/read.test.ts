@@ -49,6 +49,10 @@ describe("Issueyard's own form", () => {
       state: null,
       comment: "Still slow",
     });
+    expect(json({ id: "a", state: "open" })[0]).toMatchObject({
+      title: null,
+      state: "open",
+    });
     expect(problemOf(() => json({ id: "a" }))).toEqual([
       422,
       'It needs a "title".',
