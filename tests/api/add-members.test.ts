@@ -260,6 +260,20 @@ describe.each([
     expect(await profiles()).not.toContain(lower("mallory"));
   }, 60_000);
 
+  it("answers them from the index as soon as the drive is open", async () => {
+    await ok(add("alice", ["ivan"], "GUEST"));
+    await ok(open("ivan"));
+    await ok(
+      ask(
+        "/issueyard",
+        `query ($w: PHID!) { inboxCount(workspaceId: $w) { __typename } }`,
+        { w: workspaceId },
+        "ivan",
+      ),
+    );
+    await ok(remove("alice", "ivan"));
+  }, 60_000);
+
   it("lets nobody give more than they have: only an owner adds an owner, and a member, a guest or a stranger adds nobody", async () => {
     expect(await code(add("bob", ["dave"], "OWNER"))).toBe("FORBIDDEN");
     expect(await code(add("carol", ["dave"], "GUEST"))).toBe("FORBIDDEN");

@@ -154,6 +154,28 @@ describe("opening a drive", () => {
     expect(screen.queryByText(t("embedded.drive.noAccess.title"))).toBeNull();
   });
 
+  it("waits for the Switchboard to know the person before it shows the app, and not for long", async () => {
+    const api = new FakeIndexApi();
+    let answer = () => {};
+    const openDrive = vi.spyOn(api, "openDrive").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({} as never);
+        }),
+    );
+    open(api);
+    await waitFor(() => expect(openDrive).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText(APP)).toBeNull();
+    answer();
+    await screen.findByText(APP);
+    cleanup();
+
+    forgetOpenedDrives();
+    open(api);
+    await screen.findByText(APP, undefined, { timeout: 5000 });
+  });
+
   it("asks a signed-out person to sign in, and sets nothing up", async () => {
     world.auth.state = "unauthenticated";
     const api = new FakeIndexApi();

@@ -125,12 +125,20 @@ function InBrowser(props: DriveProps) {
   );
 }
 
+/** How long a workspace that is already here waits for its Switchboard. */
+const OPENING_WAIT_MS = 3000;
+
 /** Opens the drive's workspace, set up on the first visit, and shows the app. */
 function OpenedDrive(
   props: DriveProps & { api: IndexApi | undefined; server?: string },
 ) {
   const files = useDriveFiles(props.driveId);
   const opening = useOpenDrive(props.driveId, props.api);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), OPENING_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const isWorkspace =
     files !== undefined && filesOfType(files, WORKSPACE_TYPE).length > 0;
 
@@ -147,8 +155,12 @@ function OpenedDrive(
     );
   const refused = opening.step === "failed" && isRefusal(opening.error);
   if (isWorkspace && refused) return <NoAccess />;
-  // A workspace that is already here opens while its Switchboard answers, or
-  // when it can't. A new one arrives with the drive's sync.
+  // A workspace can be here before its Switchboard knows the person: they
+  // come for the first time, or were added again. Until it does it answers
+  // them nothing, so the app waits for it, but not long: it also opens when
+  // the Switchboard is slow or can't be reached.
+  if (isWorkspace && opening.step === "opening" && !late)
+    return <ContentSkeleton />;
   if (isWorkspace && props.api)
     return (
       <IndexApiProvider api={props.api}>

@@ -20,6 +20,7 @@ import {
   draft,
   GROUP,
   indexed,
+  memberIndexed,
   newMemberProfile,
   removeDocument,
   requireServer,
@@ -253,6 +254,7 @@ async function arrive(
       at: context.now().toISOString(),
     }),
   ]);
+  await memberIndexed(context, found.id);
 }
 
 async function join(
