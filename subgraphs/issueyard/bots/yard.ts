@@ -19,7 +19,7 @@ import {
   type ProjectState,
   type WorkspaceRecord,
   type WorkspaceState,
-} from "../../../processors/agent-gateway/world.js";
+} from "../../../processors/agent-gateway/index.js";
 import { botOf, RANK, type Role } from "../admin.js";
 import { rosterMembers, type RosterOperation } from "../roster-sync.js";
 import { Refusal, type BotContext, type Values } from "./agreement.js";

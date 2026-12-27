@@ -4,12 +4,12 @@
  * of what it tells of, so that the chat can link it, and answers in words when
  * it can't answer.
  */
-import { cycleLines } from "../../../processors/agent-gateway/planning.js";
+import { cycleLines } from "../../../processors/agent-gateway/index.js";
 import {
   planRef,
   resolveStatus,
   type PlanState,
-} from "../../../processors/agent-gateway/world.js";
+} from "../../../processors/agent-gateway/index.js";
 import { latestWorking } from "../../../packages/agent-sessions/src/index.js";
 import {
   Refusal,

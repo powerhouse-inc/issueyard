@@ -553,7 +553,7 @@ describe("bot writes", () => {
         internal: false,
         actorLabel: "Alice, through the bot Helper",
         at: AT,
-      } as never),
+      }),
       BOT_ADDRESS,
       BOT_KEY,
     );

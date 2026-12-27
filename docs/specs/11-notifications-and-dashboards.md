@@ -47,7 +47,7 @@ For each operation, in this order:
 4. **Eligibility.** The recipient is a current workspace member (any roster, guests included) who can read the issue's project, which for a restricted project means its roster.
 5. **One per operation.** A person who qualifies for several types gets only the first in this order: `assigned`, `mentioned`, `plan_ready`, `github_conflict`, `agent_started`, `status_changed`, `plan_commented`, `commented`, `reacted`.
 
-Bot-signed operations notify only through `APPLY_REMOTE`, `IMPORT_REMOTE_COMMENT`, `APPLY_REMOTE_COMMENT_EDIT`, `SET_STATUS` (automation), `SET_CONFLICT` and `SET_SYNC_STATUS`. Issues created by the bot (GitHub import) notify nobody. A GitHub comment or comment edit whose `at` (its time on GitHub) is more than 24 hours before the notifier processes it is backfill and notifies nobody.
+Bot-signed operations notify only through `APPLY_REMOTE`, `IMPORT_REMOTE_COMMENT`, `APPLY_REMOTE_COMMENT_EDIT`, `SET_STATUS` (automation), `SET_CONFLICT` and `SET_SYNC_STATUS`. Issues imported from GitHub notify nobody. What the bot of a chat does for somebody is signed by the bot too and counts like a person's: an issue that is native from the start is by whom `createdBy` names, and `ADD_COMMENT`, `ADD_ASSIGNEE`, `SET_TITLE`, `SET_DESCRIPTION`, `SET_PRIORITY` and `SET_DATES` are never signed by it for anything else. A GitHub comment or comment edit whose `at` (its time on GitHub) is more than 24 hours before the notifier processes it is backfill and notifies nobody.
 
 `sync_error` fires on the transition to an error, not on every failed poll. After the repository recovers (`lastError` empty again), the next failure notifies again, but only when the last `sync_error` for that repository is at least 24 hours old. A failure inside those 24 hours is not announced.
 
@@ -229,7 +229,7 @@ An owner or admin has the workspace's news posted to another service: a channel 
 - **No flood.** 30 messages a minute for each webhook. One line then says how many changes were left out.
 - **Delivery.** From a table, in the background, in order for each webhook. After no answer within 10 seconds, `408`, `429` or `5xx` it is tried again after 20 seconds, 2 and 10 minutes, with the same id and body, and never later than 15 minutes. Anything else outside `2xx` fails at once. The page shows the last 50 deliveries of 30 days.
 - **Rights.** A webhook works for whoever made or last changed it, asked anew for each message and each try ([14 §7](14-security.md#webhooks)). When they stop being an owner or admin it stops, the page says why, and another admin can take it over.
-- **No loop.** A delivery writes to no document. What a bot or GitHub sync brings in is told like anything else.
+- **No loop.** A delivery writes to no document. What a bot or GitHub sync brings in is told like anything else, and a chat's bot with whom it worked for: "Ann, through the bot Helper".
 - Links lead to the Connect in which somebody last opened the drive, or to `ISSUEYARD_CONNECT_URL`. While neither is known, an issue's key and title are only bold.
 
 A move to another Switchboard and deleting the workspace remove its webhooks.

@@ -26,11 +26,11 @@ import {
   titleOf,
 } from "../../../document-models/issue/v2/rules.js";
 import { ACTOR_LABEL_MAX } from "../../../document-models/shared/rules.js";
-import { postingDenial } from "../../../processors/agent-gateway/posting.js";
+import { postingDenial } from "../../../processors/agent-gateway/index.js";
 import type {
   AgentRecord,
   StatusRecord,
-} from "../../../processors/agent-gateway/world.js";
+} from "../../../processors/agent-gateway/index.js";
 import { workspaceMoving } from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
 import {

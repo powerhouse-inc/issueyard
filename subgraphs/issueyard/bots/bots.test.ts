@@ -34,7 +34,7 @@ import type {
   IssueState,
   ProjectState,
   WorkspaceState,
-} from "../../../processors/agent-gateway/world.js";
+} from "../../../processors/agent-gateway/index.js";
 import type { BotContext, Values } from "./agreement.js";
 
 let tracker: Tracker;

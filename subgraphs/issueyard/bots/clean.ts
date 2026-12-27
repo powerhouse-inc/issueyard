@@ -8,7 +8,7 @@
  */
 import type { GlobalStateOf } from "document-model";
 import type { Initiative } from "../../../document-models/initiative/index.js";
-import type { PlanState } from "../../../processors/agent-gateway/world.js";
+import type { PlanState } from "../../../processors/agent-gateway/index.js";
 import { Refusal, type BotContext, type StoredRecord } from "./agreement.js";
 import {
   actorsFor,

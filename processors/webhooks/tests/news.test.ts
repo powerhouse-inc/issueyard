@@ -128,7 +128,7 @@ describe("messages", () => {
         internal: false,
         actorLabel: "Bob, through the bot Helper",
         at: AT,
-      } as never),
+      }),
     );
     await w.pass();
     await byBot(issue.setPriority({ priority: "HIGH", at: AT }));
