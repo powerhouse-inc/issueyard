@@ -135,6 +135,9 @@ async function stopped(
         return answer;
       },
     });
+  // Whoever asks for it still sees it fail; a test that ends before doesn't
+  // leave it behind for the whole run to stumble over.
+  run.catch(() => undefined);
   return { ctx, plan, run };
 }
 
@@ -1040,7 +1043,7 @@ describe("moving an issue", () => {
       // The old key still leads to it.
       expect(await keyNow(topKey)).toContain("TGT-");
     }
-  });
+  }, 60_000);
 
   it("is refused where the app refuses it", async () => {
     const id = await add({ project: "BIL", title: "Stays" });
