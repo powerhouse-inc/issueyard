@@ -1,6 +1,7 @@
 // What Issueyard offers bots of other apps, against an in-process Switchboard
 // with the hosted auth settings, and with a copy of Power Chat's own checks
 // around it (tests/harness/assistants).
+import { addFile } from "@powerhousedao/shared/document-drive";
 import { generateId, type Action } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Issue } from "../../../document-models/issue/index.js";
@@ -20,8 +21,10 @@ import {
 } from "../../../tests/harness/assistants/index.js";
 import type { TestIdentity } from "../../../tests/harness/renown/index.js";
 import {
+  grantRestricted,
   restrictedIssue,
   restrictedProject,
+  revokeRestricted,
   type RestrictedProject,
 } from "../../../tests/harness/restricted/index.js";
 import {
@@ -348,6 +351,53 @@ describe("looking into the workspace", () => {
     expect(await tell("issueyard_plan", { plan: "API-2/P1" }, ctx)).toContain(
       "The bot wasn't given plans of Issueyard",
     );
+  });
+
+  it("reads no plan of another drive that this drive's list and issue name", async () => {
+    const policy = planPolicy(workspace.rosters, workspace.botAddress);
+    const { read, write } = tracker.switchboard.client;
+    const hidden = await read.newDocument("issueyard/plan", {
+      initialState: { auth: policy },
+    });
+    (hidden.state as { auth?: unknown }).auth = policy;
+    const added = await write.drives.addFile(secret.driveId, hidden);
+    await added.readable;
+    const planId = added.documentId;
+    await run(
+      planId,
+      Plan.actions.initPlan({
+        issueId: secretIssue,
+        title: "Buy the rival",
+        body: "Offer ten million.",
+        revisionId: generateId(),
+        at: at(),
+      }),
+    );
+    // The bot answers for Alice, who may read the restricted project. Bob may not.
+    await grantRestricted(tracker, workspace, secret, alice);
+    try {
+      await run(
+        workspace.driveId,
+        addFile({
+          id: planId,
+          name: "Mine",
+          documentType: "issueyard/plan",
+          parentFolder: null,
+        }) as Action,
+      );
+      await run(
+        slow,
+        Issue.actions.registerPlan({ planId, number: 7, at: at() }),
+      );
+      const issue = await tell("issueyard_issue", { issue: "API-2" });
+      expect(issue).toContain("Search is slow");
+      expect(issue).not.toContain("Buy the rival");
+      expect(await tell("issueyard_plan", { plan: "API-2/P7" })).not.toContain(
+        "ten million",
+      );
+    } finally {
+      await revokeRestricted(tracker, secret, alice);
+    }
   });
 
   it("tells what changed since a day", async () => {

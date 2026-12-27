@@ -599,9 +599,11 @@ async function plansOf(ctx: BotContext, issue: Issue) {
       .slice(0, 20)
       .map(async (id) => {
         const document = await documentOf(ctx, id);
-        return document?.documentType === PLAN
-          ? [{ id, state: document.state.global as PlanState }]
-          : [];
+        if (document?.documentType !== PLAN) return [];
+        const state = document.state.global as PlanState;
+        // The issue and the drive's list are written by members, who could name
+        // a plan that only the bot's owner may read. The plan says whose it is.
+        return state.issueId === issue.id ? [{ id, state }] : [];
       }),
   );
   return found.flat().map(({ id, state }) => ({
