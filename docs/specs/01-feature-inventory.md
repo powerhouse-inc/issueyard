@@ -177,6 +177,7 @@ This is the full list of features found in Vetra Code's tickets and in It's a Pl
 | Import of Vetra Code tickets, plans and statuses | New | Out | — | — | D25. |
 | GraphQL API (index subgraph) | New | v1 | M1 | [18](18-index-api.md) | For our own clients. The skeleton and the administrative mutations in M1, the full read side in M2. The generated per-model subgraphs stay off ([14 §3](14-security.md#3-settings-per-shape)). |
 | REST API with OpenAPI | IaP | Later | — | — | |
+| Incoming webhooks | IaP | v1 | M9 | [11](11-notifications-and-dashboards.md#coming-in) | An address that others post issues to: our own JSON, chat messages, plain text, alerts of Prometheus and Grafana. |
 | Outgoing webhooks | IaP | v1 | M9 | [11](11-notifications-and-dashboards.md#webhooks) | Chat messages for Power Chat, Discord, Slack and others, or signed JSON. |
 | Importers: Linear, Plane, Trello | IaP | Later | — | — | |
 | Hosted AI agents, schedules, workflows, agent chat | IaP | Out | — | — | Agents run in their own tools and connect over MCP. |
