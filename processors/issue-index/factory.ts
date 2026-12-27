@@ -7,7 +7,7 @@ import type {
 import type { PHDocumentHeader } from "document-model";
 import type { Kysely } from "kysely";
 import {
-  documentViewReader,
+  recovery,
   runRecovery,
   strictDocumentViewReader,
 } from "../shared/index.js";
@@ -34,17 +34,13 @@ function resolverOf(module: IProcessorHostModule): IndexResolver {
   const indexer = module.getReadModel<DocumentIndexer>("document-indexer");
   return {
     driveOf: async (documentId) => {
-      try {
-        const incoming = await indexer.getIncoming(documentId, [
-          "child",
-          "drive/child",
-        ]);
-        return incoming.results[0]?.sourceId;
-      } catch {
-        return undefined;
-      }
+      const incoming = await indexer.getIncoming(documentId, [
+        "child",
+        "drive/child",
+      ]);
+      return incoming.results[0]?.sourceId;
     },
-    read: documentViewReader(module),
+    read: strictDocumentViewReader(module),
   };
 }
 
@@ -78,7 +74,7 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
 ) => {
   // The host calls this once each time it loads the package.
   let history: History | undefined;
-  let caughtUp: Promise<void> | undefined;
+  let pass: ReturnType<typeof recovery> | undefined;
   return async (driveHeader: PHDocumentHeader) => {
     if (openedFor !== module.relationalDb) {
       openedFor = module.relationalDb;
@@ -125,23 +121,28 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
       history,
     );
     await processor.initAndUpgrade();
-    const refill = () =>
-      runRecovery(() =>
-        catchUp(
-          store,
-          module.read,
-          strictDocumentViewReader(module),
-          processor,
-        ),
-      ).catch((error: unknown) =>
-        console.warn(`Bringing the index up to date failed: ${String(error)}`),
-      );
-    processor.refill = refill;
     // Once, whatever the drives (02 "Recovery"). It starts here and not in
     // the outer function: the host has fixed by now where a new version's
     // deliveries begin, so no operation falls between the two. In the
     // background: a delivery meanwhile brings its own document up to date.
-    caughtUp ??= refill();
+    if (!pass) {
+      pass = recovery(
+        "Bringing the index up to date",
+        () =>
+          runRecovery(() =>
+            catchUp(
+              store,
+              module.read,
+              strictDocumentViewReader(module),
+              processor,
+            ),
+          ),
+        () => openedFor === module.relationalDb,
+      );
+      pass.run().catch(() => undefined);
+    }
+    processor.refill = pass.run;
+    processor.retry = pass.retry;
     return [
       {
         processor,

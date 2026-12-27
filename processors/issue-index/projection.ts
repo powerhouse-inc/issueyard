@@ -177,6 +177,9 @@ const BOT_ONLY: Record<string, readonly string[]> = {
 const parseJson = <T>(value: unknown): T =>
   (typeof value === "string" ? JSON.parse(value) : value) as T;
 
+/** What an operation names isn't there: not yet, or not any more. */
+export class Missing extends Error {}
+
 export class Projection {
   private readonly db: IndexDb;
   private readonly resolver: IndexResolver;
@@ -210,6 +213,7 @@ export class Projection {
     const head = await this.db
       .selectFrom("workspaces")
       .select("head_operation_index")
+      .whereRef("filled_head", "=", "head_operation_index")
       .where("id", "=", id)
       .executeTakeFirst();
     if (head && entry.operation.index <= head.head_operation_index) return;
@@ -245,6 +249,7 @@ export class Projection {
       bot_addresses: JSON.stringify(botAddresses),
       rosters: JSON.stringify(state.rosters),
       head_operation_index: head,
+      filled_head: head,
     };
     await this.db
       .insertInto("workspaces")
@@ -379,6 +384,7 @@ export class Projection {
     const head = await this.db
       .selectFrom("projects")
       .select("head_operation_index")
+      .whereRef("filled_head", "=", "head_operation_index")
       .where("id", "=", id)
       .executeTakeFirst();
     if (head && entry.operation.index <= head.head_operation_index) return;
@@ -386,7 +392,9 @@ export class Projection {
     if (!state?.workspaceId) return;
     const workspace = await this.workspaceRow(state.workspaceId);
     if (!workspace)
-      throw new Error(`The workspace ${state.workspaceId} isn't indexed yet.`);
+      throw new Missing(
+        `The workspace ${state.workspaceId} isn't indexed yet.`,
+      );
     const driveId = state.restricted
       ? ((await this.resolver.driveOf(id)) ?? workspace.drive_id)
       : workspace.drive_id;
@@ -415,6 +423,7 @@ export class Projection {
       archived_at: state.archivedAt ?? null,
       features: JSON.stringify(state.features),
       head_operation_index: head,
+      filled_head: head,
     };
     await this.db
       .insertInto("projects")
@@ -499,20 +508,40 @@ export class Projection {
 
   private async issue(entry: OperationWithContext): Promise<void> {
     const id = entry.context.documentId;
-    const before = await this.db
+    let before = await this.db
       .selectFrom("issues")
       .selectAll()
       .where("id", "=", id)
       .executeTakeFirst();
-    if (before && entry.operation.index <= before.head_operation_index) return;
+    const filled = before && before.filled_head === before.head_operation_index;
+    if (
+      before &&
+      filled &&
+      entry.operation.index <= before.head_operation_index
+    )
+      return;
+    // The document is told again from its first operation. An issue's plans
+    // tell their own part of the activity.
+    if (before && !filled && entry.operation.index === 0) {
+      for (const table of ["status_history", "issue_cycles"] as const)
+        await this.db.deleteFrom(table).where("issue_id", "=", id).execute();
+      await this.db
+        .deleteFrom("activity")
+        .where("issue_id", "=", id)
+        .where((eb) =>
+          eb.or([eb("plan_id", "is", null), eb("type", "=", "plan_deleted")]),
+        )
+        .execute();
+      before = undefined;
+    }
     const state = globalStateOf<IssueGlobal>(entry);
     if (!state?.projectId) return;
     const project = await this.projectRow(state.projectId);
     if (!project)
-      throw new Error(`The project ${state.projectId} isn't indexed yet.`);
+      throw new Missing(`The project ${state.projectId} isn't indexed yet.`);
     const workspace = await this.workspaceRow(project.workspace_id);
     if (!workspace)
-      throw new Error(
+      throw new Missing(
         `The workspace ${project.workspace_id} isn't indexed yet.`,
       );
     const driveId = project.drive_id;
@@ -618,6 +647,7 @@ export class Projection {
       plan_count: state.plans.filter((plan) => !plan.deletedAt).length,
       open_plan_comment_count: await openPlanComments(this.db, id),
       head_operation_index: entry.operation.index,
+      filled_head: entry.operation.index,
     };
     await this.db
       .insertInto("issues")
@@ -949,13 +979,13 @@ export class Projection {
           .executeTakeFirst()
       )?.project_id ?? (await issue())?.projectId;
     if (!projectId)
-      throw new Error(`The issue ${issueId} of this plan isn't indexed yet.`);
+      throw new Missing(`The issue ${issueId} of this plan isn't indexed yet.`);
     const project = await this.projectRow(projectId);
     if (!project)
-      throw new Error(`The project ${projectId} isn't indexed yet.`);
+      throw new Missing(`The project ${projectId} isn't indexed yet.`);
     const workspace = await this.workspaceRow(project.workspace_id);
     if (!workspace)
-      throw new Error(
+      throw new Missing(
         `The workspace ${project.workspace_id} isn't indexed yet.`,
       );
     const driveId = project.drive_id;
@@ -992,6 +1022,7 @@ export class Projection {
     const head = await this.db
       .selectFrom("initiatives")
       .select("head_operation_index")
+      .whereRef("filled_head", "=", "head_operation_index")
       .where("id", "=", id)
       .executeTakeFirst();
     if (head && entry.operation.index <= head.head_operation_index) return;
@@ -999,7 +1030,7 @@ export class Projection {
     if (!state?.title) return;
     const driveId = await this.resolver.driveOf(id);
     if (!driveId)
-      throw new Error(`The drive of the initiative ${id} isn't known yet.`);
+      throw new Missing(`The drive of the initiative ${id} isn't known yet.`);
     const row = await this.db
       .selectFrom("workspaces")
       .select("id")
@@ -1007,7 +1038,7 @@ export class Projection {
       .executeTakeFirst();
     const workspace = row ? await this.workspaceRow(row.id) : undefined;
     if (!workspace)
-      throw new Error(
+      throw new Missing(
         `The workspace of the drive ${driveId} isn't indexed yet.`,
       );
     if (!(await this.admit(entry, workspace, driveId))) return;

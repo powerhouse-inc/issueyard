@@ -479,6 +479,21 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
     ])
     .ifNotExists()
     .execute();
+  // The head up to which a row and all that hangs on it were written
+  // together. 1.0.20 wrote them one by one and doesn't know this column: a
+  // row it wrote, before or after going back to it, is filled again.
+  for (const name of [
+    "workspaces",
+    "projects",
+    "initiatives",
+    "issues",
+    "plans",
+  ]) {
+    const table = sql.table(schema ? `${schema}.${name}` : name);
+    await sql`alter table ${table} add column if not exists filled_head integer`.execute(
+      db as never,
+    );
+  }
 }
 
 export async function down(db: IRelationalDb<any>): Promise<void> {

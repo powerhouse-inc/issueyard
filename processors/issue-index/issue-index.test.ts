@@ -68,6 +68,27 @@ async function counts(store: Awaited<ReturnType<typeof openIndex>>["store"]) {
 }
 
 describe("issue-index", () => {
+  it("rolls back the head and children if the last index write fails", async () => {
+    const docs = documents();
+    const { store, deliver } = await openIndex(docs);
+    await deliver(docs.initWorkspace(), docs.initProject("p1", "IY"));
+    const issue = docs.initIssue("i", "p1");
+    await store.schema
+      .alterTable("index_changes")
+      .addColumn("fail", "integer", (c) => c.notNull().defaultTo(0))
+      .execute();
+    await store.schema
+      .alterTable("index_changes")
+      .alterColumn("fail", (c) => c.dropDefault())
+      .execute();
+    await deliver(issue);
+    expect((await counts(store)).issues).toBe(0);
+    expect((await counts(store)).status_history).toBe(0);
+    await store.schema.alterTable("index_changes").dropColumn("fail").execute();
+    await deliver(issue);
+    expect((await counts(store)).status_history).toBe(1);
+  });
+
   it("writes one row per index table for an issue that three drives' instances all receive, twice", async () => {
     const docs = documents();
     const { store, deliver } = await openIndex(docs, ["d1", "d2", "d3"]);

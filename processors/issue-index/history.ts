@@ -36,7 +36,7 @@ import {
 } from "../../document-models/workspace/index.js";
 import {
   DOCUMENT_TYPES,
-  eachDocument,
+  RecoveryPass,
   globalOperations,
   operationsOf,
   type DocumentReader,
@@ -152,6 +152,11 @@ export class History {
     this.followed.clear();
   }
 
+  /** Its last delivery failed: the next one has to look at its row again. */
+  retry(documentId: string): void {
+    this.followed.delete(documentId);
+  }
+
   /** The operations between a document's row and `entry`, for its first delivery. */
   async before(entry: OperationWithContext): Promise<OperationWithContext[]> {
     const { documentId, documentType, scope } = entry.context;
@@ -180,6 +185,7 @@ export class History {
     const row = await this.db
       .selectFrom(table)
       .select("head_operation_index")
+      .whereRef("filled_head", "=", "head_operation_index")
       .where("id", "=", documentId)
       .executeTakeFirst();
     return row?.head_operation_index ?? -1;
@@ -192,7 +198,11 @@ export class History {
     end = Infinity,
   ): Promise<OperationWithContext[]> {
     const document = (await this.source.get(documentId)) as StoredDocument;
-    const operations = await globalOperations(this.source, documentId);
+    // Up to the document as it was read: one may have come since.
+    const next = document.header.revision?.global ?? Infinity;
+    const operations = (await globalOperations(this.source, documentId)).filter(
+      (operation) => operation.index < next,
+    );
     const missed = operations.filter(
       (operation) => operation.index > head && operation.index < end,
     );
@@ -219,20 +229,22 @@ export class History {
         resultingState: `{${rest}"global":${global}}`,
       },
     });
+    const spine = await operationsOf(this.source, documentId, "document");
+    let states: Map<number, string>;
     try {
-      const spine = await operationsOf(this.source, documentId, "document");
-      const states = statesOf(document, spine, operations, head);
-      // An operation a later one skipped left no state.
-      return missed
-        .filter((operation) => states.has(operation.index))
-        .map((operation) => delivery(operation, states.get(operation.index)!));
+      states = statesOf(document, spine, operations, head);
     } catch {
-      // The states can't be told, as after a later model version. The present
-      // state still makes the row right; only its history has a gap.
+      // The states can't be told, as after a later model version, and no
+      // retry would change that. The present state still makes the row right;
+      // only its history has a gap.
       return end === Infinity
         ? [delivery(missed.at(-1)!, JSON.stringify(present))]
         : [];
     }
+    // An operation a later one skipped left no state.
+    return missed
+      .filter((operation) => states.has(operation.index))
+      .map((operation) => delivery(operation, states.get(operation.index)!));
   }
 }
 
@@ -248,23 +260,33 @@ export async function catchUp(
   read: DocumentReader,
   index: CatchUpTarget,
 ): Promise<void> {
-  for (const [type, table] of ROWS) {
-    // The rows first: a document made meanwhile then has no row yet, and none
-    // looks deleted.
-    const rows = await db
-      .selectFrom(table)
-      .select(["id", "head_operation_index"])
-      .execute();
-    const heads = new Map(
-      rows.map((row) => [row.id, row.head_operation_index]),
-    );
-    for await (const { header } of eachDocument(source, type)) {
-      const head = heads.get(header.id) ?? -1;
-      heads.delete(header.id);
-      if (head + 1 < (header.revision?.global ?? Infinity))
-        await index.bringUpToDate(header.id, type);
-    }
-    for (const id of heads.keys())
-      if ((await read(id)) === undefined) await index.forget(id, type);
-  }
+  const pass = new RecoveryPass();
+  for (const [type, table] of ROWS)
+    await pass.attempt(type, async () => {
+      // The rows first: a document made meanwhile then has no row yet, and none
+      // looks deleted.
+      const rows = await db
+        .selectFrom(table)
+        .select(["id", "head_operation_index", "filled_head"])
+        .execute();
+      const heads = new Map(
+        rows.map((row) => [
+          row.id,
+          row.filled_head === row.head_operation_index
+            ? row.head_operation_index
+            : -1,
+        ]),
+      );
+      await pass.documents(source, type, async ({ header }) => {
+        const head = heads.get(header.id) ?? -1;
+        heads.delete(header.id);
+        if (head + 1 < (header.revision?.global ?? Infinity))
+          await index.bringUpToDate(header.id, type);
+      });
+      for (const id of heads.keys())
+        await pass.attempt(id, async () => {
+          if ((await read(id)) === undefined) await index.forget(id, type);
+        });
+    });
+  pass.check();
 }
