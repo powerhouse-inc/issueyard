@@ -34,7 +34,7 @@ env:
   PH_NO_TELEMETRY: "1"
 
 jobs:
-  # The static checks, the reducer coverage, `pnpm criteria` and the
+  # The static checks, the reducer coverage, `bun run criteria` and the
   # topology compose file: each takes seconds, less than a job's setup.
   check:
     runs-on: ubuntu-latest
@@ -43,14 +43,14 @@ jobs:
       - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: pnpm tsc
-      - run: pnpm lint
-      - run: pnpm format:check
+      - run: bun run tsc
+      - run: bun run lint
+      - run: bun run format:check
       - name: ph host check, every host
-        run: for host in hosts/*/host.js; do pnpm exec ph-cli host check "$(basename "$(dirname "$host")")"; done
-      - run: pnpm check:links
+        run: for host in hosts/*/host.js; do bunx ph-cli host check "$(basename "$(dirname "$host")")"; done
+      - run: bun run check:links
       - name: criteria
-        run: pnpm criteria
+        run: bun run criteria
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -59,7 +59,7 @@ jobs:
           if-no-files-found: ignore
       # Also `ph model check` (document-models/model-check.test.ts).
       - name: Reducer tests with coverage
-        run: pnpm test:coverage
+        run: bun run test:coverage
       # From M8 (16 "Layers"). With ISSUEYARD_SKIP_SLOW set it validates the
       # compose file; the `slow` job runs the stack.
       - name: topology compose file
@@ -96,7 +96,7 @@ jobs:
       - run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: pnpm test:${{ matrix.suite }} --shard=${{ matrix.shard }}
+      - run: bun run test:${{ matrix.suite }} --shard=${{ matrix.shard }}
       - run: scripts/ci/budget.sh
 
   # Playwright (16 "Layers"), after one Connect build and `ph build` per job,
@@ -130,10 +130,10 @@ jobs:
         with:
           save: ${{ matrix.shard == '2/2' }}
       - if: matrix.shard == '2/2'
-        run: pnpm tokens
+        run: bun run tokens
       - if: matrix.shard == '2/2'
-        run: pnpm test:desktop
-      - run: pnpm e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
+        run: bun run test:desktop
+      - run: bun run e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -169,15 +169,15 @@ jobs:
         uses: actions/cache@v6
         with:
           path: tests/.data/perf
-          key: perf-index-${{ hashFiles('processors/issue-index/**', 'processors/shared/**', 'tests/harness/operations/**', 'document-models/shared/**', 'document-models/*/policy.ts', 'scripts/seed/rng.ts', 'tests/perf/server/seed.ts', 'pnpm-lock.yaml') }}
+          key: perf-index-${{ hashFiles('processors/issue-index/**', 'processors/shared/**', 'tests/harness/operations/**', 'document-models/shared/**', 'document-models/*/policy.ts', 'scripts/seed/rng.ts', 'tests/perf/server/seed.ts', 'bun.lock') }}
       - if: matrix.suite == 'server'
         name: Server budgets (tests/perf/server)
-        run: pnpm test:perf
+        run: bun run test:perf
       - if: matrix.suite == 'ui'
         uses: ./.github/actions/chromium
       - if: matrix.suite == 'ui'
         name: Browser budgets (tests/perf/ui)
-        run: pnpm test:perf:ui
+        run: bun run test:perf:ui
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -201,12 +201,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/chromium
-      - run: pnpm test --tags-filter=slow
-      - run: pnpm e2e --grep @slow
-      - run: pnpm test:desktop --tags-filter=slow
-      - run: pnpm test:topology
-      # 16-1: a whole `pnpm test`, timed against its 10 minutes.
-      - run: pnpm test:duration
+      - run: bun run test --tags-filter=slow
+      - run: bun run e2e --grep @slow
+      - run: bun run test:desktop --tags-filter=slow
+      - run: bun run test:topology
+      # 16-1: a whole `bun run test`, timed against its 10 minutes.
+      - run: bun run test:duration
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

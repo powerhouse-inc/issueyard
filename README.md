@@ -15,16 +15,16 @@ Pre-release. It runs from source in a browser. The desktop installer doesn't sta
 
 ## Run it
 
-You need Node.js 24+, pnpm 12.8.1 and the Powerhouse CLI, `ph`:
+You need Node.js 24+, [Bun](https://bun.com) 1.4.5 or later and the Powerhouse CLI, `ph`:
 
 ```sh
-pnpm add -g ph-cmd@6.3.13
+bun add -g ph-cmd@6.3.13
 ```
 
 Then build and start the app:
 
 ```sh
-pnpm install
+bun install
 ph run connect build
 ph build
 ph run desktop
@@ -54,7 +54,7 @@ If an app such as Power Chat runs on the same Switchboard, its bots can use Issu
 
 ## Develop
 
-Run `pnpm test`, `pnpm lint` and `pnpm tsc`. [AGENTS.md](AGENTS.md) has the CI rules.
+Run `bun run test`, `bun run lint` and `bun run tsc`. Type `run`: `bun test` starts Bun's own test runner, and the tests here are Vitest's. [AGENTS.md](AGENTS.md) has the CI rules.
 
 ## License
 

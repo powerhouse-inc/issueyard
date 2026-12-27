@@ -39,7 +39,7 @@ jobs:
             exit 1
           fi
       - name: The [staging] suite against the sandbox, recording
-        run: pnpm test:staging
+        run: bun run test:staging
       - name: No token in the recordings
         run: |
           if grep -rEn 'gh[opsur]_[A-Za-z0-9_]{6,}|github_pat_|Bearer ' tests/fixtures/github; then
@@ -47,7 +47,7 @@ jobs:
             exit 1
           fi
       - name: The fresh recordings replay without network
-        run: pnpm vitest run processors/github-sync/tests/replay.test.ts
+        run: bunx vitest run processors/github-sync/tests/replay.test.ts
       - name: What changed in the recordings
         run: git diff --stat -- tests/fixtures/github
       - uses: actions/upload-artifact@v7
@@ -78,4 +78,4 @@ jobs:
       - if: steps.gate.outputs.run == 'true'
         uses: ./.github/actions/setup
       - if: steps.gate.outputs.run == 'true'
-        run: pnpm test:staging
+        run: bun run test:staging

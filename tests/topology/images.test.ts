@@ -2,7 +2,7 @@
 // The hosted images (15 "The hosted images"): both targets of
 // deploy/Dockerfile are built from this checkout, then inspected and started.
 // Slow: two image builds take minutes, so only the nightly job and a local
-// `pnpm test` run it. It needs Docker and skips without it.
+// `bun run test` run it. It needs Docker and skips without it.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";

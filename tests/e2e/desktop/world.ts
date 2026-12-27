@@ -4,7 +4,7 @@
 //
 // - the owner finishes the first run in Connect;
 // - the index subgraph creates the workspace and projects as the owner, as
-//   `pnpm seed --desktop` does (scripts/seed/tracker.ts), and the reactor
+//   `bun run seed --desktop` does (scripts/seed/tracker.ts), and the reactor
 //   subgraph adds labels or deletes a status;
 // - onboarding finds the owner's membership, attaches the workspace drive
 //   and opens it;

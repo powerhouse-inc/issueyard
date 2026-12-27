@@ -40,5 +40,5 @@ fi
 export ISSUEYARD_STAGING=1
 export ISSUEYARD_STAGING_REHEARSAL=1
 export ISSUEYARD_STAGING_URL=https://home.rehearsal.test
-exec pnpm exec vitest run --no-file-parallelism --maxWorkers=1 --no-isolate \
+exec bunx vitest run --no-file-parallelism --maxWorkers=1 --no-isolate \
   "${@:-tests/staging}"

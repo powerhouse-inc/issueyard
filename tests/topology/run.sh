@@ -23,14 +23,14 @@ export MSYS_NO_PATHCONV=1
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-iy-topology}
 export TOPOLOGY_ROOT=$root
 
-playwright=$(sed -n "s/^  '@playwright\/test@\([0-9][0-9.]*\)':.*/\1/p" "$root/pnpm-lock.yaml" | head -1)
+playwright=$(sed -n 's/^ *"@playwright\/test": \["@playwright\/test@\([0-9][0-9.]*\)".*/\1/p' "$root/bun.lock")
 [[ -n "$playwright" ]] || {
-  echo "no @playwright/test version in pnpm-lock.yaml" >&2
+  echo "no @playwright/test version in bun.lock" >&2
   exit 1
 }
 export TOPOLOGY_IMAGE=${TOPOLOGY_IMAGE:-mcr.microsoft.com/playwright:v${playwright}-noble}
-PNPM_VERSION=$(sed -n 's/^  "packageManager": "pnpm@\(.*\)",/\1/p' "$root/package.json")
-export PNPM_VERSION
+BUN_VERSION=$(sed -n 's/^  "packageManager": "bun@\(.*\)",/\1/p' "$root/package.json")
+export BUN_VERSION
 export TOPOLOGY_VITEST_ARGS="$*"
 
 compose=(docker compose -f "$root/tests/topology/compose.yaml")

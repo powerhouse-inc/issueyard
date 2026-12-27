@@ -4,7 +4,7 @@ This spec fixes the names and shapes an engineer would otherwise invent in the f
 
 ## Repository layout
 
-This is the one repository layout; [02](02-architecture.md#repository-layout) points here. One pnpm workspace. The root is the Powerhouse package (`issueyard`) and `packages/*` are the libraries the root and the clients share. Nothing installs the root package from a registry: the desktop app and the hosted images are built from this repository's source ([15](15-deployment-and-operations.md#the-hosted-images)).
+This is the one repository layout; [02](02-architecture.md#repository-layout) points here. One Bun workspace. The root is the Powerhouse package (`issueyard`) and `packages/*` are the libraries the root and the clients share. Nothing installs the root package from a registry: the desktop app and the hosted images are built from this repository's source ([15](15-deployment-and-operations.md#the-hosted-images)).
 
 ```text
 document-models/    workspace/, project/, issue/, plan/, initiative/, view/, dashboard/, account/
@@ -42,10 +42,10 @@ docs/spikes/        qNN/ (one README per spike, with its recorded output)
 | `hosts/` | One folder per host. `hosts/connect/routes/` stays empty, because `ph build` offers every file in it to other Connects | A host file imports only `powerhouse.config.json` and sibling host files, and never reads `process` |
 | `packages/*` | Logic shared by client and server, the agent client and the bridge | Each other. Never the root |
 | `tests/` | The layers of [16](16-testing-and-verification.md) that span folders; reducer and processor tests sit beside their code. `tests/harness/spike-model/` holds the throwaway model of [16 "Spikes"](16-testing-and-verification.md#spikes), and `tests/spikes/qNN/` a spike's script until its result is recorded | Anything; nothing outside `tests/` imports the throwaway model |
-| `scripts/` | CI checks and the seed generator (`pnpm seed`) | Anything |
+| `scripts/` | CI checks and the seed generator (`bun run seed`) | Anything |
 | `deploy/` | `Dockerfile`, the two entrypoints and the web server config for the hosted Connect | Nothing; it copies the build |
 
-`pnpm-workspace.yaml` gains `packages: ["packages/*"]`. Package names: the root `issueyard`; libraries `@issueyard/<name>`; the bridge binary `issueyard-mcp`. Document model type ids are `issueyard/<model>`. Processor and subgraph class names are PascalCase of the folder (`IssueIndex`, `AgentGateway`, `IssueyardSubgraph`).
+`workspaces` in `package.json` is `["packages/*"]`. Package names: the root `issueyard`; libraries `@issueyard/<name>`; the bridge binary `issueyard-mcp`. Document model type ids are `issueyard/<model>`. Processor and subgraph class names are PascalCase of the folder (`IssueIndex`, `AgentGateway`, `IssueyardSubgraph`).
 
 The scaffold's `Dockerfile` and `docker/` folder are removed in M0 ([02](02-architecture.md#scaffold-edits-m0-checklist)); `deploy/` replaces them in M8.
 
@@ -55,12 +55,12 @@ The scaffold's `Dockerfile` and `docker/` folder are removed in M0 ([02](02-arch
 
 | Tool | Version | Where it is pinned |
 |---|---|---|
-| Node | 24 or later | Powerhouse `6.3.0-dev.20` needs Node 24 or later, and so does this repository: `engines.node` and `devEngines.runtime` in `package.json` both say `>=24`. `devEngines.runtime.onFail: "error"` makes `pnpm install` fail on an older Node; pnpm 12 doesn't fail an install on `engines.node`, with or without `engine-strict`. CI and the base image in `deploy/Dockerfile` run the oldest supported major, 24, from `.node-version` |
-| pnpm | One exact version | `packageManager` in `package.json`. Node 25 and later ship no corepack, so a developer installs that pnpm version directly, and CI installs it with `pnpm/action-setup`, which reads `packageManager`. No other package manager writes the lockfile |
+| Node | 24 or later | Powerhouse `6.3.0-dev.20` needs Node 24 or later, and so does this repository: `engines.node` and `devEngines.runtime` in `package.json` both say `>=24`. Bun 1.4 checks neither, so the `prepare` script, `scripts/check-toolchain.mjs`, makes `bun install` fail on an older Node. CI and the base image in `deploy/Dockerfile` run the oldest supported major, 24, from `.node-version` |
+| Bun | 1.4.5 | `packageManager` in `package.json`. Bun installs the dependencies and starts the scripts; the scripts, the tests and the servers run on Node. CI installs exactly that version with `oven-sh/setup-bun`, which reads `packageManager`, and `BUN_VERSION` in `deploy/Dockerfile` names it again. A developer has that version or a later one: `scripts/check-toolchain.mjs` makes `bun install` fail on an older one. No other package manager writes the lockfile, `bun.lock` |
 | Powerhouse | `6.3.0-dev.20`, exact | `package.json` ([02](02-architecture.md#versioning)) |
 | Rust and the Tauri CLI | Stable | Needed only for `ph run desktop dev` and `ph run desktop build`; CI installs them in the desktop job |
 
-A new checkout runs `pnpm install`, then `pnpm tsc` (which also type-checks `hosts/` and, after a Connect build has written the route tree, `ui/routes/`), `pnpm lint`, `pnpm format:check`, `ph model check`, `pnpm test:coverage` and `pnpm test:unit`, which is what the `check` and `unit` jobs run.
+A new checkout runs `bun install`, then `bun run tsc` (which also type-checks `hosts/` and, after a Connect build has written the route tree, `ui/routes/`), `bun run lint`, `bun run format:check`, `ph model check`, `bun run test:coverage` and `bun run test:unit`, which is what the `check` and `unit` jobs run.
 
 Before changing code, read the Powerhouse docs installed with the project (`node_modules/@powerhousedao/ph-cli/dist/docs/README.md`), as `AGENTS.md` says. Where they differ from these specs on how the platform behaves, the docs win and the spec gets a fix in the same pull request.
 
@@ -222,9 +222,9 @@ Nothing from this repository is embedded in another product (D24). The bridge (`
 
 ## Acceptance criteria
 
-1. [M0] `pnpm install` on a Node major below 24 fails, and `pnpm --version` in a checkout prints the version in `packageManager`.
-2. [M0] `pnpm build` builds the root and `pnpm -r --if-present build` builds every package under `packages/`; with no package yet, the second command does nothing and succeeds.
-3. [M4] The bridge runs with `npx issueyard-mcp --help`.
+1. [M0] `bun install` on a Node major below 24 fails, and so does one with a Bun older than `packageManager` names.
+2. [M0] `bun run build` builds the root and `bun run --workspaces --if-present build` builds every package under `packages/`; with no package yet, the second command does nothing and succeeds.
+3. [M4] The bridge runs with `bunx issueyard-mcp --help`.
 4. [M0] The `criteria` check fails on a `.tsx` file outside `ui/strings/` that holds a JSX string literal longer than one character.
 5. [M1] `errors.json` contains every error named in the operation tables of 03, 05, 07 and 09 and every code of 18, and the `criteria` check fails when one is removed from either side.
 6. [M1] A log line at `info` never contains a string that matches a token, JWT or address pattern, and no line at any level contains a 64-character attachment hash (checked by a test over a recorded run).

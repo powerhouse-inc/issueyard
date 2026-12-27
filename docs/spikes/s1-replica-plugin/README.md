@@ -8,7 +8,7 @@
 
 1. A stock hosted owner plus a desktop Switchboard with the plugin: `syncManager.add` of the owner's drive replicates it with full history, and the remote survives a restart.
 2. The project's processors run on that reactor: `issue-index` fills, the authoritative jobs dispatch 0 operations.
-3. `pnpm test:desktop`, the whole suite in Docker, passes with the plugin always on in the desktop host.
+3. `bun run test:desktop`, the whole suite in Docker, passes with the plugin always on in the desktop host.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Criteria 1 and 2 (about four minutes; prints JSON, writes [`last-run.json`](last
 node --import ./tests/harness/register-native-ts.mjs spikes/s1-replica-plugin/run.ts
 ```
 
-Criterion 3: the plugin is listed in `hosts/desktop/host.js`; run `pnpm test:desktop` in the Docker image of `scripts/e2e-linux.sh` with its last line replaced by `pnpm test:desktop`.
+Criterion 3: the plugin is listed in `hosts/desktop/host.js`; run `bun run test:desktop` in the Docker image of `scripts/e2e-linux.sh` with its last line replaced by `bun run test:desktop`.
 
 ## Setup
 

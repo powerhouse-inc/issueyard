@@ -1,5 +1,5 @@
 // The desktop host in CI mode, started for real through ./stack.ts. Opt-in:
-// `pnpm test:desktop` sets ISSUEYARD_STACK_TESTS=1. The suite builds once,
+// `bun run test:desktop` sets ISSUEYARD_STACK_TESTS=1. The suite builds once,
 // then starts the stack several times, one at a time, on 17879 and 16879, or
 // on ISSUEYARD_TEST_SWITCHBOARD_PORT and ISSUEYARD_TEST_CONNECT_PORT.
 import { spawnSync } from "node:child_process";
@@ -678,14 +678,17 @@ describe.skipIf(!process.env.ISSUEYARD_STACK_TESTS)(
     );
 
     // AC 17-2
-    it("builds the root with pnpm build, and every workspace package with pnpm -r --if-present build", () => {
-      for (const args of [["build"], ["-r", "--if-present", "build"]]) {
-        const result = spawnSync("pnpm", args, {
+    it("builds the root with bun run build, and every workspace package with bun run --workspaces --if-present build", () => {
+      for (const args of [
+        ["run", "build"],
+        ["run", "--workspaces", "--if-present", "build"],
+      ]) {
+        const result = spawnSync("bun", args, {
           cwd: projectRoot,
           encoding: "utf8",
         });
         expect(
-          `pnpm ${args.join(" ")}: ${result.status}\n${result.stderr.slice(-2000)}`,
+          `bun ${args.join(" ")}: ${result.status}\n${result.stderr.slice(-2000)}`,
         ).toMatch(/: 0\n/);
       }
       expect(

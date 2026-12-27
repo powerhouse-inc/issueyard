@@ -2,7 +2,7 @@
 // 10 criterion 18 on the desktop host in CI mode: a paired bridge keeps its
 // stored URL because the Switchboard never moves off its pinned port. Three
 // stack starts, so it runs locally and in the nightly `slow` job. Opt-in like
-// stack.test.ts: `pnpm test:desktop` sets ISSUEYARD_STACK_TESTS=1.
+// stack.test.ts: `bun run test:desktop` sets ISSUEYARD_STACK_TESTS=1.
 import {
   CLIENT_VERSION,
   CLIENT_VERSION_HEADER,

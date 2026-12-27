@@ -17,7 +17,7 @@ runs:
         key: chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
     - if: steps.chromium.outputs.cache-hit != 'true'
       shell: bash
-      run: pnpm exec playwright install chromium --no-shell
+      run: bunx playwright install chromium --no-shell
     - if: steps.chromium.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:

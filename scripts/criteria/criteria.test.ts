@@ -171,7 +171,7 @@ describe("the criteria job", () => {
     expect(readFileSync(join(root, DEFAULT_CHECKLIST), "utf8"))
       .toBe(`# Release checklist
 
-Written by \`pnpm criteria\` from the \`[manual]\` acceptance criteria in \`docs/specs/\`. Tick each item when a person has checked it.
+Written by \`bun run criteria\` from the \`[manual]\` acceptance criteria in \`docs/specs/\`. Tick each item when a person has checked it.
 
 - [ ] AC 05-3 (M0, 05-issues.md, criterion 3): A person reads the issue.
 - [ ] AC 05-5 (M2, 05-issues.md, criterion 5): A person prints the issue.

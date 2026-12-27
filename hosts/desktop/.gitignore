@@ -17,5 +17,5 @@
 /tauri-shell/capabilities/*
 !/tauri-shell/capabilities/issueyard.json
 
-# The agent bridge `pnpm bridge:build` bundles; the app carries it in its stack.
+# The agent bridge `bun run bridge:build` bundles; the app carries it in its stack.
 /bridge/

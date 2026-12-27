@@ -25,7 +25,7 @@ describe("stylesheet imports", () => {
 const dist = ".ph/connect-build/dist";
 const built = existsSync(join(root, dist, "index.html"));
 
-// Needs `pnpm exec ph-cli run connect build` first; CI runs it before this.
+// Needs `bunx ph-cli run connect build` first; CI runs it before this.
 describe.runIf(built || process.env.CI)("the built page", () => {
   const html = built ? read(`${dist}/index.html`) : "";
   const linked = [...html.matchAll(/<link[^>]+href="\/([^"]+\.css)"/g)].map(

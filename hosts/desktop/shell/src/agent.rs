@@ -43,7 +43,7 @@ fn node_path() -> Option<PathBuf> {
 }
 
 /// The bridge: the project's sources under `ph run desktop dev`, else the
-/// bundle `pnpm bridge:build` put in the staged stack.
+/// bundle `bun run bridge:build` put in the staged stack.
 fn script_path(dev_project: Option<&Path>, resource_dir: Option<&Path>) -> Option<PathBuf> {
     match dev_project {
         Some(project) => Some(project.join("packages/mcp-bridge/bin.mjs")),

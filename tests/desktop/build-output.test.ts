@@ -1,5 +1,5 @@
 // What the desktop build ships, pinned so a Powerhouse upgrade that changes
-// it fails here (Q1 check 6, Q28). Opt-in: `pnpm test:desktop` sets
+// it fails here (Q1 check 6, Q28). Opt-in: `bun run test:desktop` sets
 // ISSUEYARD_STACK_TESTS=1, and the build is the one the other desktop suites
 // use. The stack starts on ISSUEYARD_TEST_SWITCHBOARD_PORT and
 // ISSUEYARD_TEST_CONNECT_PORT, or 17879 and 16879.
