@@ -30,6 +30,7 @@ import {
   isAddressHandle,
   memberLabel,
 } from "../../../document-models/shared/handles.js";
+import { webhookOf } from "../../../document-models/shared/webhook-label.js";
 import {
   formatDate,
   formatRelative,
@@ -712,13 +713,17 @@ export function ParentControl(props: {
 export function creationOf(
   scope: IssueScope,
   operations: readonly Operation[] | undefined,
-): { address: string | null; at: string } {
+): { address: string | null; webhook?: string | null; at: string } {
   const state = scope.issue.state.global;
   const init = operations?.find((o) => o.action.type === "INIT_ISSUE");
   const signer = init?.action.context?.signer;
   const bot = scope.workspace.state.global.switchboard.appKey;
   if (!init || (bot && signer?.app?.key === bot))
-    return { address: state.createdBy.address ?? null, at: state.createdAt };
+    return {
+      address: state.createdBy.address ?? null,
+      webhook: webhookOf(state.createdBy, [{ appKey: bot }]),
+      at: state.createdAt,
+    };
   const time = init.timestampUtcMs;
   const ms = typeof time === "number" ? time : Date.parse(time) || Number(time);
   return {
@@ -746,7 +751,9 @@ export function DetailsGroup(props: {
       <dt className="text-muted-foreground">{t("issue.details.created")}</dt>
       <dd>
         {t("issue.details.createdBy", {
-          who: personName(scope, created.address) || t("issue.actor.system"),
+          who: created.webhook
+            ? t("issue.details.webhook", { name: created.webhook })
+            : personName(scope, created.address) || t("issue.actor.system"),
           when: formatRelative(created.at, now),
         })}
       </dd>

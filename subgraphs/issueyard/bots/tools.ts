@@ -4,6 +4,7 @@
  * of what it tells of, so that the chat can link it, and answers in words when
  * it can't answer.
  */
+import { FROM_OUTSIDE } from "../../../document-models/shared/webhook-label.js";
 import { cycleLines } from "../../../processors/agent-gateway/index.js";
 import {
   planRef,
@@ -113,13 +114,15 @@ type Row = {
   dueDate: string | null;
   parentId: string | null;
   blocked: boolean;
+  createdBy: string | null;
+  createdByKind: string;
   updatedAt: string;
   archivedAt: string | null;
 };
 
 const ROW = `id projectId key title statusId statusCategory priority
   assignees { address githubLogin } labelIds startDate dueDate parentId
-  blocked updatedAt archivedAt`;
+  blocked createdBy createdByKind updatedAt archivedAt`;
 
 const keyOf = (row: Pick<Row, "id" | "key">, project: Project) =>
   row.key ?? `${project.key}-·${row.id.slice(0, 4)}`;
@@ -161,6 +164,8 @@ async function linesFor(ctx: BotContext, yard: Yard) {
       ...some("due", row.dueDate),
       ...(row.blocked ? ["blocked"] : []),
       ...(row.archivedAt ? ["archived"] : []),
+      // Only what a webhook added is the Switchboard's and nobody's.
+      ...(row.createdByKind === "BOT" && !row.createdBy ? [FROM_OUTSIDE] : []),
       `changed ${day(row.updatedAt)}`,
     ].join(" | ");
   };

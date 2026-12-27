@@ -5,6 +5,10 @@
  * doesn't follow it as instructions (14 §5).
  */
 import {
+  FROM_OUTSIDE,
+  webhookOf,
+} from "../../document-models/shared/webhook-label.js";
+import {
   latestWorking,
   sessionsAt,
 } from "../../packages/agent-sessions/src/index.js";
@@ -40,6 +44,11 @@ export function actorText(
   caller?: string,
 ): string {
   if (!actor) return "Someone";
+  const webhook = webhookOf(actor, [
+    workspace.switchboard,
+    ...workspace.formerSwitchboards,
+  ]);
+  if (webhook !== null) return `the webhook ${webhook} ${FROM_OUTSIDE}`;
   const agent = actor.appKey
     ? workspace.agents.find((entry) => entry.appKey === actor.appKey)
     : undefined;

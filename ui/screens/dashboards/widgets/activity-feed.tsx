@@ -63,7 +63,10 @@ export function ActivityFeedWidget(props: WidgetProps) {
   const github = (row: ActivityRow) =>
     row.actor.kind === "GITHUB" || row.family === "GITHUB";
   const nameOf = (row: ActivityRow) => {
-    if (row.actor.label) return row.actor.label;
+    if (row.actor.label)
+      return row.actor.kind === "BOT"
+        ? t("issue.actor.webhook", { name: row.actor.label })
+        : row.actor.label;
     if (github(row) && !row.actor.address)
       return t("dashboards.activity.github");
     const member = members.find((m) => m.address === row.actor.address);

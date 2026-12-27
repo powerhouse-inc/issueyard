@@ -24,7 +24,7 @@ export type News = {
     url: string | null;
   };
   actor: {
-    kind: "PERSON" | "AGENT" | "GITHUB" | "ISSUEYARD";
+    kind: "PERSON" | "AGENT" | "GITHUB" | "WEBHOOK" | "ISSUEYARD";
     name: string;
     handle: string | null;
   };

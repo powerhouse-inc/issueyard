@@ -3,6 +3,10 @@
  * entry is one short line. Texts are never taken from the operations, which
  * keep what was edited, deleted or redacted since.
  */
+import {
+  throughWebhook,
+  webhookDoing,
+} from "../../../document-models/shared/webhook-label.js";
 import type { RosterOperation } from "../roster-sync.js";
 import type { BotContext, Values } from "./agreement.js";
 import {
@@ -85,6 +89,7 @@ export async function eventsOf(
       if (error || deniedReason || !words) return [];
       const input = (action.input ?? {}) as Values;
       const signer = action.context?.signer;
+      const hook = webhookDoing(action.type, input, issue.state.comments);
       // What the Switchboard signed for somebody says for whom.
       const who =
         action.type === "INIT_ISSUE"
@@ -92,7 +97,8 @@ export async function eventsOf(
           : actor({
               address: signer?.user?.address,
               appKey: signer?.app?.key,
-              label: text(input.actorLabel),
+              label:
+                hook === null ? text(input.actorLabel) : throughWebhook(hook),
             });
       const said = words(input, { person, issue });
       return [{ at: timestampUtcMs, said: `${who} ${said}` }];

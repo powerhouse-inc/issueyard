@@ -83,8 +83,34 @@ type Worked = {
   on: Issue | null;
   /** What it goes by, besides what the lines show. */
   from: unknown;
-  carryOut(ctx: ChangeContext, at: string): Promise<Answer>;
+  carryOut(ctx: Carrying, at: string): Promise<Answer>;
 };
+
+type SentAction = Pick<
+  Action,
+  "id" | "type" | "input" | "scope" | "timestampUtcMs"
+>;
+
+type Job = {
+  status: string;
+  error?: unknown;
+  result?: { actions?: { kind: string; message?: string }[] } | null;
+};
+
+/** The way to the reactor, whose Switchboard signs what comes through it. */
+export type Writer = {
+  add(document: PHDocument, driveId: string): Promise<unknown>;
+  execute(id: string, actions: SentAction[]): Promise<Job>;
+};
+
+/** What adding and changing take: the bots' (`throughChat`), or a webhook's. */
+export type WriteContext = BotContext & {
+  writer: Writer;
+  /** The same however often one change is carried out. */
+  changeId: string;
+};
+
+type Carrying = ChangeContext & WriteContext;
 
 type Kind = Omit<BotChange, "plan" | "run"> & {
   /** The role it takes in Issueyard. */
@@ -294,12 +320,6 @@ function notOnGitHub(issue: Issue, fields: string[], status?: StatusRecord) {
 
 // ---- Carrying it out ----
 
-type Job = {
-  status: string;
-  error: unknown;
-  result: { actions?: { kind: string; message?: string }[] } | null;
-};
-
 const ONLY_ADMINS =
   "Nothing was changed: this Switchboard takes changes for others only from its administrators, so a bot can look things up here, but not change them.";
 
@@ -320,43 +340,65 @@ async function mutate(ctx: ChangeContext, mutation: string, values: Values) {
   }
 }
 
+const throughChat = (ctx: ChangeContext): Writer => ({
+  add: (document, driveId) =>
+    mutate(
+      ctx,
+      `mutation IssueyardAdd($document: JSONObject!, $driveId: String!) {
+        createDocument(document: $document, parentIdOrSlug: $driveId) { id }
+      }`,
+      { document, driveId },
+    ),
+  async execute(id, actions) {
+    const { executeBatch } = (await mutate(
+      ctx,
+      `mutation IssueyardChange($jobs: [ExecutionJobInput!]!) {
+        executeBatch(jobs: $jobs) { jobs { key job { status result error } } }
+      }`,
+      {
+        jobs: [
+          {
+            key: "change",
+            documentIdOrSlug: id,
+            scope: "global",
+            branch: "main",
+            dependsOn: [],
+            actions,
+          },
+        ],
+      },
+    )) as { executeBatch: { jobs: { job: Job }[] } };
+    return executeBatch.jobs[0].job;
+  },
+});
+
+/** The ids of the actions that `send` sends under this name. */
+export const actionIds = (changeId: string, name: string, count: number) =>
+  Array.from({ length: count }, (_, at) => idFrom(changeId, `${name}/${at}`));
+
 /**
  * Sends one document's actions. The reactor reports no error for an action it
  * didn't take, so each is looked at.
  */
-async function send(
-  ctx: ChangeContext,
+export async function send(
+  ctx: WriteContext,
   id: string,
   name: string,
   actions: Action[],
 ): Promise<void> {
   const start = Date.now();
-  const { executeBatch } = (await mutate(
-    ctx,
-    `mutation IssueyardChange($jobs: [ExecutionJobInput!]!) {
-      executeBatch(jobs: $jobs) { jobs { key job { status result error } } }
-    }`,
-    {
-      jobs: [
-        {
-          key: "change",
-          documentIdOrSlug: id,
-          scope: "global",
-          branch: "main",
-          dependsOn: [],
-          actions: actions.map(({ type, input }, index) => ({
-            type,
-            input,
-            id: idFrom(ctx.changeId, `${name}/${index}`),
-            scope: "global",
-            // The reactor applies them in the order of their times.
-            timestampUtcMs: new Date(start + index).toISOString(),
-          })),
-        },
-      ],
-    },
-  )) as { executeBatch: { jobs: { job: Job }[] } };
-  const [{ job }] = executeBatch.jobs;
+  const ids = actionIds(ctx.changeId, name, actions.length);
+  const job = await ctx.writer.execute(
+    id,
+    actions.map(({ type, input }, index) => ({
+      type,
+      input,
+      id: ids[index],
+      scope: "global",
+      // The reactor applies them in the order of their times.
+      timestampUtcMs: new Date(start + index).toISOString(),
+    })),
+  );
   const taken = job.result?.actions ?? [];
   if (
     job.status === "READ_READY" &&
@@ -373,7 +415,7 @@ async function send(
 }
 
 /** The first place of a status, as in the app; several added at once go one above the other. */
-async function topKey(
+export async function topKey(
   ctx: BotContext,
   yard: Yard,
   project: Project,
@@ -408,7 +450,7 @@ async function topKey(
 
 /** An empty issue as the app makes one, with an id that a repeat has too. */
 async function newIssue(
-  ctx: ChangeContext,
+  ctx: WriteContext,
   yard: Yard,
   name: string,
   title: string,
@@ -474,7 +516,7 @@ async function newIssue(
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The issues as they are once their numbers are there, or after a while. */
-async function numbered(
+export async function numbered(
   ctx: BotContext,
   yard: Yard,
   ids: readonly string[],
@@ -500,7 +542,7 @@ const named = ({ id, key, state }: Issue) => ({
 
 // ---- Adding issues ----
 
-type NewIssue = {
+export type NewIssue = {
   project: Project;
   title: string;
   description: string;
@@ -599,7 +641,7 @@ const basisOf = (issue: NewIssue) => [
 ];
 
 async function addAll(
-  ctx: ChangeContext,
+  ctx: Carrying,
   yard: Yard,
   issues: readonly NewIssue[],
   at: string,
@@ -639,29 +681,26 @@ async function addAll(
   return { text, documents: added.map(named) };
 }
 
-async function addOne(
-  ctx: ChangeContext,
+export async function addOne(
+  ctx: WriteContext,
   yard: Yard,
   issue: NewIssue,
   index: number,
   at: string,
   keys: ReadonlyMap<NewIssue, string>,
-  createdBy: { address: string; label: string },
+  createdBy: { address?: string; label: string },
+  /** Runs with its id before anything of it is written. */
+  before?: (id: string) => Promise<void>,
 ): Promise<string> {
   const { project, parent } = issue;
   const name = `issue ${index}`;
   const document = await newIssue(ctx, yard, name, issue.title, at);
   const { id } = document.header;
   if (!(await lyingHere(ctx, [id])).has(id))
-    await mutate(
-      ctx,
-      `mutation IssueyardAdd($document: JSONObject!, $driveId: String!) {
-        createDocument(document: $document, parentIdOrSlug: $driveId) { id }
-      }`,
-      { document, driveId: ctx.driveId },
-    );
+    await ctx.writer.add(document, ctx.driveId);
   // Carried out before, up to here or all of it.
   else if (await issueById(ctx, yard, id)) return id;
+  await before?.(id);
   await send(ctx, id, name, [
     IssueModel.actions.initIssue({
       projectId: project.id,
@@ -1195,9 +1234,12 @@ async function planned(kind: Kind, args: Values, given: BotContext) {
 }
 
 /** Whether this very change is on the issue already. */
-async function wasDone(ctx: ChangeContext, { on, at }: Todo) {
+export async function wasDone(
+  ctx: WriteContext,
+  { on, at }: Pick<Todo, "on" | "at">,
+) {
   if (on === null) return false;
-  const first = idFrom(ctx.changeId, "change/0");
+  const [first] = actionIds(ctx.changeId, "change", 1);
   const operations = await operationsOf<{
     action: { id: string };
     error: string | null;
@@ -1214,7 +1256,7 @@ async function carriedOut(
   todo: Todo,
   given: ChangeContext,
 ): Promise<Answer> {
-  const ctx = afresh(given);
+  const ctx = { ...afresh(given), writer: throughChat(given) };
   needs(ctx, PROJECT, ISSUE);
   const yard = await yardOf(ctx);
   await mayChange(ctx, yard, kind.least);

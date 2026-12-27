@@ -94,8 +94,13 @@ export function namesFor(scope: IssueScope, now: Date): Names {
   };
 }
 
-/** Who made a change (04 "Who did what"): the bot, an agent for its member, or the member. */
-export function actorLabel(scope: IssueScope, signer: Entry["signer"]) {
+/** Who made a change (04 "Who did what"): a webhook, the bot, an agent for its member, or the member. */
+export function actorLabel(
+  scope: IssueScope,
+  signer: Entry["signer"],
+  webhook?: string | null,
+) {
+  if (webhook) return t("issue.actor.webhook", { name: webhook });
   const ws = scope.workspace.state.global;
   // A drive that exists only in a browser has no bot address: there the
   // browser's key signs for its user too.
@@ -225,7 +230,7 @@ export function ActivityView(props: {
       {entry.family === "github" ? null : (
         <>
           <span className="text-foreground">
-            {actorLabel(scope, entry.signer)}
+            {actorLabel(scope, entry.signer, entry.webhook)}
           </span>{" "}
         </>
       )}
@@ -273,7 +278,7 @@ export function ActivityView(props: {
           }
         >
           <span className="text-foreground">
-            {actorLabel(scope, row.entries[0].signer)}
+            {actorLabel(scope, row.entries[0].signer, row.entries[0].webhook)}
           </span>{" "}
           {t("issue.activity.group", {
             families: row.families

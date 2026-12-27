@@ -46,6 +46,7 @@ export const issueStrings = {
   "issue.toast.archived": "Issue archived",
   "issue.toast.restored": "Issue restored",
   "issue.actor.system": "Issueyard",
+  "issue.actor.webhook": "The webhook {name}",
 
   "issue.picker.search": "Search…",
   "issue.picker.empty": "No matches",
@@ -85,6 +86,7 @@ export const issueStrings = {
   "issue.agent.label": "{agent} (for {person})",
   "issue.details.created": "Created",
   "issue.details.createdBy": "{who} · {when}",
+  "issue.details.webhook": "Through the webhook {name}",
   "issue.details.source": "Source",
   "issue.details.native": "Native",
   "issue.details.former": "Previous keys",

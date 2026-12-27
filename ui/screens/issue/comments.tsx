@@ -1,4 +1,5 @@
 import { useUnposted } from "./github-line.js";
+import { webhookOf } from "../../../document-models/shared/webhook-label.js";
 import { Issue } from "document-models/issue";
 import { Bot, Lock, MoreHorizontal, SmilePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -74,6 +75,12 @@ function authorName(scope: IssueScope, comment: Comment) {
       agent: agent.label,
       person: personName(scope, agent.onBehalfOf),
     });
+  const { switchboard, formerSwitchboards } = scope.workspace.state.global;
+  const webhook = webhookOf(comment.author, [
+    switchboard,
+    ...formerSwitchboards,
+  ]);
+  if (webhook !== null) return t("issue.actor.webhook", { name: webhook });
   if (comment.author.githubLogin && !comment.author.address)
     return `@${comment.author.githubLogin}`;
   return (

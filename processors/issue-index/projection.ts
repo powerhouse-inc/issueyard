@@ -28,6 +28,7 @@ import {
 } from "../../packages/agent-sessions/src/index.js";
 import { projectOperations } from "../../document-models/project/policy.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
+import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import { issueOperations } from "../../document-models/issue/policy.js";
 import { workspaceOperations } from "../../document-models/workspace/policy.js";
 import {
@@ -138,6 +139,8 @@ export type IssueGlobal = {
   comments: {
     id: string;
     body: string;
+    author?: { label?: string | null } | null;
+    createdAt?: string | null;
     deletedAt?: string | null;
     redactedAt?: string | null;
   }[];
@@ -649,7 +652,7 @@ export class Projection {
           agent_id: agentId ?? null,
           agent_call_id: null,
           actor_label: isBot
-            ? null
+            ? webhookDoing(type, input, state.comments)
             : (inputOf<{ actorLabel?: string }>(entry).actorLabel ?? null),
           at,
           summary: JSON.stringify(activity.summary),
