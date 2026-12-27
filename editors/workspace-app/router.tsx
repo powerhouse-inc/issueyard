@@ -48,6 +48,7 @@ import { Route as WorkspaceSettingsNotifications } from "../../ui/routes/_app/$w
 import { Route as WorkspaceSettingsPreferences } from "../../ui/routes/_app/$workspace/settings/preferences.js";
 import { Route as WorkspaceSettingsProfile } from "../../ui/routes/_app/$workspace/settings/profile.js";
 import { Route as WorkspaceSettingsProjects } from "../../ui/routes/_app/$workspace/settings/projects.js";
+import { Route as WorkspaceSettingsWebhooks } from "../../ui/routes/_app/$workspace/settings/webhooks.js";
 import { Route as FileFileId } from "../../ui/routes/_app/file/$fileId.js";
 import {
   type AnyRoute,
@@ -214,6 +215,7 @@ export function createWorkspaceRouter(driveId: string, slug: string) {
           at(WorkspaceSettingsPreferences, WorkspaceSettings, "/preferences"),
           at(WorkspaceSettingsProfile, WorkspaceSettings, "/profile"),
           at(WorkspaceSettingsProjects, WorkspaceSettings, "/projects"),
+          at(WorkspaceSettingsWebhooks, WorkspaceSettings, "/webhooks"),
         ]),
       ]),
       at(FileFileId, Layout, "/file/$fileId"),
