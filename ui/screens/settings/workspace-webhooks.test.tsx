@@ -8,6 +8,7 @@ import { t } from "../../strings/index.js";
 import { ALICE, BOB, project, workspace } from "../testing/documents.js";
 import { renderInRouter } from "../testing/render.js";
 import type {
+  IncomingApi,
   Webhook,
   WebhookDelivery,
   WebhookInput,
@@ -52,12 +53,17 @@ const delivery = (over: Partial<WebhookDelivery> = {}): WebhookDelivery => ({
   ...over,
 });
 
+const noIncoming = {
+  list: () => Promise.resolve([]),
+} as unknown as IncomingApi;
+
 function setup(
   webhooks: Webhook[] = [],
   options: {
     role?: Role | null;
     canKeepAddresses?: boolean;
     api?: Partial<WebhooksApi>;
+    incoming?: IncomingApi;
   } = {},
 ) {
   const api = {
@@ -92,7 +98,7 @@ function setup(
       projects={[open, secret]}
       role={options.role === undefined ? "admin" : options.role}
       me={ALICE}
-      api={{ ...api, ...options.api }}
+      api={{ ...api, incoming: options.incoming ?? noIncoming, ...options.api }}
       now={NOW}
     />,
   );

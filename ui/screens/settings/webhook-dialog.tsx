@@ -37,9 +37,9 @@ const DEFAULT_EVENTS: WebhookEvent[] = [
   "ASSIGNED",
   "COMMENTED",
 ];
-const hint = "text-xs text-muted-foreground";
+export const hint = "text-xs text-muted-foreground";
 
-function Group(props: { legend: string; children: ReactNode }) {
+export function Group(props: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="grid gap-2">
       <legend className="mb-2 text-sm font-medium">{props.legend}</legend>
@@ -49,7 +49,7 @@ function Group(props: { legend: string; children: ReactNode }) {
 }
 
 /** A box with its words beside it, tall enough for a finger. */
-function Tick(props: {
+export function Tick(props: {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
