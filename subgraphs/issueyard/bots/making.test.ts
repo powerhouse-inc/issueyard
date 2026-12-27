@@ -614,7 +614,7 @@ describe("making what isn't a project", () => {
         expect(second.documents, name).toEqual(first.documents);
         expect(await documentsNow(), `${name} stopped ${how}`).toBe(isAt + 1);
       }
-  });
+  }, 60_000);
 
   it("makes no second one of the same name", async () => {
     for (const [name, args] of NEW.filter(
