@@ -20,7 +20,6 @@ import {
   type PHDocument,
 } from "document-model";
 import { GraphQLError } from "graphql";
-import { createHash } from "node:crypto";
 import { Account } from "../../document-models/account/index.js";
 import { accountPolicy } from "../../document-models/account/policy.js";
 import { Project } from "../../document-models/project/index.js";
@@ -865,6 +864,10 @@ export function onceHeader(
   of: readonly string[],
 ): PHDocument {
   const { header } = document;
+  // Asked for, not imported: the app brings this file into the browser
+  // (editors/workspace-app/local-index-api.ts), where an import of a module of
+  // Node keeps all of it from loading. Only a server is asked for this.
+  const { createHash } = process.getBuiltinModule("node:crypto");
   const hex = createHash("sha256")
     .update(JSON.stringify([...of, id]))
     .digest("hex");
