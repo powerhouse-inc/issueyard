@@ -15,12 +15,12 @@ The product owner, on 2026-12-02: "the Powerhouse stack is local first, so we sh
 This spike's scripts were removed from the repository on 2026-12-09. The commands below run from a checkout of commit [`04c0048`](https://github.com/YasielCabrera/issueyard/tree/04c0048abd8906052b6ec9b35e6ab8ec34d498f6/spikes/q23), where they still live.
 
 ```sh
-pnpm e2e --project=desktop offline-start      # the result, on the real Connect
-pnpm e2e --project=desktop offline-bot-write  # the bot's write, on the real Connect
-pnpm spike:q23                             # the Node-peer runs, about ten minutes
+bun run e2e --project=desktop offline-start      # the result, on the real Connect
+bun run e2e --project=desktop offline-bot-write  # the bot's write, on the real Connect
+pnpm spike:q23                                # the Node-peer runs, about ten minutes
 ```
 
-`ISSUEYARD_TEST_SWITCHBOARD_PORT`, `ISSUEYARD_TEST_CONNECT_PORT` and, for `pnpm e2e`, `ISSUEYARD_TEST_STANDALONE_PORT` move the stack off 17879, 16879 and 6879. The spike prints its report and writes it to [`last-run.json`](last-run.json).
+`ISSUEYARD_TEST_SWITCHBOARD_PORT`, `ISSUEYARD_TEST_CONNECT_PORT` and, for `bun run e2e`, `ISSUEYARD_TEST_STANDALONE_PORT` move the stack off 17879, 16879 and 6879. The spike prints its report and writes it to [`last-run.json`](last-run.json).
 
 ## Setup
 

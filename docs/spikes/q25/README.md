@@ -9,12 +9,12 @@
 ## Why it did not run
 
 - **It takes both Docker slots**, and this lane held `slot1` from the first image build to the end of the staging rehearsal. `slot2` was free, but the run is meant for a quiet machine: another lane's stack was using 150% CPU in Postgres while the rehearsal ran, which would make the number meaningless.
-- **It needs the hosted Connect image and a seeded owner.** The images took 95 minutes to build on this loaded machine, and the rehearsal stack (`deploy/rehearsal`) was in use for the staging suite. Seeding 10,000 issues through `pnpm seed --issues 10000 --projects 8` against a Postgres-backed owner is a further long run, and the throttled Chromium run has to be repeated to be believed.
+- **It needs the hosted Connect image and a seeded owner.** The images took 95 minutes to build on this loaded machine, and the rehearsal stack (`deploy/rehearsal`) was in use for the staging suite. Seeding 10,000 issues through `bun run seed --issues 10000 --projects 8` against a Postgres-backed owner is a further long run, and the throttled Chromium run has to be repeated to be believed.
 - **Nothing was faked.** No number is recorded.
 
 ## How to run it next
 
 1. Take both slots. Start the rehearsal stack (`deploy/rehearsal/run.sh tests/staging/deployment.staging.test.ts` leaves it running) or the topology compose.
-2. `pnpm seed --issues 10000 --projects 8` against the owner as the workspace's owner.
+2. `bun run seed --issues 10000 --projects 8` against the owner as the workspace's owner.
 3. A Playwright script with a fresh persistent context, `Network.emulateNetworkConditions` through CDP at 50 Mbit/s down (`downloadThroughput: 6_250_000`), that signs in, opens the workspace and records the time to the first rendered issue row and `navigator.storage.estimate()`.
 4. Record both numbers here with the version and the date. If the time to first list exceeds the budget of [06](../../specs/06-views-and-navigation.md#performance-budgets), apply the fallback.
