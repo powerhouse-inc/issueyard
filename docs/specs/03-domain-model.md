@@ -570,15 +570,15 @@ The list is complete: the subgraph reads no other table and no column that isn't
 
 | Table | Columns |
 |---|---|
-| `workspaces` | id, slug, name, bot_app_key, former_bot_keys (JSON: each former key with its `replacedAt`), bot_addresses (JSON: the addresses the bot signed in as, for the policy check), rosters (JSON), head_operation_index (from the workspace document; the bot key gives `ActorKind` and the forged-operation check) |
+| `workspaces` | id, slug, name, bot_app_key, former_bot_keys (JSON: each former key with its `replacedAt`), bot_addresses (JSON: the addresses the bot signed in as, for the policy check), rosters (JSON), head_operation_index, filled_head (from the workspace document; the bot key gives `ActorKind` and the forged-operation check) |
 | `document_flags` | document_id, reason (`OFF_TEMPLATE` or `FORGED_OPERATION`), document_type, operation_id, signer_address, signer_app_key, at. An `OFF_TEMPLATE` row is the quarantine of [04](04-identity-and-access.md#building-and-adopting-a-policy): the document has no other row in any table. A `FORGED_OPERATION` row marks a document that holds a bot-only operation its bot didn't sign ([14 §4](14-security.md#4-authorization-invariants)) |
 | `index_errors` | document_id, operation_id, error, at (an operation the processor couldn't index; `indexStatus.error` reads the newest) |
-| `projects` | id, workspace_id, key, name, restricted, archived_at, features (JSON), head_operation_index |
+| `projects` | id, workspace_id, key, name, restricted, archived_at, features (JSON), head_operation_index, filled_head |
 | `statuses` | project_id, id, name, category, position (array index), color, is_default |
 | `labels` | project_id, id, name, color, group_id |
 | `members` | workspace_id, address, handle, display_name, avatar_url, github_login (from the workspace document) |
 | `agents` | workspace_id, agent_id, app_key, label, on_behalf_of, access, revoked_at (from the workspace document) |
-| `issues` | id, project_id, number, key, title, status_id, status_category, priority, sort_key, estimate, start_date, due_date, cycle_id, initiative_id, parent_id, source, github_repo, github_number, github_state, has_conflict, agent_id, agent_updated_at, agent_sessions, archived_at, created_at, created_by, created_by_kind, updated_at, comment_count, plan_count, open_plan_comment_count, head_operation_index, search (`tsvector` over key, title, description, comments, labels) |
+| `issues` | id, project_id, number, key, title, status_id, status_category, priority, sort_key, estimate, start_date, due_date, cycle_id, initiative_id, parent_id, source, github_repo, github_number, github_state, has_conflict, agent_id, agent_updated_at, agent_sessions, archived_at, created_at, created_by, created_by_kind, updated_at, comment_count, plan_count, open_plan_comment_count, head_operation_index, filled_head, search (`tsvector` over key, title, description, comments, labels) |
 | `issue_keys` | project_id, number, issue_id, state (`ACTIVE`, `MOVED_OUT`, `DELETED`), assigned_at. One `ACTIVE` row for `IssueState.number` and one `MOVED_OUT` row per `formerNumbers` entry, written from the resulting state; `assigned_at` is the timestamp of the `ASSIGN_NUMBER` or `RENUMBER` that gave the number. No unique constraint on (project_id, number): two issues with one number both get a row until the duplicate is repaired ([02](02-architecture.md#duplicate-numbers)) |
 | `issue_search_text` | issue_id, title, description, comment_text (for `ts_headline` snippets) |
 | `issue_assignees` | issue_id, address, github_login, position (array index) |
@@ -589,11 +589,11 @@ The list is complete: the subgraph reads no other table and no column that isn't
 | `issue_cycles` | issue_id, cycle_id, entered_at, left_at |
 | `status_history` | issue_id, status_id, category, entered_at, left_at |
 | `activity` | id, issue_id, plan_id, operation_id, type, actor_kind, actor_address, agent_id, agent_call_id, actor_label, at, summary JSON |
-| `plans` | id, issue_id, number, title, review_status, status, revision, open_comment_count, updated_at, head_operation_index |
+| `plans` | id, issue_id, number, title, review_status, status, revision, open_comment_count, updated_at, head_operation_index, filled_head |
 | `plan_attachments` | plan_id, issue_id, attachment_id (attachments a plan body references) |
 | `plan_revisions` | plan_id, revision, revision_id, title, body, actor_kind, actor_address, agent_id, at, operation_id, restored_from |
 | `cycles` | id, project_id, name, start_date, end_date, completed_at |
-| `initiatives` | id, workspace_id, title, status, owner, priority, start_date, target_date, created_at, head_operation_index |
+| `initiatives` | id, workspace_id, title, status, owner, priority, start_date, target_date, created_at, head_operation_index, filled_head |
 | `initiative_projects` | initiative_id, project_id |
 | `index_changes` | seq, kind, entity_id, project_id, at (change feed for live refresh, pruned after 24 h) |
 | `notifications` | id, workspace_id, address, project_id, issue_id (nullable), plan_id, comment_id, type, actor_kind, actor_address, agent_id, actor_label, source_operation_id (unique per address), payload JSON, read_at, snoozed_until, deleted_at, created_at |
@@ -601,7 +601,7 @@ The list is complete: the subgraph reads no other table and no column that isn't
 Column rules that more than one spec depends on:
 
 - `issues.updated_at` is the time of the last operation on the issue that produces an activity entry ([05](05-issues.md#activity-timeline)), whoever signed it. Hidden operations (`SET_SORT_KEY`, `ASSIGN_NUMBER`, `MARK_PUSHED`, reactions, watching) don't move it.
-- `head_operation_index` is the index of the last operation applied to the row's document. The processor skips an operation at or below it, which makes a second instance and a redelivery harmless. A merge delivers an operation again with its id at a new index, so an operation above `head_operation_index` is applied even when its id was seen before; claims by id alone lose it ([02](02-architecture.md#processor-instances), Q27).
+- `head_operation_index` is the index of the last operation applied to the row's document. `filled_head` is the same index when everything derived from it was written with it; a row where the two differ is filled again ([02](02-architecture.md#recovery)). The processor skips an operation at or below it, which makes a second instance and a redelivery harmless. A merge delivers an operation again with its id at a new index, so an operation above `head_operation_index` is applied even when its id was seen before; claims by id alone lose it ([02](02-architecture.md#processor-instances), Q27).
 - `index_changes.kind` is one of `issue`, `project`, `plan`, `cycle`, `initiative`, `member`. A subscriber whose cursor is older than the 24-hour prune gets a reset and refetches what it shows ([18](18-index-api.md#schema)).
 - `issues.agent_id` and `agent_updated_at` are the agent of the session working at the row's last operation with the latest update, and that update. A session that went quiet earlier doesn't hide one that still reports. Readers take the agent as none 30 minutes after that update ([05](05-issues.md#agent-sessions)). `agent_sessions` holds the sessions as that operation left them, so the next operation's activity can tell a report that changes nothing from one that does.
 - `agents` has no `last_used_at`. The `agents` query in 18 reads it from the agent gateway's `agent_calls` table. The subgraph reads a Switchboard-private table only through a function of the module that owns it (Q30), only on the owner, and only for these fields of 18: `agents.lastUsedAt` (`agent_calls`), `myDevices` (`devices`), `invites` and `invite` (`invites`).
