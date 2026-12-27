@@ -2,7 +2,6 @@ import type { SchemaBuilder } from "@powerhousedao/reactor-api";
 import {
   CLIENT_TOO_OLD_MESSAGE,
   clientTooOld,
-  declaredClientVersion,
   minimumClientVersion,
 } from "../../processors/shared/index.js";
 import { CLIENT_VERSION_HEADER } from "../../packages/agent-client/src/version.js";
@@ -20,13 +19,22 @@ export function requireCurrentClient(headers: Headers | undefined): void {
 
 type Args = { input?: { once?: { client?: string } | null } };
 
+/** A request from outside always has some, its host at least. */
+const isEmpty = (headers: Headers | undefined) =>
+  [
+    ...(headers instanceof globalThis.Headers
+      ? headers.keys()
+      : Object.keys(headers ?? {})),
+  ].length === 0;
+
 /**
  * What a call says of its version. One within this process, such as a bot's
  * through another app, has no headers, so it says it with its request's id.
+ * Nobody else is asked for it there.
  */
 function headersOf(headers: Headers | undefined, args: Args | undefined) {
   const client = args?.input?.once?.client;
-  return client === undefined || declaredClientVersion(headers) !== undefined
+  return typeof client !== "string" || !isEmpty(headers)
     ? headers
     : { [CLIENT_VERSION_HEADER.toLowerCase()]: client };
 }
