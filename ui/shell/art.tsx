@@ -1,53 +1,92 @@
 // The artwork of 12 §4.6: spot illustrations for empty, failure and
 // not-found states, and the wallpaper of the first-run, invite, 404 and About
 // screens. Every image is decorative; the text beside it says what it means.
-import { useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { cn } from "../lib/utils.js";
-import cyclesDark from "../assets/art/spot-cycles-dark.webp";
-import cyclesLight from "../assets/art/spot-cycles-light.webp";
-import doneDark from "../assets/art/spot-done-dark.webp";
-import doneLight from "../assets/art/spot-done-light.webp";
-import emptyDark from "../assets/art/spot-empty-dark.webp";
-import emptyLight from "../assets/art/spot-empty-light.webp";
-import errorDark from "../assets/art/spot-error-dark.webp";
-import errorLight from "../assets/art/spot-error-light.webp";
-import initiativesDark from "../assets/art/spot-initiatives-dark.webp";
-import initiativesLight from "../assets/art/spot-initiatives-light.webp";
-import lockedDark from "../assets/art/spot-locked-dark.webp";
-import lockedLight from "../assets/art/spot-locked-light.webp";
-import lostDark from "../assets/art/spot-lost-dark.webp";
-import lostLight from "../assets/art/spot-lost-light.webp";
-import mailDark from "../assets/art/spot-mail-dark.webp";
-import mailLight from "../assets/art/spot-mail-light.webp";
-import offlineDark from "../assets/art/spot-offline-dark.webp";
-import offlineLight from "../assets/art/spot-offline-light.webp";
-import restDark from "../assets/art/spot-rest-dark.webp";
-import restLight from "../assets/art/spot-rest-light.webp";
-import searchDark from "../assets/art/spot-search-dark.webp";
-import searchLight from "../assets/art/spot-search-light.webp";
-import startDark from "../assets/art/spot-start-dark.webp";
-import startLight from "../assets/art/spot-start-light.webp";
-import wallDark1280 from "../assets/art/wall-dark-1280.webp";
-import wallDark2560 from "../assets/art/wall-dark-2560.webp";
-import wallLight1280 from "../assets/art/wall-light-1280.webp";
-import wallLight2560 from "../assets/art/wall-light-2560.webp";
 
-type Themed = { light: string; dark: string };
+/**
+ * Fetched when it is shown: the package's bundle has every image as text, which
+ * was half of what opening Issueyard loaded.
+ */
+type Load = () => Promise<{ default: string }>;
+type Themed = { light: Load; dark: Load };
 
 const SPOTS = {
-  start: { light: startLight, dark: startDark },
-  done: { light: doneLight, dark: doneDark },
-  cycles: { light: cyclesLight, dark: cyclesDark },
-  initiatives: { light: initiativesLight, dark: initiativesDark },
-  rest: { light: restLight, dark: restDark },
-  search: { light: searchLight, dark: searchDark },
-  lost: { light: lostLight, dark: lostDark },
-  empty: { light: emptyLight, dark: emptyDark },
-  offline: { light: offlineLight, dark: offlineDark },
-  locked: { light: lockedLight, dark: lockedDark },
-  error: { light: errorLight, dark: errorDark },
-  mail: { light: mailLight, dark: mailDark },
+  start: {
+    light: () => import("../assets/art/spot-start-light.webp"),
+    dark: () => import("../assets/art/spot-start-dark.webp"),
+  },
+  done: {
+    light: () => import("../assets/art/spot-done-light.webp"),
+    dark: () => import("../assets/art/spot-done-dark.webp"),
+  },
+  cycles: {
+    light: () => import("../assets/art/spot-cycles-light.webp"),
+    dark: () => import("../assets/art/spot-cycles-dark.webp"),
+  },
+  initiatives: {
+    light: () => import("../assets/art/spot-initiatives-light.webp"),
+    dark: () => import("../assets/art/spot-initiatives-dark.webp"),
+  },
+  rest: {
+    light: () => import("../assets/art/spot-rest-light.webp"),
+    dark: () => import("../assets/art/spot-rest-dark.webp"),
+  },
+  search: {
+    light: () => import("../assets/art/spot-search-light.webp"),
+    dark: () => import("../assets/art/spot-search-dark.webp"),
+  },
+  lost: {
+    light: () => import("../assets/art/spot-lost-light.webp"),
+    dark: () => import("../assets/art/spot-lost-dark.webp"),
+  },
+  empty: {
+    light: () => import("../assets/art/spot-empty-light.webp"),
+    dark: () => import("../assets/art/spot-empty-dark.webp"),
+  },
+  offline: {
+    light: () => import("../assets/art/spot-offline-light.webp"),
+    dark: () => import("../assets/art/spot-offline-dark.webp"),
+  },
+  locked: {
+    light: () => import("../assets/art/spot-locked-light.webp"),
+    dark: () => import("../assets/art/spot-locked-dark.webp"),
+  },
+  error: {
+    light: () => import("../assets/art/spot-error-light.webp"),
+    dark: () => import("../assets/art/spot-error-dark.webp"),
+  },
+  mail: {
+    light: () => import("../assets/art/spot-mail-light.webp"),
+    dark: () => import("../assets/art/spot-mail-dark.webp"),
+  },
 } as const satisfies Record<string, Themed>;
+
+const loaded = new Map<Load, string>();
+
+/** The image's address; undefined until it is there, or when it can't be had. */
+function useImage(load: Load): string | undefined {
+  const [src, setSrc] = useState(() => loaded.get(load));
+  useEffect(() => {
+    let live = true;
+    load().then(
+      ({ default: address }) => {
+        loaded.set(load, address);
+        if (live) setSrc(address);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [load]);
+  return src;
+}
 
 export type SpotName = keyof typeof SPOTS;
 
@@ -66,7 +105,8 @@ export function Spot(props: {
   size: SpotSize;
   className?: string;
 }) {
-  const { light, dark } = SPOTS[props.name];
+  const light = useImage(SPOTS[props.name].light);
+  const dark = useImage(SPOTS[props.name].dark);
   const image = cn("shrink-0 select-none", SPOT_SIZE[props.size]);
   return (
     <span
@@ -95,9 +135,15 @@ export function Spot(props: {
   );
 }
 
-const WALLS: Record<"light" | "dark", { small: string; large: string }> = {
-  light: { small: wallLight1280, large: wallLight2560 },
-  dark: { small: wallDark1280, large: wallDark2560 },
+const WALLS: Record<"light" | "dark", { small: Load; large: Load }> = {
+  light: {
+    small: () => import("../assets/art/wall-light-1280.webp"),
+    large: () => import("../assets/art/wall-light-2560.webp"),
+  },
+  dark: {
+    small: () => import("../assets/art/wall-dark-1280.webp"),
+    large: () => import("../assets/art/wall-dark-2560.webp"),
+  },
 };
 
 const isDark = () => document.documentElement.classList.contains("dark");
@@ -126,11 +172,13 @@ export function Scenery(props: {
     WALLS[
       useSyncExternalStore(onThemeClass, isDark, () => false) ? "dark" : "light"
     ];
+  const small = useImage(wall.small);
+  const large = useImage(wall.large);
   return (
     <img
       data-art="wall"
-      src={wall.small}
-      srcSet={`${wall.small} 1280w, ${wall.large} 2560w`}
+      src={small}
+      srcSet={small && large && `${small} 1280w, ${large} 2560w`}
       sizes={props.sizes ?? "100vw"}
       alt=""
       aria-hidden
