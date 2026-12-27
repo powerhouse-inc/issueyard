@@ -39,8 +39,16 @@ function hostModule(relationalDb: IRelationalDb) {
     relationalDb,
     processorApp: "switchboard",
     dispatch: { execute: () => Promise.resolve({ id: "", status: "" }) },
+    read: {
+      get: () => Promise.resolve({ header: {}, state: {} }),
+      find: () => Promise.resolve({ results: [] }),
+      getOperations: () => Promise.resolve({ results: [] }),
+    },
     getReadModel: () => ({
-      get: () => Promise.reject(new Error("none")),
+      get: () =>
+        Promise.reject(
+          Object.assign(new Error("none"), { name: "DocumentNotFoundError" }),
+        ),
       getIncoming: () => Promise.resolve({ results: [] }),
     }),
     host: { key: BOT_KEY, address: null, requiresPerson: false },

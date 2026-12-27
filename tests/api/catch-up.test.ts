@@ -3,6 +3,7 @@
 // Issueyard didn't run reaches the index and the allocator only through their
 // own pass over the documents.
 import { PGlite } from "@electric-sql/pglite";
+import type { ReactorInspector } from "@powerhousedao/reactor";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { generateId, type Action } from "document-model";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -49,8 +50,10 @@ const DOWN = "issueyard.test-processors-down";
 const DELIVERED = "issueyard.test-delivered";
 /** Deliveries come without a state, as in a replay with `operations`. */
 const STATELESS = "issueyard.test-stateless";
-/** The processors of the last start, by their id; one drive's each. */
-const PROCESSORS = "issueyard.test-processors";
+/** Where each processor stands in its package, by its id. */
+const SLOTS = "issueyard.test-slots";
+/** While set, called before the package reads the documents of a type. */
+const FIND = "issueyard.test-find";
 /** While set, the index waits before the issues, and the allocator behind it. */
 const HOLD = "issueyard.test-hold";
 const shared = globalThis as unknown as {
@@ -58,13 +61,14 @@ const shared = globalThis as unknown as {
   [HOLD]?: Promise<void>;
   [DELIVERED]: Map<string, Set<string>>;
   [STATELESS]?: boolean;
-  [PROCESSORS]: Map<string, { clear(): Promise<void> }>;
+  [SLOTS]: Map<string, number>;
+  [FIND]?: (type: string) => Promise<void>;
 };
 
 const start = async (issueyardRuns = true) => {
   shared[DOWN] = !issueyardRuns;
   shared[DELIVERED] = new Map();
-  shared[PROCESSORS] = new Map();
+  shared[SLOTS] = new Map();
   const processors = join(away, "processors.ts");
   writeFileSync(
     processors,
@@ -76,6 +80,7 @@ export const processorFactory = async (module) => {
       name === "find"
         ? async (search, ...rest) => {
             if (search.type === "issueyard/initiative") await globalThis["${HOLD}"];
+            await globalThis["${FIND}"]?.(search.type);
             return target.find(search, ...rest);
           }
         : typeof target[name] === "function"
@@ -85,8 +90,8 @@ export const processorFactory = async (module) => {
   const factory = await real(Object.create(module, { read: { value: read } }));
   return async (header) => {
     const records = await factory(header);
-    for (const { id, processor } of records) {
-      globalThis["${PROCESSORS}"].set(id, processor);
+    for (const [slot, { id, processor }] of records.entries()) {
+      globalThis["${SLOTS}"].set(id, slot);
       const handle = processor.onOperations.bind(processor);
       processor.onOperations = (entries) => {
         const seen = globalThis["${DELIVERED}"];
@@ -388,7 +393,7 @@ describe("an update of the package", () => {
     }
   });
 
-  it("builds the same rows from nothing, and again nothing on the next start", async () => {
+  it("rebuilds from nothing, and fills again what 1.0.20 left", async () => {
     // The number of the deleted issue is kept out of use.
     const floor = async () =>
       (await stateOf<{ numberFloor: number }>(projectId)).numberFloor;
@@ -420,10 +425,21 @@ describe("an update of the package", () => {
         ),
       );
     const written = await lengths();
+    const legacy = await indexDb();
+    await legacy
+      .deleteFrom("status_history")
+      .where("issue_id", "=", ids.one)
+      .execute();
+    await legacy.schema
+      .alterTable("issues")
+      .dropColumn("filled_head")
+      .execute();
     await tracker.stop();
     await forgetCursors();
     await start();
-    expect(await settled((d) => d.issues.length === 4)).toEqual(rebuilt);
+    expect(await settled((d) => historyOf(d, ids.one).length === 5)).toEqual(
+      rebuilt,
+    );
     expect(await lengths()).toEqual(written);
     const db = await indexDb();
     expect(await db.selectFrom("index_errors").selectAll().execute()).toEqual(
@@ -431,20 +447,112 @@ describe("an update of the package", () => {
     );
   }, 120_000);
 
-  it("fills tables an admin's rerun cleared, and goes on counting", async () => {
-    const full = await settled((d) => d.issues.length === 4);
-    await shared[PROCESSORS].get("issue-index")!.clear();
-    expect(await dump()).toEqual(full);
-    await shared[PROCESSORS].get("allocator")!.clear();
-    const id = await tracker.createIssue(workspace, projectId, "six");
-    expect(
-      await until(
-        () => numberOf(id),
-        (number) => number !== null,
-        10_000,
-      ),
-    ).toBe(6);
-  });
+  it("fills again only what 1.0.20 wrote after going back to it", async () => {
+    const full = await dump();
+    const changes = async () =>
+      (
+        await (
+          await indexDb()
+        )
+          .selectFrom("index_changes")
+          .selectAll()
+          .execute()
+      )
+        .map((row) => row.entity_id)
+        .filter((id) => id !== ids.one);
+    const known = await changes();
+    // 1.0.20 brought this row's head further and stopped before the rest.
+    const db = await indexDb();
+    await db
+      .updateTable("issues")
+      .set((eb) => ({ filled_head: eb("head_operation_index", "-", 1) }))
+      .where("id", "=", ids.one)
+      .execute();
+    await db
+      .deleteFrom("status_history")
+      .where("issue_id", "=", ids.one)
+      .execute();
+    await tracker.stop();
+    await start();
+    expect(await settled((d) => historyOf(d, ids.one).length === 5)).toEqual(
+      full,
+    );
+    expect(await changes()).toEqual(known);
+  }, 120_000);
+
+  function inspector() {
+    return (
+      tracker.switchboard.handle as unknown as {
+        api: { inspection: { inspector: ReactorInspector } };
+      }
+    ).api.inspection.inspector;
+  }
+
+  async function rerun(id: string) {
+    const host = inspector();
+    const instances = (await host.getProcessors()).filter(
+      (p) => p.processorIndex === shared[SLOTS].get(id),
+    );
+    expect(instances.length).toBeGreaterThanOrEqual(2);
+    await host.rerunProcessor(instances[0].processorId, {
+      clear: true,
+      fromOrdinal: 0,
+    });
+  }
+
+  it("reports a failed page to the admin and retries it in the background", async () => {
+    const full = await dump();
+    shared[FIND] = (type) =>
+      type === "issueyard/plan"
+        ? Promise.reject(new Error("plan page unavailable"))
+        : Promise.resolve();
+    try {
+      await expect(rerun("issue-index")).rejects.toThrow(
+        "plan page unavailable",
+      );
+      expect((await dump()).issues).toHaveLength(4);
+    } finally {
+      delete shared[FIND];
+    }
+    expect(await settled((d) => d.plans.length === 2)).toEqual(full);
+  }, 60_000);
+
+  it("gives every number once while an admin clears the allocator", async () => {
+    let resume = () => {};
+    const hold = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    let waiting = false;
+    shared[FIND] = async (type) => {
+      // Before the pass has read a floor from a project.
+      if (type !== "issueyard/project") return;
+      waiting = true;
+      await hold;
+    };
+    const clearing = rerun("allocator");
+    clearing.catch(() => {});
+    try {
+      expect(await until(() => Promise.resolve(waiting), Boolean, 5000)).toBe(
+        true,
+      );
+      const id = await tracker.createIssue(workspace, projectId, "six");
+      expect(
+        await until(
+          () => numberOf(id),
+          (n) => n !== null,
+          10_000,
+        ),
+      ).toBe(6);
+    } finally {
+      delete shared[FIND];
+      resume();
+      await clearing;
+    }
+    const all = await Promise.all(
+      [ids.one, ids.two, ids.four, ids.five].map(numberOf),
+    );
+    expect(all).toEqual([1, 2, 5, 4]);
+  }, 60_000);
 
   it("numbers and lists what a replay brings without a state", async () => {
     shared[STATELESS] = true;
