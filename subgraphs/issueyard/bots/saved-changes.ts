@@ -22,6 +22,7 @@ import {
   isGone,
   isSeen,
   labelled,
+  lay,
   MOST_SAID,
   newDocument,
   oneLine,
@@ -94,8 +95,7 @@ async function put(
 ): Promise<string> {
   const document = await newDocument(ctx, yard, type, "document", title, at);
   const { id } = document.header;
-  if (!(await lyingHere(ctx, [id])).has(id))
-    await ctx.writer.add(document, ctx.driveId);
+  if (!(await lyingHere(ctx, [id])).has(id)) await lay(ctx, document);
   if (!(await wasSent(ctx, id, "begin", at)))
     await send(ctx, id, "begin", [begin]);
   return id;

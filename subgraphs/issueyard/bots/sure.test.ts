@@ -120,6 +120,71 @@ afterAll(async () => {
   await tracker?.stop();
 }, 30_000);
 
+describe("two servers at the same moment", () => {
+  it("both end well, and make one of each", async () => {
+    await done("issueyard_add_issue", { project: "BIL", title: "Top" });
+    await done("issueyard_add_issue", {
+      project: "BIL",
+      title: "Under it",
+      parent: "BIL-1",
+    });
+    const all: [string, Values, number][] = [
+      [
+        "issueyard_add_project",
+        {
+          name: "Both",
+          description: "Once",
+          labels: ["one", "two"],
+          issues: [{ title: "First", labels: ["one"] }, { title: "Second" }],
+        },
+        3,
+      ],
+      ["issueyard_initiative", { title: "Both" }, 1],
+      ["issueyard_view", { name: "Both", everybody: true }, 1],
+      ["issueyard_dashboard", { name: "Both", add: [{ show: "pulse" }] }, 1],
+      [
+        "issueyard_save_plan",
+        { issue: "BIL-1", title: "Both", text: "How" },
+        1,
+      ],
+      ["issueyard_add_issue", { project: "BIL", title: "Both" }, 1],
+      [
+        "issueyard_cycle",
+        {
+          project: "BIL",
+          name: "Both",
+          start_date: "2035-01-01",
+          end_date: "2035-01-14",
+        },
+        0,
+      ],
+      [
+        "issueyard_update_project",
+        { project: "BIL", add_labels: ["Red", "Blue"] },
+        0,
+      ],
+      ["issueyard_move_issue", { issue: "BIL-1", project: "TGT" }, 0],
+    ];
+    for (const [name, args, more] of all) {
+      const isAt = await documentsNow();
+      const plan = await propose(ctxFor(), name, args);
+      const changeId = generateId();
+      const both = await Promise.allSettled(
+        [0, 1].map(() =>
+          carryOut(tracker, ctxFor(), name, plan, changeId, ALICE),
+        ),
+      );
+      expect(
+        both.map((one) =>
+          one.status === "fulfilled" ? "well" : String(one.reason),
+        ),
+        name,
+      ).toEqual(["well", "well"]);
+      expect(await documentsNow(), name).toBe(isAt + more);
+    }
+  }, 120_000);
+});
+
 describe("whatever a model passes in", () => {
   /** What each kind takes, so that only what is put into it is wrong. */
   const FINE: Record<string, Values> = {
