@@ -2,14 +2,14 @@
  * 02 "Recovery" for the allocator while its tables are there: what the
  * documents show and the tables don't. The host starts each new version of
  * the package at the present, so an operation that no delivery brought is
- * looked for here. A document that differs gets its triggers again, with its
- * present state, as a replay would bring them; the claims keep each one from
- * being answered twice.
+ * looked for here. A document that differs gets its operations again, with its
+ * present state; an issue without a number gets one in the project it is in
+ * now, whatever was claimed before.
  */
 import type { Kysely } from "kysely";
 import {
   DOCUMENT_TYPES,
-  eachDocument,
+  RecoveryPass,
   globalOperations,
   type DocumentReader,
   type DocumentSource,
@@ -31,6 +31,7 @@ export async function catchUp(
   read: DocumentReader,
   service: AllocatorService,
 ): Promise<void> {
+  const pass = new RecoveryPass();
   const startedAt = Date.now();
   // The rows first: an issue made meanwhile has none yet, and doesn't look deleted.
   const numbers = new Map<
@@ -65,7 +66,14 @@ export async function catchUp(
   const redeliver = async (document: RecoveredDocument) => {
     const { id: documentId, documentType } = document.header;
     const operations = await globalOperations(source, documentId);
-    await service.onOperations(
+    // Read again, after them: the list may be older than a move among them.
+    const current: RecoveredDocument | undefined = await read(documentId);
+    if (!current) return;
+    const next = (operations.at(-1)?.index ?? -1) + 1;
+    if ((current.header.revision?.global ?? next) < next)
+      throw new Error("The document was read older than its operations.");
+    await service.recover(
+      current,
       operations.map((operation) => ({
         operation,
         context: {
@@ -74,33 +82,28 @@ export async function catchUp(
           scope: "global",
           branch: "main",
           ordinal: 0,
-          resultingState: JSON.stringify(document.state),
+          resultingState: JSON.stringify(current.state),
         },
       })),
     );
   };
 
-  for await (const { header, state } of eachDocument(
-    source,
-    DOCUMENT_TYPES.project,
-  )) {
-    const { numberFloor } = state.global as { numberFloor?: number };
-    if (
-      typeof numberFloor === "number" &&
-      numberFloor > (floors.get(header.id) ?? -1)
-    )
-      await observeFloor(db, header.id, numberFloor);
-  }
+  await pass.documents(source, DOCUMENT_TYPES.project, async (document) => {
+    const { numberFloor } = document.state.global as { numberFloor?: number };
+    const { id } = document.header;
+    if (typeof numberFloor === "number" && numberFloor > (floors.get(id) ?? -1))
+      await observeFloor(db, id, numberFloor);
+  });
 
   const registered: { planId: string; projectId: string }[] = [];
-  for await (const document of eachDocument(source, DOCUMENT_TYPES.issue)) {
+  await pass.documents(source, DOCUMENT_TYPES.issue, async (document) => {
     const { id } = document.header;
     const state = document.state.global as IssueState;
     const active = (numbers.get(id) ?? []).filter(
       (row) => row.state === "ACTIVE",
     );
     numbers.delete(id);
-    if (!state.projectId) continue;
+    if (!state.projectId) return;
     const live = (state.plans ?? []).filter((plan) => !plan.deletedAt);
     for (const { planId } of live)
       registered.push({ planId, projectId: state.projectId });
@@ -111,30 +114,33 @@ export async function catchUp(
       active[0].number === state.number &&
       live.every(({ planId }) => plans.get(planId));
     if (!settled) await redeliver(document);
-  }
+  });
 
   const planIds = new Set<string>();
-  for await (const document of eachDocument(source, DOCUMENT_TYPES.plan)) {
+  await pass.documents(source, DOCUMENT_TYPES.plan, async (document) => {
     planIds.add(document.header.id);
     if (!plans.get(document.header.id)) await redeliver(document);
-  }
+  });
 
   // A row the issue never confirmed may be one the import reserved for an
   // issue it is about to make.
   for (const [issueId, rows] of numbers)
-    if (
-      rows.some((row) => row.state !== "DELETED" && row.stored) &&
-      (await read(issueId)) === undefined
-    )
-      await service.issueDeleted(issueId, `gone:${issueId}`);
+    if (rows.some((row) => row.state !== "DELETED" && row.stored))
+      await pass.attempt(issueId, async () => {
+        if ((await read(issueId)) === undefined)
+          await service.issueDeleted(issueId, `gone:${issueId}`);
+      });
   for (const { planId, projectId } of registered)
-    if (
-      !planIds.has(planId) &&
-      (await read(planId)) === undefined &&
-      (await service.owns(projectId))
-    )
-      await service.planDeleted(planId);
+    if (!planIds.has(planId))
+      await pass.attempt(planId, async () => {
+        if (
+          (await read(planId)) === undefined &&
+          (await service.owns(projectId))
+        )
+          await service.planDeleted(planId);
+      });
 
   // What was taken before this start and never reached its document.
   await service.sweep({ graceMs: Math.max(0, Date.now() - startedAt) });
+  pass.check();
 }

@@ -72,8 +72,13 @@ export async function readSnapshot(
     if (!state.projectId || !ownedProjects.has(state.projectId)) continue;
     const number = state.number ?? null;
     let assignedAt = parseTime(doc.header.createdAtUtcIso) ?? new Date(0);
-    if (number !== null)
-      for (const operation of await globalOperations(source, doc.header.id)) {
+    if (number !== null) {
+      // All numbering waits for this, so one unreadable history doesn't stop
+      // it: the time only tells which of two issues keeps a doubled number.
+      const operations = await globalOperations(source, doc.header.id).catch(
+        () => [],
+      );
+      for (const operation of operations) {
         const type = operation.action.type;
         const input = operation.action.input as { number?: number };
         if (
@@ -82,6 +87,7 @@ export async function readSnapshot(
         )
           assignedAt = parseTime(operation.timestampUtcMs) ?? assignedAt;
       }
+    }
     issues.push({
       id: doc.header.id,
       projectId: state.projectId,
@@ -143,7 +149,7 @@ export async function recoverIfLost(
   deletedKeys: () => Promise<DeletedKey[]>,
   now = new Date(),
 ): Promise<store.NumberDispatch[] | null> {
-  // The server starts after this, so it reads no document it doesn't need.
+  // All numbering waits for this, so it reads no document it doesn't need.
   if (await hasCounters(db)) return null;
   const snapshot = await readSnapshot(source, hostKey, deletedKeys);
   if (!(await tablesLost(db, snapshot))) return null;

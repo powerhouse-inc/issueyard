@@ -11,6 +11,8 @@ import { Project } from "../../document-models/project/index.js";
 import { Issue } from "../../document-models/issue/index.js";
 import {
   DOCUMENT_TYPES,
+  RecoveryPass,
+  type RecoveredDocument,
   actionType,
   applied,
   globalStateOf,
@@ -69,6 +71,7 @@ export type Ownership = {
 type IssueState = {
   projectId: string;
   number: number | null;
+  formerNumbers?: { projectId: string; number: number; reason: string }[];
 };
 type NumberInput = { number: number; projectId: string; replaces?: number };
 
@@ -100,14 +103,44 @@ export class AllocatorService {
     );
   }
 
-  async onOperations(entries: readonly OperationWithContext[]): Promise<void> {
+  /** False when an operation failed, and a pass over the documents has to make up for it. */
+  async onOperations(
+    entries: readonly OperationWithContext[],
+  ): Promise<boolean> {
+    let done = true;
     for (const entry of entries) {
       try {
         await this.handle(entry);
       } catch (error) {
+        done = false;
         await this.fail(entry.context.documentId, error);
       }
     }
+    return done;
+  }
+
+  /**
+   * What the operations of a document and its present state still ask for.
+   * They record the numbers it got. Whether it needs one is told by the state
+   * alone: a claim of its creation or a move may have been made for a project
+   * the issue has left since.
+   */
+  async recover(
+    document: RecoveredDocument,
+    entries: OperationWithContext[],
+  ): Promise<void> {
+    for (const entry of entries) {
+      if (
+        actionType(entry) !== "INIT_ISSUE" &&
+        actionType(entry) !== "MOVE_TO_PROJECT"
+      )
+        await this.handle(entry);
+    }
+    if (document.header.documentType === DOCUMENT_TYPES.issue)
+      await this.numberIssue(
+        document.header.id,
+        document.state.global as IssueState,
+      );
   }
 
   private async fail(documentId: string, error: unknown): Promise<void> {
@@ -155,13 +188,20 @@ export class AllocatorService {
   private async onCreateOrMove(entry: OperationWithContext): Promise<void> {
     if (!applied(entry)) return;
     const state = globalStateOf<IssueState>(entry);
-    if (!state?.projectId) return;
-    const issueId = entry.context.documentId;
+    if (state) await this.numberIssue(entry.context.documentId, state, entry);
+  }
+
+  private async numberIssue(
+    issueId: string,
+    state: IssueState,
+    trigger?: OperationWithContext,
+  ): Promise<void> {
+    if (!state.projectId) return;
     const projectId = state.projectId;
     if (!(await this.owns(projectId))) return;
     // Marking the old rows MOVED_OUT is idempotent, so it needs no claim.
-    if (actionType(entry) === "MOVE_TO_PROJECT")
-      await markMovedOut(this.db, issueId, projectId);
+    if (!trigger || actionType(trigger) === "MOVE_TO_PROJECT")
+      await markMovedOut(this.db, issueId, projectId, state.formerNumbers);
     // A replay with the latest state of a numbered issue: its ASSIGN_NUMBER
     // replays too and records the number, so nothing is taken here.
     if (state.number !== null) return;
@@ -170,7 +210,7 @@ export class AllocatorService {
       issueId,
       projectId,
       this.clock(),
-      entry.operation.id,
+      trigger?.operation.id,
     );
     if (!taken?.fresh) return;
     await this.dispatchNumber(taken);
@@ -401,31 +441,42 @@ export class AllocatorService {
     );
     let numbers = 0;
     let floors = 0;
-    try {
+    const pass = new RecoveryPass();
+    await pass.attempt("numbers", async () => {
       for (const pending of await pendingNumbers(
         this.db,
         before,
         options.projectId,
-      )) {
-        if (!(await this.owns(pending.projectId))) continue;
-        await this.dispatchNumber(pending);
-        numbers += 1;
-      }
-      for (const floor of await pendingFloors(this.db, options.projectId)) {
-        if (!(await this.owns(floor.projectId))) continue;
-        await this.dispatchFloor(floor);
-        floors += 1;
-      }
-      if (!options.projectId)
-        for (const pending of await pendingPlanNumbers(this.db)) {
-          const projectId = await this.projectOfIssue(pending.issueId);
-          if (!projectId || !(await this.owns(projectId))) continue;
-          await this.dispatchPlan(pending, {
-            register: true,
-            unregister: false,
-          });
+      ))
+        await pass.attempt(pending.issueId, async () => {
+          if (!(await this.owns(pending.projectId))) return;
+          await this.dispatchNumber(pending);
           numbers += 1;
-        }
+        });
+    });
+    await pass.attempt("floors", async () => {
+      for (const floor of await pendingFloors(this.db, options.projectId))
+        await pass.attempt(floor.projectId, async () => {
+          if (!(await this.owns(floor.projectId))) return;
+          await this.dispatchFloor(floor);
+          floors += 1;
+        });
+    });
+    if (!options.projectId)
+      await pass.attempt("plans", async () => {
+        for (const pending of await pendingPlanNumbers(this.db))
+          await pass.attempt(pending.planId, async () => {
+            const projectId = await this.projectOfIssue(pending.issueId);
+            if (!projectId || !(await this.owns(projectId))) return;
+            await this.dispatchPlan(pending, {
+              register: true,
+              unregister: false,
+            });
+            numbers += 1;
+          });
+      });
+    try {
+      pass.check();
     } catch (error) {
       await this.fail(options.projectId ?? "sweep", error);
     }

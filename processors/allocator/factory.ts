@@ -7,7 +7,7 @@ import type {
 import type { PHDocumentHeader } from "document-model";
 import { inTurn, runRecovery } from "../shared/index.js";
 import {
-  documentViewReader,
+  recovery,
   strictDocumentViewReader,
   WorkspaceDirectory,
   workspaceMoving,
@@ -29,7 +29,12 @@ const NAMESPACE = Allocator.getNamespace("");
  * index subgraph's mutations reach them in the same process (Q30).
  */
 let opened:
-  | Promise<{ db: IRelationalDb<AllocatorDB>; service: AllocatorService }>
+  | Promise<{
+      db: IRelationalDb<AllocatorDB>;
+      service: AllocatorService;
+      /** Settles once the tables hold the counters. */
+      ready: Promise<void>;
+    }>
   | undefined;
 let sweepTimer: ReturnType<typeof setInterval> | undefined;
 /** The store `opened` belongs to: a restart in one process brings a new one. */
@@ -40,7 +45,9 @@ async function allocator() {
     throw new Error(
       "The allocator hasn't started on this Switchboard, so it can't reserve or look up numbers.",
     );
-  return opened;
+  const { db, service, ready } = await opened;
+  await ready;
+  return { db, service };
 }
 
 /** Reserves a project key in a workspace (02 "Functions other code calls"). */
@@ -154,8 +161,11 @@ async function deletedKeys(
       issueId: row.issue_id,
       assignedAt: new Date(row.assigned_at as unknown as string),
     }));
-  } catch {
-    return [];
+  } catch (error) {
+    // The index may not have made its tables yet. Any other failure is tried
+    // again: without these rows a deleted issue's number is given out anew.
+    if ((error as { code?: string }).code === "42P01") return [];
+    throw error;
   }
 }
 
@@ -207,7 +217,10 @@ export async function undispatchedAllocations(
 export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
   module: IProcessorHostModule,
 ) => {
-  const directory = new WorkspaceDirectory(documentViewReader(module));
+  // Strict: a read that fails is tried again, and isn't taken for a project
+  // of somebody else.
+  const read = strictDocumentViewReader(module);
+  const directory = new WorkspaceDirectory(read);
   hostModule = module;
   if (openedFor !== module.relationalDb) {
     openedFor = module.relationalDb;
@@ -215,6 +228,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     clearInterval(sweepTimer);
     sweepTimer = undefined;
   }
+  const active = () => openedFor === module.relationalDb;
   opened ??= (async () => {
     const db =
       await module.relationalDb.createNamespace<AllocatorDB>(NAMESPACE);
@@ -225,28 +239,35 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
         const workspaceId = await directory.workspaceOfProject(projectId);
         return !!workspaceId && workspaceMoving(workspaceId);
       },
-      read: documentViewReader(module),
+      read,
     });
+    await inTurn(NAMESPACE, () => up(db));
     // Before any operation is handled: a lost table would otherwise give a
-    // new issue a number another issue carries (02 "Recovery").
+    // new issue a number another issue carries (02 "Recovery"). Only the
+    // numbers wait for it, not the server, and it is tried until it works.
+    const { promise: ready, resolve } = Promise.withResolvers<void>();
     const hostKey = module.host?.key;
-    if (hostKey) {
-      await inTurn(NAMESPACE, () => up(db));
-      const repairs = await runRecovery(() =>
-        recoverIfLost(db, module.read, hostKey, () => deletedKeys(module)),
-      ).catch((error: unknown) => {
-        console.warn(`Allocator recovery failed: ${String(error)}`);
-        return null;
-      });
-      if (repairs) await service.dispatchRepairs(repairs);
-    }
-    return { db, service };
+    const restored = recovery(
+      "Allocator recovery",
+      async () => {
+        const repairs = hostKey
+          ? await recoverIfLost(db, module.read, hostKey, () =>
+              deletedKeys(module),
+            )
+          : null;
+        resolve();
+        if (repairs) await service.dispatchRepairs(repairs);
+      },
+      active,
+    );
+    restored.run().catch(() => undefined);
+    return { db, service, ready };
   })();
   opened.catch(() => undefined);
 
-  let caughtUp: Promise<void> | undefined;
+  let pass: ReturnType<typeof recovery> | undefined;
   return async (driveHeader: PHDocumentHeader) => {
-    const { db, service } = await opened!;
+    const { db, service, ready } = await opened!;
     const filter: ProcessorFilter = {
       branch: ["main"],
       documentId: ["*"],
@@ -254,7 +275,6 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
       scope: ["global", "document"],
     };
     const processor = new Allocator(NAMESPACE, filter, db, driveHeader.id);
-    await processor.initAndUpgrade();
     processor.service = service;
     // One timer per process, started after the tables exist (02 "Processor
     // instances": routes and timers once per process).
@@ -263,31 +283,24 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
     }, REDISPATCH_AFTER_MS);
     // A browser's timers have no unref.
     sweepTimer.unref?.();
-    const refill = () =>
-      runRecovery(async () => {
-        const hostKey = module.host?.key;
-        // Only an admin's rerun with `clear` finds the tables empty here.
-        const repairs = hostKey
-          ? await recoverIfLost(db, module.read, hostKey, () =>
-              deletedKeys(module),
-            )
-          : null;
-        if (repairs) await service.dispatchRepairs(repairs);
-        await catchUp(
-          db,
-          module.read,
-          strictDocumentViewReader(module),
-          service,
-        );
-      }).catch((error: unknown) =>
-        console.warn(`Allocator catch-up failed: ${String(error)}`),
-      );
-    processor.refill = refill;
-    processor.read = strictDocumentViewReader(module);
+    processor.ready = ready;
+    processor.read = read;
     // Once, and here rather than in the outer function: the host has fixed by
     // now where a new version's deliveries begin, so no operation falls
     // between the two (02 "Recovery").
-    caughtUp ??= refill();
+    if (!pass) {
+      pass = recovery(
+        "Allocator catch-up",
+        async () => {
+          await ready;
+          await runRecovery(() => catchUp(db, module.read, read, service));
+        },
+        active,
+      );
+      pass.run().catch(() => undefined);
+    }
+    processor.refill = pass.run;
+    processor.retry = pass.retry;
     return [
       {
         processor,

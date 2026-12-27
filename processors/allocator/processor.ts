@@ -12,12 +12,19 @@ import { type DocumentReader, inTurn } from "../shared/index.js";
  */
 export class Allocator extends RelationalDbProcessor<AllocatorDB> {
   service: AllocatorService | undefined;
-  /** Fills the tables from the documents; the factory sets it. */
+  /** Compares the tables with the documents; the factory sets it. */
   refill: (() => Promise<void>) | undefined;
+  /** Asks for the same later, after a failed delivery; the factory sets it. */
+  retry: (() => void) | undefined;
+  /** Until the counters are there, no number is given; the factory sets it. */
+  ready: Promise<void> = Promise.resolve();
 
-  /** An admin's rerun: the host would replay only what came since the install. */
+  /**
+   * An admin's rerun. The tables stay: the counters in them know numbers no
+   * document shows yet, and the other drives' instances go on numbering from
+   * them meanwhile. What differs from the documents is put right.
+   */
   override async clear(): Promise<void> {
-    await super.clear();
     await this.refill?.();
   }
 
@@ -27,7 +34,12 @@ export class Allocator extends RelationalDbProcessor<AllocatorDB> {
   override async onOperations(
     operations: OperationWithContext[],
   ): Promise<void> {
-    await this.service?.onOperations(await this.withStates(operations));
+    await this.ready;
+    // The host stops a processor that throws, and with it all numbering.
+    const done = await this.withStates(operations)
+      .then((entries) => this.service?.onOperations(entries))
+      .catch(() => false);
+    if (done === false) this.retry?.();
   }
 
   /** A replay brings operations without a state: they get the present one. */

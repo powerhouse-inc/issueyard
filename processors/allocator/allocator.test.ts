@@ -425,3 +425,23 @@ describe("allocator", () => {
     );
   });
 });
+
+it("keeps the counters above numbers a rebuild's snapshot lacks", async () => {
+  const db = await openDb();
+  await store.reserveNumbers(db, "p", ["reserved"], new Date());
+  await store.takePlanNumber(db, "plan", "i", new Date());
+  await store.rebuild(
+    db,
+    {
+      workspaces: [],
+      projects: [{ id: "p", workspaceId: "w", key: "P", numberFloor: 0 }],
+      issues: [],
+      deletedKeys: [],
+    },
+    new Date(),
+  );
+  expect((await store.takeNumber(db, "new", "p", new Date()))?.number).toBe(2);
+  expect(
+    (await store.takePlanNumber(db, "new-plan", "i", new Date()))?.number,
+  ).toBe(2);
+});
