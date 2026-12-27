@@ -391,11 +391,12 @@
 
 /* On a phone the app has the whole screen while its header has the button that
    opens the sidebar; Connect's apps come with the sidebar, in a bar under it.
-   Up to 6.3.16 Connect has that bar itself. Since then it has a row above the
-   page, which hides the apps behind the name of the open one, or for who chose
-   that a dock, which folds up while a page scrolls. Nothing Connect offers says
-   how its apps show, so this goes by data-connect-sidebar, data-phone and the
-   <nav> in it. Should they change, Connect's own look is what shows. Power Chat
+   Connect has that bar itself, and hiding it is allowed (6.3.18). For who chose
+   that it has a row above the page instead, which hides the apps behind the name
+   of the open one; in 6.3.17 everybody had that row, or a dock which folds up
+   while a page scrolls. Nothing Connect offers says how those show, so this goes
+   by data-connect-sidebar, data-phone and the <nav> in it. Should they change,
+   Connect's own look is what shows. Power Chat
    does the same with marks of its own: neither's rules touch the other app.
    `!important`, as Connect's utilities are in a later layer: an earlier one's
    come first then, also before what Connect itself marks so. */

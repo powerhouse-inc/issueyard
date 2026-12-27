@@ -14,7 +14,7 @@ it("finds Connect's apps, and the name of the open one, in its sidebar", () => {
       onClickSettings={undefined}
       onLogin={undefined}
       onDisconnect={undefined}
-      // From 6.3.17 on: the row above the page on a phone.
+      // From 6.3.17 on some have it as a row above the page on a phone.
       {...{ phone: "top", phoneTitle: "Issueyard" }}
     >
       <a href="/d/calendar">Calendar</a>
