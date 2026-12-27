@@ -5,7 +5,7 @@ import {
   type ProcessorFilter,
 } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
-import { messageOf, inTurn } from "../shared/index.js";
+import { FirstOnly, messageOf, inTurn } from "../shared/index.js";
 import { up } from "./migrations.js";
 import {
   Missing,
@@ -63,6 +63,8 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
   private readonly instanceDrive: string;
   /** What the index missed while it didn't run; the instances share one. */
   private readonly history: History | undefined;
+  /** The factory gives the instances of all drives the same one. */
+  first = new FirstOnly();
   /** Fills the tables from the documents; the factory sets it. */
   refill: (() => Promise<void>) | undefined;
   /** Asks for the same later, after a failed delivery; the factory sets it. */
@@ -82,9 +84,15 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
     this.history = history;
   }
 
-  override async onOperations(
+  override onOperations(operations: OperationWithContext[]): Promise<void> {
+    return this.first.run(operations, (fresh) => this.take(fresh));
+  }
+
+  /** Indexes each, and returns those that failed. */
+  private async take(
     operations: OperationWithContext[],
-  ): Promise<void> {
+  ): Promise<OperationWithContext[]> {
+    const failed: OperationWithContext[] = [];
     const read = new Set<string>();
     for (const entry of operations) {
       const { documentId, documentType, scope } = entry.context;
@@ -108,10 +116,12 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
           entry,
         ]);
       } catch {
+        failed.push(entry);
         this.retry?.();
       }
     }
     await this.indexed(operations.length);
+    return failed;
   }
 
   /** Indexes what a document has and its row doesn't show (02 "Recovery"). */
@@ -247,6 +257,7 @@ export class IssueIndex extends RelationalDbProcessor<DB> {
 
   /** An admin's rerun: the host would replay only what came since the install. */
   override async clear(): Promise<void> {
+    this.first.forget();
     await super.clear();
     this.history?.restart();
     await this.refill?.();

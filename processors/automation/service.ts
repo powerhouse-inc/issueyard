@@ -274,14 +274,20 @@ export class AutomationService {
     return this.pulls.suppress(issueId, key);
   }
 
-  async onOperations(entries: readonly OperationWithContext[]): Promise<void> {
+  /** Handles each, and returns those that failed. */
+  async onOperations(
+    entries: readonly OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
+    const failed: OperationWithContext[] = [];
     for (const entry of entries) {
       try {
         await this.handle(entry);
       } catch (error) {
+        failed.push(entry);
         await this.fail(entry.context.documentId, error);
       }
     }
+    return failed;
   }
 
   private async fail(documentId: string, error: unknown) {

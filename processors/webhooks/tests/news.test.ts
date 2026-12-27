@@ -288,7 +288,7 @@ describe("nothing old and nothing twice", () => {
     await w.create();
     await w.pass(60_000);
     await w.add();
-    w.engine.onOperations = () => Promise.resolve();
+    w.engine.onOperations = () => Promise.resolve([]);
     const entry = await w.status("done");
     await Promise.all(
       [w.makeEngine(), w.makeEngine()].map((engine) =>

@@ -216,14 +216,20 @@ export class NotifierEngine {
     }
   }
 
-  async onOperations(operations: OperationWithContext[]): Promise<void> {
+  /** Handles each, and returns those that failed. */
+  async onOperations(
+    operations: OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
+    const failed: OperationWithContext[] = [];
     for (const entry of operations) {
       try {
         await this.handle(entry, false);
       } catch (error) {
+        failed.push(entry);
         await this.recordError(entry, error);
       }
     }
+    return failed;
   }
 
   /** Records a failed job, once per operation, with the operation kept for Retry. */

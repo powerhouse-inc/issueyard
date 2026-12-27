@@ -6,6 +6,7 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
 import {
+  FirstOnly,
   applied,
   documentViewReader,
   globalOperations,
@@ -159,6 +160,7 @@ export const automationFactoryBuilder: ProcessorFactoryBuilder = (
   })();
   opened.catch(() => undefined);
 
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     const { db, service } = await opened!;
     const filter: ProcessorFilter = {
@@ -176,6 +178,7 @@ export const automationFactoryBuilder: ProcessorFactoryBuilder = (
       scope: ["global", "document"],
     };
     const processor = new Automation(NAMESPACE, filter, db, driveHeader.id);
+    processor.first = first;
     await processor.initAndUpgrade();
     processor.service = service;
     return [

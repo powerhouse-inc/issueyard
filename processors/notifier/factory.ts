@@ -6,6 +6,7 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
 import {
+  FirstOnly,
   ROSTER_TYPE,
   documentViewReader,
   systemClock,
@@ -94,6 +95,7 @@ export const notifierFactoryBuilder: ProcessorFactoryBuilder = (
   module: IProcessorHostModule,
 ) => {
   const opening = openNotifier(module);
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     const { db, engine } = await opening;
     const filter: ProcessorFilter = {
@@ -109,6 +111,7 @@ export const notifierFactoryBuilder: ProcessorFactoryBuilder = (
       scope: ["global", "document"],
     };
     const processor = new Notifier(NAMESPACE, filter, db, driveHeader.id);
+    processor.first = first;
     await processor.initAndUpgrade();
     processor.engine = engine;
     return [

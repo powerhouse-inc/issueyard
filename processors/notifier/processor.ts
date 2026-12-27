@@ -7,7 +7,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { NotifierEngine } from "./engine.js";
 import type { DB } from "./schema.js";
-import { inTurn } from "../shared/index.js";
+import { FirstOnly, inTurn } from "../shared/index.js";
 
 /**
  * The notifier of 11 "How the notifier works": one namespace holds the
@@ -16,6 +16,8 @@ import { inTurn } from "../shared/index.js";
  */
 export class Notifier extends RelationalDbProcessor<DB> {
   engine: NotifierEngine | undefined;
+  /** The factory gives the instances of all drives the same one. */
+  first = new FirstOnly();
 
   constructor(
     namespace: string,
@@ -27,7 +29,14 @@ export class Notifier extends RelationalDbProcessor<DB> {
   }
 
   override onOperations(operations: OperationWithContext[]): Promise<void> {
-    return this.engine?.onOperations(operations) ?? Promise.resolve();
+    const { engine } = this;
+    if (!engine) return Promise.resolve();
+    return this.first.run(operations, (fresh) => engine.onOperations(fresh));
+  }
+
+  override async clear(): Promise<void> {
+    this.first.forget();
+    await super.clear();
   }
 
   onDisconnect(): Promise<void> {

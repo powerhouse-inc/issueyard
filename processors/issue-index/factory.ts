@@ -7,6 +7,7 @@ import type {
 import type { PHDocumentHeader } from "document-model";
 import type { Kysely } from "kysely";
 import {
+  FirstOnly,
   recovery,
   runRecovery,
   strictDocumentViewReader,
@@ -75,6 +76,7 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
   // The host calls this once each time it loads the package.
   let history: History | undefined;
   let pass: ReturnType<typeof recovery> | undefined;
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     if (openedFor !== module.relationalDb) {
       openedFor = module.relationalDb;
@@ -120,6 +122,7 @@ export const issueIndexFactoryBuilder: ProcessorFactoryBuilder = (
       resolverOf(module),
       history,
     );
+    processor.first = first;
     await processor.initAndUpgrade();
     // Once, whatever the drives (02 "Recovery"). It starts here and not in
     // the outer function: the host has fixed by now where a new version's

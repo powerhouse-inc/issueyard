@@ -14,6 +14,7 @@ import type { Action, PHDocument, PHDocumentHeader } from "document-model";
 import { reserveNumbers } from "../allocator/index.js";
 import { setGitHubPushQueue, suppressPr } from "../automation/index.js";
 import {
+  FirstOnly,
   documentViewReader,
   documentsOfType,
   runRecovery,
@@ -191,6 +192,7 @@ export const githubSyncFactoryBuilder: ProcessorFactoryBuilder = (
   })();
   opened.catch(() => undefined);
 
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     const { service } = await opened!;
     const filter: ProcessorFilter = {
@@ -206,6 +208,7 @@ export const githubSyncFactoryBuilder: ProcessorFactoryBuilder = (
     const db =
       await module.relationalDb.createNamespace<GithubSyncDB>(NAMESPACE);
     const processor = new GithubSync(NAMESPACE, filter, db, driveHeader.id);
+    processor.first = first;
     await processor.initAndUpgrade();
     processor.service = service;
     live += 1;

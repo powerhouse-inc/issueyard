@@ -5,7 +5,7 @@ import type {
   ProcessorFilter,
 } from "@powerhousedao/reactor-browser";
 import type { PHDocumentHeader } from "document-model";
-import { inTurn, runRecovery } from "../shared/index.js";
+import { FirstOnly, inTurn, runRecovery } from "../shared/index.js";
 import {
   recovery,
   strictDocumentViewReader,
@@ -266,6 +266,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
   opened.catch(() => undefined);
 
   let pass: ReturnType<typeof recovery> | undefined;
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     const { db, service, ready } = await opened!;
     const filter: ProcessorFilter = {
@@ -275,6 +276,7 @@ export const allocatorFactoryBuilder: ProcessorFactoryBuilder = (
       scope: ["global", "document"],
     };
     const processor = new Allocator(NAMESPACE, filter, db, driveHeader.id);
+    processor.first = first;
     processor.service = service;
     // One timer per process, started after the tables exist (02 "Processor
     // instances": routes and timers once per process).

@@ -1,7 +1,12 @@
 import { RelationalDbProcessor } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
-import { ROSTER_TYPE, rosterOperated, inTurn } from "../shared/index.js";
+import {
+  FirstOnly,
+  ROSTER_TYPE,
+  rosterOperated,
+  inTurn,
+} from "../shared/index.js";
 import { upPrEvents } from "./pull-requests.js";
 import type { AutomationDB, AutomationService } from "./service.js";
 
@@ -44,8 +49,16 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
 /** One instance per drive on one namespace and one service (02 "Processor instances"). */
 export class Automation extends RelationalDbProcessor<AutomationDB> {
   service: AutomationService | undefined;
+  /** The factory gives the instances of all drives the same one. */
+  first = new FirstOnly();
 
   override onOperations(operations: OperationWithContext[]): Promise<void> {
+    return this.first.run(operations, (fresh) => this.take(fresh));
+  }
+
+  private take(
+    operations: OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
     const rosters = new Set<string>();
     const rest = operations.filter((entry) => {
       if (entry.context.documentType !== ROSTER_TYPE) return true;
@@ -53,7 +66,12 @@ export class Automation extends RelationalDbProcessor<AutomationDB> {
       return false;
     });
     for (const rosterId of rosters) rosterOperated(rosterId);
-    return this.service?.onOperations(rest) ?? Promise.resolve();
+    return this.service?.onOperations(rest) ?? Promise.resolve([]);
+  }
+
+  override async clear(): Promise<void> {
+    this.first.forget();
+    await super.clear();
   }
 
   override onDisconnect(): Promise<void> {

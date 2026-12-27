@@ -3,21 +3,26 @@ import { join } from "node:path";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { createTestRelationalDb } from "@powerhousedao/shared/processors/testing";
 import type { Action, OperationWithContext } from "document-model";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentGatewayFactoryBuilder } from "../../processors/agent-gateway/index.js";
 import { allocatorFactoryBuilder } from "../../processors/allocator/index.js";
 import { up as allocatorUp } from "../../processors/allocator/migrations.js";
 import type { AllocatorDB } from "../../processors/allocator/schema.js";
 import { AllocatorService } from "../../processors/allocator/service.js";
 import { automationFactoryBuilder } from "../../processors/automation/index.js";
+import { AutomationService } from "../../processors/automation/service.js";
 import { githubSyncFactoryBuilder } from "../../processors/github-sync/index.js";
+import { GithubSyncService } from "../../processors/github-sync/service.js";
 import { notifierFactoryBuilder } from "../../processors/notifier/index.js";
+import { NotifierEngine } from "../../processors/notifier/engine.js";
 import { sharingFactoryBuilder } from "../../processors/sharing/index.js";
 import { webhooksFactoryBuilder } from "../../processors/webhooks/index.js";
+import { WebhookEngine } from "../../processors/webhooks/engine.js";
 import { processorFactoryBuilders } from "../../processors/switchboard.js";
 import {
   IssueIndex,
   issueIndexFactoryBuilder,
+  onIndexChanged,
 } from "../../processors/issue-index/index.js";
 import { TABLES } from "../../processors/issue-index/migrations.js";
 import type { DB } from "../../processors/issue-index/schema.js";
@@ -29,6 +34,7 @@ let db: IRelationalDb | undefined;
 afterEach(async () => {
   await db?.destroy();
   db = undefined;
+  vi.restoreAllMocks();
 });
 
 const REPO = join(import.meta.dirname, "../..");
@@ -211,6 +217,56 @@ describe("processors", () => {
     expect(
       dispatched.filter((action) => action.type === "ASSIGN_NUMBER"),
     ).toHaveLength(1);
+  });
+
+  it("handles a change once, however many drives of other apps the Switchboard has", async () => {
+    db = createTestRelationalDb();
+    const services = {
+      allocator: vi.spyOn(AllocatorService.prototype, "onOperations"),
+      automation: vi.spyOn(AutomationService.prototype, "onOperations"),
+      githubSync: vi.spyOn(GithubSyncService.prototype, "onOperations"),
+      notifier: vi.spyOn(NotifierEngine.prototype, "onOperations"),
+      webhooks: vi.spyOn(WebhookEngine.prototype, "onOperations"),
+    };
+    let indexed = 0;
+    const stop = onIndexChanged(() => (indexed += 1));
+    const docs = documents();
+    const entries = [docs.initWorkspace(), docs.initProject("p1", "IY")];
+    for (const builder of [
+      issueIndexFactoryBuilder,
+      allocatorFactoryBuilder,
+      automationFactoryBuilder,
+      githubSyncFactoryBuilder,
+      notifierFactoryBuilder,
+      webhooksFactoryBuilder,
+    ]) {
+      const factory = await builder(hostModule(db));
+      const records = [];
+      for (let drive = 1; drive <= 5; drive += 1)
+        records.push(
+          ...(await factory({ id: `drive-${drive}` } as never, "switchboard")),
+        );
+      await Promise.all(
+        records.map(({ processor }) => processor.onOperations(entries)),
+      );
+    }
+    stop();
+    expect({
+      indexed,
+      ...Object.fromEntries(
+        Object.entries(services).map(([name, spy]) => [
+          name,
+          spy.mock.calls.length,
+        ]),
+      ),
+    }).toEqual({
+      indexed: 1,
+      allocator: 1,
+      automation: 1,
+      githubSync: 1,
+      notifier: 1,
+      webhooks: 1,
+    });
   });
 
   // AC 18-2, AC 03-4

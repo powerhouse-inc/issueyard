@@ -72,11 +72,16 @@ export class WebhookEngine {
     this.hostKey = hostKey;
   }
 
-  async onOperations(operations: OperationWithContext[]): Promise<void> {
+  /** Handles each, and returns those that failed. */
+  async onOperations(
+    operations: OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
+    const failed: OperationWithContext[] = [];
     for (const entry of operations) {
       try {
         await this.handle(entry);
       } catch (error) {
+        failed.push(entry);
         logWebhooks(
           "gather_failed",
           { documentId: entry.context.documentId, error: kindOf(error) },
@@ -84,6 +89,7 @@ export class WebhookEngine {
         );
       }
     }
+    return failed;
   }
 
   private async handle(entry: OperationWithContext): Promise<void> {

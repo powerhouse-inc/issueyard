@@ -106,17 +106,17 @@ export class AllocatorService {
   /** False when an operation failed, and a pass over the documents has to make up for it. */
   async onOperations(
     entries: readonly OperationWithContext[],
-  ): Promise<boolean> {
-    let done = true;
+  ): Promise<OperationWithContext[]> {
+    const failed: OperationWithContext[] = [];
     for (const entry of entries) {
       try {
         await this.handle(entry);
       } catch (error) {
-        done = false;
+        failed.push(entry);
         await this.fail(entry.context.documentId, error);
       }
     }
-    return done;
+    return failed;
   }
 
   /**

@@ -7,6 +7,7 @@ import type {
 import type { PHDocumentHeader } from "document-model";
 import { openNotifier } from "../notifier/index.js";
 import {
+  FirstOnly,
   DOCUMENT_TYPES,
   documentViewReader,
   systemClock,
@@ -66,6 +67,7 @@ export const webhooksFactoryBuilder: ProcessorFactoryBuilder = (
   opened.catch(() => undefined);
   const opening = opened;
 
+  const first = new FirstOnly();
   return async (driveHeader: PHDocumentHeader) => {
     const { db, engine } = await opening;
     const filter: ProcessorFilter = {
@@ -75,6 +77,7 @@ export const webhooksFactoryBuilder: ProcessorFactoryBuilder = (
       scope: ["global", "document"],
     };
     const processor = new Webhooks(NAMESPACE, filter, db, driveHeader.id);
+    processor.first = first;
     processor.engine = engine;
     return [
       {

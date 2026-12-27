@@ -3,7 +3,7 @@ import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { AllocatorDB } from "./schema.js";
 import type { AllocatorService } from "./service.js";
-import { type DocumentReader, inTurn } from "../shared/index.js";
+import { type DocumentReader, FirstOnly, inTurn } from "../shared/index.js";
 
 /**
  * One instance per drive, all on one namespace and one service: the claim
@@ -12,6 +12,8 @@ import { type DocumentReader, inTurn } from "../shared/index.js";
  */
 export class Allocator extends RelationalDbProcessor<AllocatorDB> {
   service: AllocatorService | undefined;
+  /** The factory gives the instances of all drives the same one. */
+  first = new FirstOnly();
   /** Compares the tables with the documents; the factory sets it. */
   refill: (() => Promise<void>) | undefined;
   /** Asks for the same later, after a failed delivery; the factory sets it. */
@@ -25,6 +27,7 @@ export class Allocator extends RelationalDbProcessor<AllocatorDB> {
    * them meanwhile. What differs from the documents is put right.
    */
   override async clear(): Promise<void> {
+    this.first.forget();
     await this.refill?.();
   }
 
@@ -35,11 +38,21 @@ export class Allocator extends RelationalDbProcessor<AllocatorDB> {
     operations: OperationWithContext[],
   ): Promise<void> {
     await this.ready;
-    // The host stops a processor that throws, and with it all numbering.
-    const done = await this.withStates(operations)
+    await this.first.run(operations, (fresh) => this.take(fresh));
+  }
+
+  /** The host stops a processor that throws, and with it all numbering. */
+  private async take(
+    operations: OperationWithContext[],
+  ): Promise<OperationWithContext[]> {
+    const failed = await this.withStates(operations)
       .then((entries) => this.service?.onOperations(entries))
-      .catch(() => false);
-    if (done === false) this.retry?.();
+      .catch(() => operations);
+    if (!failed || failed.length === 0) return [];
+    this.retry?.();
+    // The ones that got a state are not the ones that came.
+    const ids = new Set(failed.map(({ operation }) => operation.id));
+    return operations.filter(({ operation }) => ids.has(operation.id));
   }
 
   /** A replay brings operations without a state: they get the present one. */
