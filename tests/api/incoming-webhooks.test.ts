@@ -3,15 +3,17 @@
 // GraphQL, a service posts to its address over HTTP, and the issue is there,
 // with its number, by the webhook and by nobody else.
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 import { generateId, type Action } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Issue } from "../../document-models/issue/index.js";
 import { Project } from "../../document-models/project/index.js";
 import type { IssueState } from "../../processors/agent-gateway/index.js";
 import { serverUrl } from "../harness/agents/index.js";
+import { hashOf, setRef, webhookDb } from "../../processors/webhooks/index.js";
 import { RenownDouble, type TestIdentity } from "../harness/renown/index.js";
 import {
   startTracker,
@@ -32,6 +34,7 @@ const RENEW = `mutation ($workspaceId: PHID!, $webhookId: ID!) { renewIncomingWe
 const PAUSE = `mutation ($workspaceId: PHID!, $webhookId: ID!, $paused: Boolean!) { setIncomingWebhookPaused(workspaceId: $workspaceId, webhookId: $webhookId, paused: $paused) { paused } }`;
 const REMOVE = `mutation ($workspaceId: PHID!, $webhookId: ID!) { removeIncomingWebhook(workspaceId: $workspaceId, webhookId: $webhookId) }`;
 const OUTGOING = `mutation ($workspaceId: PHID!, $input: WebhookInput!) { createWebhook(workspaceId: $workspaceId, input: $input) { id } }`;
+const INBOX = `query ($w: PHID!) { inbox(workspaceId: $w, first: 50) { rows { type issueId actor { kind address label } } } }`;
 const OPEN = `mutation ($driveId: PHID!) { openDrive(driveId: $driveId, displayName: "Alice", appUrl: "https://connect.example/d/yard") { slug } }`;
 
 type Hook = { id: string } & Record<string, unknown>;
@@ -153,6 +156,32 @@ const roster = async (
     actions[type]({ address: who.address.toLowerCase() }),
   ]);
 };
+
+/** Changes one row of the webhooks' tables while the server is stopped. */
+async function onDisk(change: string) {
+  for (const entry of readdirSync(dataDir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.name !== "PG_VERSION") continue;
+    const folder = entry.parentPath;
+    if (existsSync(join(dirname(folder), "PG_VERSION"))) continue;
+    if (!existsSync(join(folder, "global"))) continue;
+    const db = new PGlite(folder);
+    const { rows } = await db.query<{ schemaname: string }>(
+      "select schemaname from pg_tables where tablename = 'webhook_refs'",
+    );
+    for (const { schemaname } of rows) {
+      await db.exec(`set search_path to "${schemaname}"`);
+      const { affectedRows } = await db.query(change);
+      expect(affectedRows).toBe(1);
+      changed += 1;
+    }
+    await db.close();
+  }
+  expect(changed).toBe(1);
+}
+let changed = 0;
 
 beforeAll(async () => {
   for (const name of ["log", "info", "warn", "error", "debug"] as const) {
@@ -386,6 +415,31 @@ describe("incoming webhooks on a Switchboard", () => {
     });
   });
 
+  it("notify whoever they assign, by the webhook's name, and nobody they mention", async () => {
+    const { token } = await make({ name: "Pager", assignee: carol.address });
+    const { body } = await post(token, {
+      title: "For Carol",
+      description: `@bob [Bob](mention:${bob.address.toLowerCase()}) look`,
+    });
+    const rowsOf = async (who: TestIdentity) =>
+      ok(
+        await tracker.call<{ inbox: { rows: { issueId: string }[] } }>(
+          INBOX,
+          { w: workspace.workspaceId },
+          who,
+        ),
+      ).inbox.rows.filter(({ issueId }) => issueId === body.issue!.id);
+    const rows = await until(
+      () => rowsOf(carol),
+      (found) => found.length > 0,
+      30_000,
+    );
+    expect(rows).toMatchObject([
+      { type: "ASSIGNED", actor: { address: null, label: "Pager" } },
+    ]);
+    expect(await rowsOf(bob)).toEqual([]);
+  }, 60_000);
+
   it("take an issue that was deleted as gone, and leave one that was moved alone", async () => {
     const { token } = await make({ name: "Moves" });
     const first = await post(token, { title: "Goes away", id: "a" });
@@ -588,7 +642,13 @@ describe("incoming webhooks on a Switchboard", () => {
   it("know an id again after a restart", async () => {
     const { token } = await make({ name: "Restart" });
     const first = await post(token, { title: "Before", id: "kept" });
+    const halfway = await post(token, { title: "Halfway", id: "crash" });
+    const before = (await issuesHere()).length;
     await tracker.stop();
+    // As after a crash between adding the issue and writing down that it was.
+    await onDisk(
+      `update webhook_refs set issue_id = null where issue_id = '${halfway.body.issue!.id}'`,
+    );
     await start();
     const again = await until(
       () => post(token, { title: "Before", id: "kept" }),
@@ -599,6 +659,9 @@ describe("incoming webhooks on a Switchboard", () => {
       result: "there",
       issue: { id: first.body.issue!.id, key: first.body.issue!.key },
     });
+    const { body } = await post(token, { title: "Halfway", id: "crash" });
+    expect(body.issue?.id).toBe(halfway.body.issue!.id);
+    expect((await issuesHere()).length).toBe(before);
   }, 200_000);
 
   it("leave no address in the logs", async () => {
