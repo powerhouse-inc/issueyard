@@ -217,9 +217,9 @@ async function checked(
 ) {
   const { access } = webhooks();
   const name = checkedName(
-    input.name ?? held?.name ?? "",
+    (input.name ?? held?.name ?? "").replace(/[\p{C}`*_[\]<>@]+/gu, " "),
     WEBHOOK_NAME_MAX,
-  ).replace(/[\p{C}`*_[\]<>@]+/gu, " ");
+  );
   const projectId = input.projectId ?? held?.project_id ?? "";
   const state = (await mayRead(caller, projectId, workspace, access))
     ? await projectOf(projectId)
@@ -273,7 +273,7 @@ async function checked(
       ? (held?.priority ?? "NONE")
       : (input.priority ?? "NONE");
   return {
-    name: name.trim(),
+    name,
     project_id: projectId,
     status_id: statusId,
     label_ids: JSON.stringify(labelIds),

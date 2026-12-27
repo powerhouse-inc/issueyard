@@ -1,6 +1,6 @@
 /** The route of the incoming webhooks, with what it reads and writes through. */
 import type { ScopedRouteHandle, Subgraph } from "@powerhousedao/reactor-api";
-import type { Call, Values } from "../bots/agreement.js";
+import type { Call } from "../bots/agreement.js";
 import type { Writer } from "../bots/changes.js";
 import { IncomingRoute } from "./route.js";
 
@@ -25,7 +25,7 @@ const askAs =
     );
     if (errors?.length || !data)
       throw new Error(errors?.at(0)?.message ?? "no answer");
-    return data as Values;
+    return data;
   };
 
 /** Writes that the Switchboard signs itself. */
@@ -47,7 +47,6 @@ export function takeDeliveries(host: Host): ScopedRouteHandle {
     method: "POST",
     path: "hooks/:token",
     auth: "public",
-    handler: (req, res, { params }) =>
-      route.handle(req, res, params.token ?? ""),
+    handler: (req, res, { params }) => route.handle(req, res, params.token),
   });
 }

@@ -186,7 +186,7 @@ beforeAll(async () => {
         ...label,
         color: "#ff0000",
         at: new Date().toISOString(),
-      } as never),
+      }),
     ),
   );
   ({ statuses } = (
@@ -321,13 +321,11 @@ describe("incoming webhooks on a Switchboard", () => {
       ),
     );
     expect(both.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
-    expect(both.map(({ body }) => body.result).sort()).toEqual([
-      "added",
-      "there",
-      "there",
-      "there",
-      "there",
-    ]);
+    const [added, ...there] = both
+      .map(({ body }) => body.result ?? "")
+      .sort((a, b) => a.localeCompare(b));
+    expect(added).toBe("added");
+    expect(new Set(there)).toEqual(new Set(["there"]));
     expect(new Set(both.map(({ body }) => body.issue?.id)).size).toBe(1);
     expect((await issuesHere()).length).toBe(before + 1);
     // Another webhook's ids are its own.
@@ -410,7 +408,7 @@ describe("incoming webhooks on a Switchboard", () => {
         statusId: target.id,
         labelIds: [],
         at: new Date().toISOString(),
-      } as never),
+      }),
     ]);
     const { body } = await post(token, { id: "a", state: "solved" });
     expect(body).toEqual({
