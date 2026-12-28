@@ -112,12 +112,15 @@ export function Table() {
   const view = useView();
   const display = view.display.table;
   const parent = useRef<HTMLDivElement>(null);
+  const coarse =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: coarse)").matches;
   const flat = display.group === "none";
   const properties = display.properties;
   const widthOf = (p: Property | "title") =>
     display.columnWidths[p] ?? (p === "title" ? undefined : (WIDTH[p] ?? 120));
   const template = [
-    "36px",
+    coarse ? "40px" : "36px",
     display.columnWidths.title
       ? `${display.columnWidths.title}px`
       : "minmax(220px,1fr)",
@@ -175,7 +178,7 @@ export function Table() {
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parent.current,
-    estimateSize: (i) => (items[i].kind === "header" ? HEADER : ROW),
+    estimateSize: (i) => (!coarse && items[i].kind === "header" ? HEADER : ROW),
     overscan: 12,
   });
 
@@ -205,7 +208,7 @@ export function Table() {
     >
       <div
         role="row"
-        className="sticky top-0 z-10 grid h-8 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
+        className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
         style={{ gridTemplateColumns: template }}
       >
         <span />
@@ -228,7 +231,7 @@ export function Table() {
         ))}
       </div>
       {stickyGroup && (
-        <div className="sticky top-8 z-10 h-0">
+        <div className="sticky top-8 pointer-coarse:top-10 z-10 h-0">
           <GroupHeader group={stickyGroup} template={template} />
         </div>
       )}
@@ -404,7 +407,7 @@ function GroupHeader(props: { group: LoadedGroup; template: string }) {
           },
         })
       }
-      className="flex h-8 w-full items-center gap-2 bg-muted px-3 text-start text-sm font-medium"
+      className="flex h-8 pointer-coarse:h-10 w-full items-center gap-2 bg-muted px-3 text-start text-sm font-medium"
     >
       {collapsed ? (
         <ChevronRight className="size-3.5" />
@@ -584,7 +587,7 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
               className={cn(
                 !selected &&
                   view.selection.ids.size === 0 &&
-                  "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+                  "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
               )}
             />
           </span>

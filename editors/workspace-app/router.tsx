@@ -57,7 +57,9 @@ import {
   createRouter,
   Outlet,
   redirect,
+  useLocation,
 } from "@tanstack/react-router";
+import { useLayoutEffect, useRef } from "react";
 import { hashHistory } from "./hash-history.js";
 import { SignInNoticeProvider } from "../../ui/lib/sign-in-notice.js";
 import { ContentSkeleton } from "../../ui/shell/content-skeleton.js";
@@ -75,6 +77,23 @@ function at(
   return children.length > 0 ? route.addChildren(children) : route;
 }
 
+// Our own Connect supplies this scroll area in ContentOutlet. In a drive
+// that outlet surrounds the entire editor, including the header.
+function WorkspaceOutlet() {
+  const page = useRef<HTMLDivElement>(null);
+  const path = useLocation({ select: (location) => location.pathname });
+  useLayoutEffect(() => {
+    // A hash navigation can restore the old offset after this layout effect.
+    const frame = requestAnimationFrame(() => page.current?.scrollTo(0, 0));
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
+  return (
+    <div ref={page} className="flex h-full flex-col overflow-auto">
+      <Outlet />
+    </div>
+  );
+}
+
 /** A router over the pages of one drive's workspace. */
 export function createWorkspaceRouter(driveId: string, slug: string) {
   const root = createRootRoute({ component: Outlet });
@@ -84,7 +103,7 @@ export function createWorkspaceRouter(driveId: string, slug: string) {
     component: () => (
       <SignInNoticeProvider>
         <Shell>
-          <Outlet />
+          <WorkspaceOutlet />
         </Shell>
       </SignInNoticeProvider>
     ),

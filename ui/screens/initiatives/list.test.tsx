@@ -52,6 +52,13 @@ const selected = () =>
     .find((tab) => tab.getAttribute("aria-selected") === "true");
 
 describe("the initiatives list", () => {
+  it("keeps all status tabs reachable beside the create button", async () => {
+    renderInitiatives({ ui: <InitiativesList />, api: world() });
+    const tabs = await screen.findByRole("tablist");
+    expect(tabs.classList.contains("overflow-x-auto")).toBe(true);
+    expect(selected()?.classList.contains("shrink-0")).toBe(true);
+  });
+
   // AC 09-20
   it("opens on the tab last used in the workspace", async () => {
     reactor.accounts = [

@@ -389,7 +389,7 @@ function Column(props: {
             {t("views.board.estimate", { sum: cell.estimateSum })}
           </span>
         )}
-        <div className="ms-auto flex items-center opacity-0 group-hover/column:opacity-100 focus-within:opacity-100">
+        <div className="ms-auto flex items-center [@media(hover:hover)]:opacity-0 group-hover/column:opacity-100 focus-within:opacity-100">
           {view.canEdit && meta.droppable && (
             <Button
               variant="ghost"

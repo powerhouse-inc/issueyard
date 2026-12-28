@@ -288,6 +288,32 @@ describe("Edit layout", () => {
 });
 
 describe("Overview", () => {
+  it("lets stacked lists grow with their rows and keeps the chart height", async () => {
+    const match = vi
+      .spyOn(window, "matchMedia")
+      .mockReturnValue(window.matchMedia("(min-width: 0px)"));
+    try {
+      renderDashboards({ dashboardId: "overview" });
+      await screen.findByRole("region", {
+        name: t("dashboards.overview.open"),
+      });
+      expect(
+        screen
+          .getByText(t("dashboards.overview.completed"))
+          .classList.contains("max-md:line-clamp-2"),
+      ).toBe(true);
+      const by = byId();
+      expect(by["overview-breakdown"]).toMatchObject({ w: 2, h: 2 });
+      expect(by["overview-throughput"]).toMatchObject({ w: 2, h: 5 });
+      expect(by["overview-activity"]).toMatchObject({ w: 2, h: 2 });
+      expect(screen.getByTestId("dashboard-grid").style.gridAutoRows).toContain(
+        "auto",
+      );
+    } finally {
+      match.mockRestore();
+    }
+  });
+
   // AC 11-28
   it("shows the default layout at the listed positions while the scope has no dashboard", async () => {
     renderDashboards({ dashboardId: "overview" });

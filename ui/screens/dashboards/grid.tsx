@@ -41,6 +41,13 @@ export function useNarrow(): boolean {
   return narrow;
 }
 
+const stackedLists = new Set([
+  "activity_feed",
+  "breakdown",
+  "initiative_progress",
+  "recent_issues",
+]);
+
 export function DashboardGrid(props: {
   widgets: Widget[];
   editing: boolean;
@@ -51,7 +58,17 @@ export function DashboardGrid(props: {
   const { widgets, editing, onChange, minHeight } = props;
   const narrow = useNarrow();
   const columns = narrow ? 2 : COLUMNS;
-  const shown = narrow ? narrowLayout(widgets) : widgets;
+  // In a single stack let lists take their content height. Otherwise a
+  // short list leaves a gap and a long one needs its own vertical swipe.
+  const shown = narrow
+    ? narrowLayout(
+        widgets.map((widget) =>
+          widget.w > 3 && stackedLists.has(widget.type)
+            ? { ...widget, h: 2 }
+            : widget,
+        ),
+      )
+    : widgets;
 
   const begin = useCallback(
     (mode: "move" | "resize", id: string) => (event: ReactPointerEvent) => {
@@ -100,7 +117,9 @@ export function DashboardGrid(props: {
       className="grid"
       style={{
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-        gridAutoRows: `${ROW_HEIGHT}px`,
+        gridAutoRows: narrow
+          ? `minmax(${ROW_HEIGHT}px, auto)`
+          : `${ROW_HEIGHT}px`,
         columnGap: `${GAP_X}px`,
         rowGap: `${GAP_Y}px`,
       }}

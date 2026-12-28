@@ -1,5 +1,5 @@
 import { LOCALE } from "../../../strings/dates.js";
-import { useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { FilterSet } from "../../../../packages/filters/src/index.js";
 import {
   Tooltip,
@@ -117,6 +117,11 @@ function Throughput(props: {
     : null;
   const labels = axisLabels(rows, props.granularity);
   const axisWidth = `${Math.max(2, String(max).length)}ch`;
+  const chart = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // When the bars need more room, start at the most recent period.
+    if (chart.current) chart.current.scrollLeft = chart.current.scrollWidth;
+  }, [rows.length]);
   const [focusable, setFocusable] = useState<string | null>(null);
   const tabStop = rows.some((row) => row.start === focusable)
     ? focusable
@@ -133,11 +138,14 @@ function Throughput(props: {
     button.focus();
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1">
-      <div className="flex min-h-15 flex-1 gap-2">
+    <div
+      ref={chart}
+      className="flex min-h-0 flex-1 flex-col gap-1 pointer-coarse:overflow-x-auto pointer-coarse:pt-2"
+    >
+      <div className="flex min-h-15 flex-1 gap-2 pointer-coarse:min-w-min">
         <div
           aria-hidden
-          className="-my-[7px] flex shrink-0 flex-col justify-between text-end text-[11px] text-muted-foreground tabular-nums"
+          className="-my-[7px] pointer-coarse:sticky pointer-coarse:left-0 pointer-coarse:z-10 pointer-coarse:bg-background flex shrink-0 flex-col justify-between text-end text-[11px] text-muted-foreground tabular-nums"
           style={{ width: axisWidth }}
         >
           <span>{max}</span>
@@ -146,7 +154,7 @@ function Throughput(props: {
         </div>
         <ul
           aria-label={t("dashboards.type.throughput")}
-          className="relative flex min-w-0 flex-1 items-stretch gap-1.5 border-b"
+          className="relative flex min-w-0 flex-1 pointer-coarse:min-w-min items-stretch gap-1.5 border-b"
         >
           <span
             aria-hidden
@@ -173,7 +181,10 @@ function Throughput(props: {
               },
             );
             return (
-              <li key={row.start} className="flex min-w-0 flex-1">
+              <li
+                key={row.start}
+                className="flex min-w-0 flex-1 pointer-coarse:min-w-10"
+              >
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
@@ -217,14 +228,17 @@ function Throughput(props: {
         style={{ marginInlineStart: `calc(${axisWidth} + 0.5rem)` }}
       >
         {rows.map((row, i) => (
-          <span key={row.start} className="min-w-0 flex-1 whitespace-nowrap">
+          <span
+            key={row.start}
+            className="min-w-0 flex-1 whitespace-nowrap pointer-coarse:min-w-10"
+          >
             {labels[i].month}
             {labels[i].month !== null && labels[i].day !== null && " "}
             {labels[i].day}
           </span>
         ))}
       </div>
-      <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
+      <p className="pointer-coarse:sticky pointer-coarse:left-0 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <span
             aria-hidden

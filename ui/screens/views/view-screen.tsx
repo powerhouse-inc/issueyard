@@ -538,7 +538,7 @@ export function ViewScreen(props: ViewScreenProps) {
     <ViewProvider value={api}>
       <div className="relative flex h-full min-h-0 flex-col">
         {edits.dialog}
-        <div className="flex items-center gap-2 border-b px-3 py-1.5">
+        <div className="flex items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1 max-md:[&>[role=tablist]]:w-[calc(100%_-_9.5rem)]">
           <ViewTabs
             fixed={fixedTabs}
             activeFixed={saved ? null : fixed.id}
@@ -582,8 +582,8 @@ export function ViewScreen(props: ViewScreenProps) {
                 }),
             }}
           />
-          <div className="ms-auto flex shrink-0 items-center gap-1">
-            <label className="relative flex items-center">
+          <div className="ms-auto flex shrink-0 items-center gap-1 max-md:contents">
+            <label className="relative flex items-center max-md:ms-auto">
               <Search
                 aria-hidden
                 className="absolute start-2 size-3.5 text-muted-foreground"
@@ -602,7 +602,7 @@ export function ViewScreen(props: ViewScreenProps) {
                 aria-label={t("views.toolbar.search")}
                 placeholder={t("views.toolbar.search")}
                 aria-keyshortcuts="/"
-                className="h-8 w-48 rounded-md bg-transparent ps-7 pe-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="h-8 w-48 max-md:w-36 rounded-md bg-transparent ps-7 pe-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
               />
             </label>
             <FilterMenu
