@@ -2,6 +2,9 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useAccount, useAccountPreferences } from "../../lib/account.js";
+import { useIndexGraphql } from "../../lib/index-graphql.js";
+import { INBOX_OPERATIONS } from "./operations.js";
+import { hasPush, refreshPush } from "./push.js";
 import { useGo, paths } from "../../lib/links.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
@@ -42,6 +45,18 @@ export function InboxSignals() {
     slug: m.slug,
   }));
   const current = data?.workspace.header.id;
+  const send = useIndexGraphql();
+  const slug = data?.slug;
+  useEffect(() => {
+    if (!send || !current || !slug || !hasPush(current)) return;
+    void send<{ issueyardPushKey: string }>(INBOX_OPERATIONS.issueyardPushKey, {
+      workspaceId: current,
+    })
+      .then(({ issueyardPushKey }) =>
+        refreshPush(send, current, slug, issueyardPushKey),
+      )
+      .catch(() => {});
+  }, [send, current, slug, data?.me]);
   if (current && data && !targets.some((x) => x.id === current))
     targets.push({
       id: current,
@@ -143,6 +158,7 @@ type Live = {
 
 /** Shows the desktop notifications a change of `workspaceId` calls for (11 "When"). */
 async function notify(api: InboxApi, workspaceId: string, live: Live) {
+  if (hasPush(workspaceId)) return;
   if (!deviceEnabled() || permission() !== "granted" || !isLeader()) return;
   const target = live.targets.find((x) => x.id === workspaceId);
   if (!target) return;

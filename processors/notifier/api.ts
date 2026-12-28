@@ -7,7 +7,7 @@ import type { IRelationalDb } from "@powerhousedao/reactor-browser";
 import type { IRelationalQueryBuilder } from "@powerhousedao/shared/processors";
 import { sql, type ExpressionBuilder, type Selectable } from "kysely";
 import { systemClock, type Clock } from "../shared/index.js";
-import type { NotifierEngine } from "./engine.js";
+import type { Listener, NotifierEngine } from "./engine.js";
 import type { DB, NotificationsTable } from "./schema.js";
 
 /** The caller's inbox in one workspace: only rows of `driveIds` are theirs to see. */
@@ -56,9 +56,7 @@ const CHUNK = 1000;
 let started:
   | { db: IRelationalDb<DB>; engine: NotifierEngine; clock: Clock }
   | undefined;
-const listeners = new Set<
-  (workspaceId: string, addresses: readonly string[]) => void
->();
+const listeners = new Set<Listener>();
 let stopForwarding: (() => void) | undefined;
 let lister: (() => Promise<StuckDocument[]>) | undefined;
 
@@ -70,9 +68,7 @@ export function startNotifierStore(
 ): void {
   stopForwarding?.();
   started = { db, engine, clock };
-  stopForwarding = engine.onChanged((workspaceId, addresses) =>
-    emit(workspaceId, addresses),
-  );
+  stopForwarding = engine.onChanged(emit);
 }
 
 export function stopNotifierStore(): void {
@@ -81,8 +77,8 @@ export function stopNotifierStore(): void {
   started = undefined;
 }
 
-function emit(workspaceId: string, addresses: readonly string[]): void {
-  for (const listener of listeners) listener(workspaceId, addresses);
+function emit(...args: Parameters<Listener>): void {
+  for (const listener of listeners) listener(...args);
 }
 
 const clockNow = () => (started?.clock ?? systemClock).now();
@@ -313,9 +309,7 @@ export async function deleteNotificationsOf(
 }
 
 /** Calls `listener` after a commit that changes `addresses`' rows in a workspace. */
-export function onInboxChanged(
-  listener: (workspaceId: string, addresses: readonly string[]) => void,
-): () => void {
+export function onInboxChanged(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -417,4 +411,35 @@ export function setStuckDocumentLister(
 
 export async function stuckDocuments(): Promise<StuckDocument[]> {
   return lister ? lister() : [];
+}
+
+/** Only newly inserted rows that still belong in this reader's unread inbox. */
+export async function pushRows(db: Db, scope: InboxScope, ids: string[]) {
+  if (!started || ids.length === 0) return [];
+  const { access } = started.engine;
+  const workspace = await access.workspace(scope.workspaceId);
+  if (
+    !workspace ||
+    !(await access.readers(workspace, undefined)).has(scope.address)
+  )
+    return [];
+  const rows = await visible(db, scope)
+    .select(["id", "type", "issue_id", "project_id", "created_at"])
+    .where("id", "in", ids)
+    .where("read_at", "is", null)
+    .where(notSnoozed(clockNow()))
+    .orderBy("created_at", "desc")
+    .execute();
+  const allowed = new Set<string>();
+  for (const id of new Set(rows.map((row) => row.project_id))) {
+    if (!id) continue;
+    const project = await access.project(id);
+    if (
+      project?.workspaceId === scope.workspaceId &&
+      (!project.restricted || project.rosterId) &&
+      (await access.readers(workspace, project)).has(scope.address)
+    )
+      allowed.add(id);
+  }
+  return rows.filter((row) => !row.project_id || allowed.has(row.project_id));
 }

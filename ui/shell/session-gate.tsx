@@ -1,3 +1,5 @@
+import { isEmbedded } from "../lib/mount.js";
+import { stopDevicePush } from "../screens/inbox/push.js";
 import { useUser } from "@powerhousedao/reactor-browser";
 import { useRouter } from "@tanstack/react-router";
 import { Activity, useEffect, useState, type ReactNode } from "react";
@@ -20,6 +22,20 @@ import { t } from "../strings/index.js";
 import { useAccount } from "./account-menu.js";
 import { LoginPage } from "./login-page.js";
 
+function usePushSession() {
+  const session = useSession();
+  useEffect(() => {
+    if (session.kind === "ended" || session.kind === "switched")
+      void stopDevicePush().catch(() => {});
+  }, [session.kind]);
+  return session;
+}
+
+function DriveSession() {
+  usePushSession();
+  return null;
+}
+
 /**
  * Shows the login page in place of the app once the session ended (04
  * "Expiry", 12 §5.12). The URL stays, so signing in again opens the same page.
@@ -29,7 +45,7 @@ import { LoginPage } from "./login-page.js";
  */
 export function SessionGate(props: { children: ReactNode }) {
   useOtherTabs();
-  const session = useSession();
+  const session = usePushSession();
   const account = useLastAccount();
   // What shows stays until Renown has answered: the login page during a
   // sign-in from it, the app while it starts.
@@ -98,5 +114,6 @@ export function RememberAccount() {
   useEffect(() => {
     if (address) rememberAccount({ address, name, workspace, expiresAt });
   }, [address, name, workspace, expiresAt]);
-  return null;
+  // A drive editor mounts the shell directly, without SessionGate.
+  return isEmbedded() ? <DriveSession /> : null;
 }

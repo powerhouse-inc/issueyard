@@ -1,3 +1,4 @@
+import { InboxPush } from "./push.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../../document-models/workspace/index.js";
 import { signedBy } from "../../document-models/shared/testing.js";
@@ -61,6 +62,7 @@ const comment = (
   id: string,
   body: string,
   signer = bob,
+  at?: string,
 ) =>
   world.docs.issueOp(
     issueId,
@@ -75,7 +77,7 @@ const comment = (
         author: signer,
         reactions: [],
       }),
-    { input: { id, body, internal: false }, signer },
+    { input: { id, body, internal: false }, signer, at },
   );
 const assign = (
   world: InboxWorld,
@@ -335,6 +337,10 @@ describe("the inbox mutations", () => {
       read: true,
       kind: "READ",
       autoWatch: true,
+      endpoint: "https://fcm.googleapis.com/send/test",
+      auth: "B".repeat(22),
+      p256dh: "A".repeat(87),
+      path: "/acme",
     };
     const owned = vi.mocked(requireOwnedWorkspace);
     owned.mockImplementation(() =>
@@ -344,6 +350,8 @@ describe("the inbox mutations", () => {
       expect([...entries.keys()].sort()).toEqual([
         "deleteNotifications",
         "deleteNotificationsWhere",
+        "issueyardSubscribe",
+        "issueyardUnsubscribe",
         "markAllNotificationsRead",
         "retryNotifier",
         "setAutoWatch",
@@ -930,5 +938,152 @@ describe("the notifier's query builder", () => {
         .selectAll()
         .execute(),
     ).toEqual([]);
+  });
+});
+
+describe("inbox push", () => {
+  const endpoint = "https://fcm.googleapis.com/send/test";
+  const device = {
+    p256dh: "A".repeat(87),
+    auth: "B".repeat(22),
+    path: "/d/team#/acme",
+  };
+  const server = (world: InboxWorld) =>
+    subgraphOf(world, { adminContext: vi.fn() });
+  it("batches fresh inserts, rechecks reads, and sends no comment text", async () => {
+    const world = await seeded();
+    const sub = server(world);
+    const send = vi.fn(async () => 201);
+    const push = new InboxPush(sub, send);
+    const key = await push.publicKey(as(ALICE), "w1");
+    expect(await new InboxPush(sub).publicKey(as(ALICE), "w1")).toBe(key);
+    expect(await push.publicKey(as(BOB), "w1")).not.toBe(key);
+    await push.set(as(ALICE), "w1", endpoint, device);
+    await push.set(as(BOB), "w1", endpoint);
+    const stop = push.watch(1000);
+    try {
+      const now = world.clock.now().toISOString();
+      await world.deliver(
+        comment(world, "t1", "c1", "private text", bob, now),
+        comment(world, "t1", "c2", "more", bob, now),
+        comment(world, "t1", "c3", "last", bob, now),
+      );
+      const rows = await world.rows();
+      await inbox.setNotificationsRead(sub, as(ALICE), {
+        workspaceId: "w1",
+        ids: [rows[0].id],
+        read: true,
+      });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1), {
+        timeout: 3000,
+      });
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ public_key: key }),
+        expect.objectContaining({ endpoint }),
+        {
+          title: "Issueyard · IY-1",
+          body: "New comment and 1 more",
+          tag: "issueyard-" + key,
+          path: "/d/team#/acme/issue/IY-1",
+        },
+      );
+    } finally {
+      stop();
+    }
+  });
+  it("skips other inboxes, disabled devices and revoked access, and forgets a gone device", async () => {
+    const world = await seeded();
+    const sub = server(world);
+    let status = 410;
+    const send = vi.fn(async () => status);
+    const push = new InboxPush(sub, send);
+    await push.set(as(ALICE), "w1", endpoint, device);
+    await push.set(as(BOB), "w1", endpoint + "2", device);
+    await world.deliver(assign(world, "t1", ALICE));
+    const ids = (await world.rows()).map((row) => row.id);
+    await push.deliver("w1", BOB, ids);
+    const denied = vi
+      .spyOn(sub, "scope")
+      .mockRejectedValueOnce(new Error("revoked"));
+    await expect(push.deliver("w1", ALICE, ids)).rejects.toThrow("revoked");
+    denied.mockRestore();
+    await world.engine.access.refreshRoster(ROSTERS.owners, []);
+    await push.deliver("w1", ALICE, ids);
+    await world.engine.access.refreshRoster(ROSTERS.owners, [ALICE]);
+    expect(send).not.toHaveBeenCalled();
+    // Refused twice, then taken: still there, and counted from the start again.
+    await push.deliver("w1", ALICE, ids);
+    await push.deliver("w1", ALICE, ids);
+    status = 201;
+    await push.deliver("w1", ALICE, ids);
+    status = 410;
+    for (let i = 0; i < 5; i++) await push.deliver("w1", ALICE, ids);
+    expect(send).toHaveBeenCalledTimes(6);
+    await push.set(as(ALICE), "w1", endpoint + "3", device);
+    await push.set(as(ALICE), "w1", endpoint + "3");
+    await push.deliver("w1", ALICE, ids);
+    expect(send).toHaveBeenCalledTimes(6);
+  });
+
+  it("does not push replayed old operations, even after the notifier table is empty", async () => {
+    const world = await seeded();
+    const sub = server(world);
+    const send = vi.fn(async () => 201);
+    const push = new InboxPush(sub, send);
+    await push.set(as(ALICE), "w1", endpoint, device);
+    const stop = push.watch(20);
+    try {
+      // Operation from 24 hours before world.clock (within 7-day notifier window,
+      // so the notifier inserts a row with created_at = now).
+      await world.deliver(comment(world, "t1", "old-c1", "old news", bob, T0));
+      expect(await world.rows()).toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it("keeps delivering to other devices when one fails, and blocks revoked restricted project access", async () => {
+    const world = await seeded();
+    const sub = server(world);
+    const send = vi.fn(async (_pair, target: { endpoint: string }) => {
+      if (target.endpoint === endpoint) throw new Error("network down");
+      return 201;
+    });
+    const push = new InboxPush(sub, send);
+    await push.set(as(ALICE), "w1", endpoint, device);
+    await push.set(as(ALICE), "w1", endpoint + "2", device);
+    await world.deliver(assign(world, "t1", ALICE));
+    const ids = (await world.rows()).map((row) => row.id);
+    await push.deliver("w1", ALICE, ids);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ endpoint: endpoint + "2" }),
+      expect.objectContaining({ title: "Issueyard · IY-1" }),
+    );
+
+    // Restricted project: Alice loses access to its roster before delivery.
+    world.rosterMembers["r-secret"] = [ALICE];
+    await world.deliver(
+      world.docs.initProject("p2", "SEC"),
+      world.docs.initIssue("t2", "p2"),
+      world.docs.assignNumber("t2", 1),
+    );
+    await world.engine.access.refreshProject("p2", {
+      workspaceId: "w1",
+      restricted: true,
+      rosterId: "r-secret",
+    });
+    await world.deliver(assign(world, "t2", ALICE));
+    const secretIds = (await world.rows())
+      .filter((row) => row.issue_id === "t2")
+      .map((row) => row.id);
+    expect(secretIds).toHaveLength(1);
+    send.mockClear();
+    await world.engine.access.refreshRoster("r-secret", []);
+    await push.deliver("w1", ALICE, secretIds);
+    expect(send).not.toHaveBeenCalled();
   });
 });

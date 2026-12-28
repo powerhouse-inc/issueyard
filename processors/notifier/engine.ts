@@ -154,6 +154,7 @@ type Draft = {
   project: ProjectAccess | undefined;
   driveId: string;
   operationId: string;
+  at: Date;
   fresh: boolean;
   row: ActorRow;
   actor: RecipientActor;
@@ -165,7 +166,11 @@ type Draft = {
   human: string | null;
 };
 
-type Listener = (workspaceId: string, addresses: readonly string[]) => void;
+export type Listener = (
+  workspaceId: string,
+  addresses: readonly string[],
+  inserted?: readonly { address: string; id: string; at?: Date }[],
+) => void;
 
 /**
  * Edits carry no old text, so for an issue the notifier hasn't seen yet the
@@ -205,11 +210,15 @@ export class NotifierEngine {
     return () => this.listeners.delete(listener);
   }
 
-  private announce(workspaceId: string, addresses: string[]): void {
+  private announce(
+    workspaceId: string,
+    addresses: string[],
+    inserted?: Parameters<Listener>[2],
+  ): void {
     if (addresses.length === 0) return;
     for (const listener of this.listeners) {
       try {
-        listener(workspaceId, addresses);
+        listener(workspaceId, addresses, inserted);
       } catch {
         // The rows are committed; a failing subscriber must not fail the operation.
       }
@@ -457,6 +466,7 @@ export class NotifierEngine {
     project: ProjectAccess | undefined,
   ): Promise<Draft> {
     const operator = operatorOf(entry, workspace);
+    const at = timeOf(entry);
     const base = {
       workspace,
       project,
@@ -464,7 +474,8 @@ export class NotifierEngine {
         (await this.access.driveOf(entry.context.documentId)) ??
         workspace.driveId,
       operationId: entry.operation.id,
-      fresh: this.clock.nowMs() - timeOf(entry).getTime() <= STALE_OPERATION_MS,
+      at,
+      fresh: this.clock.nowMs() - at.getTime() <= STALE_OPERATION_MS,
       candidates: [],
       details: {},
     };
@@ -521,13 +532,13 @@ export class NotifierEngine {
 
   // ---- Writing ----
 
-  /** Inserts the rows of `draft` and returns the addresses that got one. */
+  /** Returns only new rows, so a replay cannot send a second push. */
   private async insert(
     trx: Kysely<DB>,
     draft: Draft,
     eligible: (address: string) => boolean,
     system = false,
-  ): Promise<string[]> {
+  ) {
     if (!draft.fresh) return [];
     const picked = selectRecipients(
       draft.candidates,
@@ -560,15 +571,14 @@ export class NotifierEngine {
       ];
     });
     if (rows.length === 0) return [];
-    const inserted = await trx
+    return trx
       .insertInto("notifications")
       .values(rows)
       .onConflict((oc) =>
         oc.columns(["address", "source_operation_id"]).doNothing(),
       )
-      .returning("address")
+      .returning(["address", "id"])
       .execute();
-    return inserted.map((row) => row.address);
   }
 
   /** The members a text mentions that it hasn't told before (once per member per text). */
@@ -633,7 +643,11 @@ export class NotifierEngine {
       await snapshot?.(trx);
       return inserted;
     });
-    this.announce(draft.workspace.id, touched);
+    this.announce(
+      draft.workspace.id,
+      touched.map((row) => row.address),
+      touched.map((row) => ({ ...row, at: draft.at })),
+    );
   }
 
   // ---- Workspace and project documents ----
@@ -1253,6 +1267,7 @@ export class NotifierEngine {
       project,
       driveId: (await this.access.driveOf(documentId)) ?? workspace.driveId,
       operationId: "",
+      at: now,
       sourceId: `sync_stuck:${documentId}:${now.toISOString().slice(0, 10)}`,
       fresh: true,
       row: SYSTEM,

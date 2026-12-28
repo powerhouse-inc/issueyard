@@ -2,6 +2,9 @@
 const ITEM = `id type createdAt readAt snoozedUntil projectId projectKey issueId issueKey issueTitle issueStatusId issueArchived planId planNumber commentId actor { kind address agentId label } payload excerpt`;
 
 export const INBOX_OPERATIONS = {
+  issueyardPushKey: `query IssueyardPushKey($workspaceId: PHID!) { issueyardPushKey(workspaceId: $workspaceId) }`,
+  issueyardSubscribe: `mutation IssueyardSubscribe($workspaceId: PHID!, $endpoint: String!, $auth: String!, $p256dh: String!, $path: String!) { issueyardSubscribe(workspaceId: $workspaceId, endpoint: $endpoint, auth: $auth, p256dh: $p256dh, path: $path) }`,
+  issueyardUnsubscribe: `mutation IssueyardUnsubscribe($workspaceId: PHID!, $endpoint: String!) { issueyardUnsubscribe(workspaceId: $workspaceId, endpoint: $endpoint) }`,
   inbox: `query Inbox($workspaceId: PHID!, $filter: InboxFilter, $first: Int!, $after: String) { inbox(workspaceId: $workspaceId, filter: $filter, first: $first, after: $after) { rows { ${ITEM} } endCursor hasMore } }`,
   inboxItem: `query InboxItem($workspaceId: PHID!, $id: ID!) { inboxItem(workspaceId: $workspaceId, id: $id) { ${ITEM} } }`,
   notifierStatus: `query NotifierStatus($workspaceId: PHID!) { notifierStatus(workspaceId: $workspaceId) { paused count error at } }`,
