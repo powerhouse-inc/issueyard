@@ -607,7 +607,7 @@ Creating a pairing code, the GitHub device flow, pasting a token and uploading f
 
 What a webhook posts ([11](11-notifications-and-dashboards.md#going-out)). Every delivery has the headers `X-Issueyard-Event` and `X-Issueyard-Delivery`; the delivery id is the same with each try. With a secret, `X-Hub-Signature-256` is `sha256=` and the HMAC-SHA256 of the body in hex, as GitHub signs.
 
-**Chat message.** The body goes by the address's host: Discord gets `{"content": …, "allowed_mentions": {"parse": []}, "flags": 4}`, Slack `{"text": …, "mrkdwn": false, …}`, and everybody else `{"text": …}` in Markdown, which Power Chat reads.
+**Chat message.** The body goes by the address's host: Discord gets `{"content": …, "allowed_mentions": {"parse": []}, "flags": 4}`, Slack `{"text": …, "mrkdwn": false, …}`, and everybody else `{"text": …}` in Markdown, which Power Chat reads. The first line is what happened. Under it stands what the issue is now: its project, status, priority, due date, assignees, labels and how many comments it has, without what the first line says already. Then come the new comments, or the beginning of the description when the issue is new, moved or assigned.
 
 **JSON.** Fields may be added; none is renamed or removed.
 
@@ -624,6 +624,9 @@ What a webhook posts ([11](11-notifications-and-dashboards.md#going-out)). Every
     "status": { "name": "Done", "category": "COMPLETED" },
     "priority": "HIGH", "dueDate": "2027-01-05",
     "assignees": [{ "name": "Bob", "handle": "bob" }],
+    "labels": ["bug"],
+    "description": "After signing in you land on the wrong page.",
+    "commentCount": 1,
     "url": "https://connect.example/d/team#/acme/issue/API-13"
   },
   "actor": { "kind": "PERSON", "name": "Ann", "handle": "ann" },
@@ -640,6 +643,7 @@ What a webhook posts ([11](11-notifications-and-dashboards.md#going-out)). Every
 - `event` is the most telling of `events`: `issue.added`, `issue.status_changed`, `issue.assigned`, `issue.commented`, `issue.priority_changed`, `issue.due_date_changed`, `issue.archived`, `issue.deleted`. Changes one person makes to an issue within a few seconds are one delivery.
 - `changes` holds `status`, `priority` and `dueDate` with `before` and `after`, and `assignees.added`. `before` is missing when the server hadn't seen the issue before.
 - `actor.kind` is `PERSON`, `AGENT`, `GITHUB`, `WEBHOOK` (an incoming one) or `ISSUEYARD`, which is an automation. No address of a wallet and no e-mail address is in it.
+- `issue.description` is its beginning, at most 500 characters and without the Markdown. `issue.commentCount` counts the comments that aren't internal.
 - `issue.key` is null for an issue without a number, `issue.url` until somebody has opened the workspace, and for a deleted issue.
 - `{"event": "test", "delivery", "at", "workspace"}` is a test, and `{"event": "left_out", "delivery", "at", "workspace", "count"}` says how many changes were over the limit.
 

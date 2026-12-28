@@ -21,6 +21,11 @@ export type News = {
     priority: string;
     dueDate: string | null;
     assignees: Person[];
+    labels: string[];
+    /** The beginning of its description, without the Markdown. */
+    description: string;
+    /** Those that everybody may read. */
+    commentCount: number;
     url: string | null;
   };
   actor: {

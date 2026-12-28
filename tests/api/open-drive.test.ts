@@ -287,7 +287,7 @@ describe("openDrive", () => {
           handle: carol.address.slice(2, 8).toLowerCase(),
           displayName: short(carol),
           joinedAt: new Date().toISOString(),
-        } as never,
+        },
         at: new Date().toISOString(),
       }),
     ]);

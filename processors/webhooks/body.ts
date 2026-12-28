@@ -41,13 +41,16 @@ function chatBody(told: Telling, host: string): object {
   const said = (to: Dialect, short = false) =>
     told.is === "news"
       ? chatText(
-          short && told.news.comments
+          short
             ? {
                 ...told.news,
-                comments: told.news.comments.map((one) => ({
-                  ...one,
-                  text: "",
-                })),
+                issue: { ...told.news.issue, description: "" },
+                ...(told.news.comments && {
+                  comments: told.news.comments.map((one) => ({
+                    ...one,
+                    text: "",
+                  })),
+                }),
               }
             : told.news,
           to,

@@ -14,15 +14,18 @@ export type ProjectState = {
   key: string;
   name: string;
   statuses: { id: string; name: string; category: string }[];
+  labels?: { id: string; name: string }[];
 };
 export type IssueState = {
   projectId: string;
   number?: number | null;
   title: string;
+  description?: string | null;
   statusId: string;
   priority: string;
   dueDate?: string | null;
   assignees: { address?: string | null; githubLogin?: string | null }[];
+  labels?: string[];
   comments: {
     id: string;
     body: string;
@@ -176,6 +179,13 @@ export function newsOf(what: {
       priority: issue?.priority ?? "NONE",
       dueDate: issue?.dueDate ?? null,
       assignees: people(assigned),
+      labels: (issue?.labels ?? []).flatMap(
+        (id) => project.labels?.find((one) => one.id === id)?.name ?? [],
+      ),
+      description: excerptOf(issue?.description ?? "", EXCERPT),
+      commentCount: (issue?.comments ?? []).filter(
+        (one) => !one.internal && !one.deletedAt && !one.redactedAt,
+      ).length,
       url: changes.deleted
         ? null
         : issueUrl(what.workspaceId, workspace.slug, key),

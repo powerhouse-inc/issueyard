@@ -95,9 +95,9 @@ type ProjectEntry { id: OID! projectId: PHID! key: String driveId: PHID! restric
 type MemberProfile {
   id: OID! address: EthereumAddress!
   handle: String!               # ^[a-z0-9][a-z0-9-]{0,38}$, unique per workspace; used by @mentions.
-                                # Assigned at join from the account's display name, else the Renown username, else the short address;
+                                # Assigned at join from the account's display name, else the name at Renown, else the short address;
                                 # a taken handle gets -2, -3, …; changed in Settings → Your profile through the `setHandle` mutation (P21)
-  displayName: String           # the account's display name, copied at join and by `setMemberName`; the Renown username before one exists
+  displayName: String           # the account's display name, copied at join and by `setMemberName`; the name at Renown before one exists
   avatarUrl: URL
   githubLogin: String githubUserId: Int
   autoWatch: Boolean            # personal auto-watch in this workspace; null = follow WorkspaceSettings.autoWatch.

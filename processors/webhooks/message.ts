@@ -1,4 +1,4 @@
-/** The line or two that a chat shows for a piece of news. */
+/** What a chat shows for a piece of news: what happened, and to what. */
 import type { News, Person } from "./news.js";
 import { oneLine, type Dialect } from "./text.js";
 
@@ -7,6 +7,8 @@ const MAX_WORD = 60;
 const MAX_PEOPLE = 5;
 const MAX_COMMENTS = 3;
 const MAX_EXCERPT = 240;
+const MAX_DESCRIPTION = 300;
+const MAX_LABELS = 5;
 
 const PRIORITIES: Record<string, string> = {
   URGENT: "Urgent",
@@ -57,19 +59,35 @@ export function chatText(news: News, to: Dialect): string {
     .map((one) => to.quote(oneLine(one.text, MAX_EXCERPT)));
   const more = (comments?.length ?? 0) - MAX_COMMENTS;
   if (more > 0) quotes.push(`and ${more} more`);
-  const lines = (...all: string[]) =>
-    [...all, ...quotes].filter(Boolean).join("\n");
-
-  if (news.added) {
-    const facts = [
-      issue.status && to.words(word(issue.status.name)),
-      PRIORITIES[issue.priority] && `${PRIORITIES[issue.priority]} priority`,
-      issue.dueDate && `Due ${day(issue.dueDate)}`,
+  // What the issue is about, where its comments don't say what is new.
+  if ((news.added || status || assigned) && !comments && issue.description)
+    quotes.push(to.quote(oneLine(issue.description, MAX_DESCRIPTION)));
+  // The rest of what it is now, without what the first line says already.
+  const facts = [
+    to.words(word(news.project.name)),
+    !status && issue.status && to.words(word(issue.status.name)),
+    !priority &&
+      PRIORITIES[issue.priority] &&
+      `${PRIORITIES[issue.priority]} priority`,
+    !dueDate && issue.dueDate && `Due ${day(issue.dueDate)}`,
+    !assigned &&
       issue.assignees.length > 0 &&
-        `Assigned to ${people(issue.assignees, to.words)}`,
-    ].filter(Boolean);
-    return lines(`${who} added ${what}`, facts.join(" · "));
-  }
+      `Assigned to ${people(issue.assignees, to.words)}`,
+    issue.labels.length > 0 &&
+      `Labels: ${issue.labels
+        .slice(0, MAX_LABELS)
+        .map((name) => to.words(word(name)))
+        .join(", ")}`,
+    !comments &&
+      issue.commentCount > 0 &&
+      (issue.commentCount === 1
+        ? "1 comment"
+        : `${issue.commentCount} comments`),
+  ].filter(Boolean);
+  const lines = (first: string) =>
+    [first, facts.join(" · "), ...quotes].join("\n");
+
+  if (news.added) return lines(`${who} added ${what}`);
 
   // One change is a sentence; several are listed.
   const changes: { alone: string; listed: string }[] = [];

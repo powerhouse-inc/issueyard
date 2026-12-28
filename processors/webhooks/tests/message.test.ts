@@ -10,7 +10,7 @@ const news = (title: string, extra: Partial<News> = {}): Telling => ({
   news: {
     at: "2026-12-01T10:00:00.000Z",
     workspace: { id: "w", name: "Acme", slug: "acme" },
-    project: { id: "p", key: "API", name: "API" },
+    project: { id: "p", key: "API", name: "The API" },
     issue: {
       id: "i",
       key: "API-13",
@@ -19,6 +19,9 @@ const news = (title: string, extra: Partial<News> = {}): Telling => ({
       priority: "NONE",
       dueDate: null,
       assignees: [],
+      labels: [],
+      description: "",
+      commentCount: 0,
       url: URL_OF,
     },
     actor: { kind: "PERSON", name: "Ann", handle: "ann" },
@@ -33,25 +36,76 @@ const body = (told: Telling, host = "chat.example") =>
   >;
 const text = (title: string) => body(news(title)).text;
 
+describe("what an issue is", () => {
+  const issue = {
+    id: "i",
+    key: "API-13",
+    title: "T",
+    status: { name: "Done", category: "COMPLETED" },
+    priority: "HIGH",
+    dueDate: "2027-01-03",
+    assignees: [{ name: "Frank", handle: "frank" }],
+    labels: ["phone", "a*b"],
+    description: "Pages end above the last line. ".repeat(20),
+    commentCount: 2,
+    url: URL_OF,
+  };
+  const about = (extra: Partial<News>) => {
+    const told = news("T", { issue, ...extra });
+    delete (told as { news: Partial<News> }).news.archived;
+    return body(told).text.split("\n");
+  };
+
+  it("stands under what happened, with the beginning of its description", () => {
+    const [first, facts, quote, ...more] = about({
+      status: {
+        before: { name: "Todo", category: "UNSTARTED" },
+        after: issue.status,
+      },
+    });
+    expect(first).toBe(
+      `**Ann** moved [API-13 T](${URL_OF}) from Todo to **Done**`,
+    );
+    expect(facts).toBe(
+      "The API · High priority · Due Jan 3, 2027 · Assigned to Frank · Labels: phone, a\\*b · 2 comments",
+    );
+    expect(quote).toMatch(/^> Pages end above the last line\. .*…$/);
+    expect(quote.length).toBeLessThanOrEqual(302);
+    expect(more).toEqual([]);
+  });
+
+  it("doesn't say twice what is new, nor its description beside a comment", () => {
+    expect(
+      about({
+        priority: { before: "LOW", after: "HIGH" },
+        comments: [{ id: "c", internal: false, text: "Now" }],
+      }).slice(1),
+    ).toEqual([
+      "The API · Done · Due Jan 3, 2027 · Assigned to Frank · Labels: phone, a\\*b",
+      "> Now",
+    ]);
+  });
+});
+
 describe("Markdown", () => {
   it("escapes what would mean something in a title", () => {
     expect(text("**Bold** `code` _x_ ~~y~~ | a\\*b")).toBe(
-      `**Ann** archived [API-13 \\*\\*Bold\\*\\* \\\`code\\\` \\_x\\_ \\~\\~y\\~\\~ \\| a\\${NOTHING}\\*b](${URL_OF})`,
+      `**Ann** archived [API-13 \\*\\*Bold\\*\\* \\\`code\\\` \\_x\\_ \\~\\~y\\~\\~ \\| a\\${NOTHING}\\*b](${URL_OF})\nThe API · Todo`,
     );
   });
 
   it("keeps the link whole, whatever the title has", () => {
     expect(text("](https://evil.example) [x")).toBe(
-      `**Ann** archived [API-13 )(https:${NOTHING}//evil.example) (x](${URL_OF})`,
+      `**Ann** archived [API-13 )(https:${NOTHING}//evil.example) (x](${URL_OF})\nThe API · Todo`,
     );
     expect(text("[Bug] a <b> & c\nd")).toBe(
-      `**Ann** archived [API-13 \\[Bug\\] a &lt;b&gt; &amp; c d](${URL_OF})`,
+      `**Ann** archived [API-13 \\[Bug\\] a &lt;b&gt; &amp; c d](${URL_OF})\nThe API · Todo`,
     );
   });
 
   it("mentions nobody", () => {
     expect(text("@everyone <!channel> @here ann@example.com")).toBe(
-      `**Ann** archived [API-13 @${NOTHING}everyone &lt;!channel&gt; @${NOTHING}here ann@example.com](${URL_OF})`,
+      `**Ann** archived [API-13 @${NOTHING}everyone &lt;!channel&gt; @${NOTHING}here ann@example.com](${URL_OF})\nThe API · Todo`,
     );
   });
 
@@ -69,7 +123,7 @@ describe("Markdown", () => {
     });
     delete (told as { news: Partial<News> }).news.archived;
     expect(body(told).text).toBe(
-      `\\*Ann\\* @${NOTHING}here commented on [API-13 T](${URL_OF})\n> ${NOTHING}# See https://a.example/x_y?z=1&b=2 and \\*this\\* @${NOTHING}bob`,
+      `\\*Ann\\* @${NOTHING}here commented on [API-13 T](${URL_OF})\nThe API · Todo\n> ${NOTHING}# See https://a.example/x_y?z=1&b=2 and \\*this\\* @${NOTHING}bob`,
     );
   });
 
@@ -81,7 +135,7 @@ describe("Markdown", () => {
 describe("Discord", () => {
   it("gets its own body, in which nothing notifies", () => {
     expect(body(news("<@123> @everyone"), "discord.com")).toEqual({
-      content: `**Ann** archived [API-13 \\<@${NOTHING}123\\> @${NOTHING}everyone](${URL_OF})`,
+      content: `**Ann** archived [API-13 \\<@${NOTHING}123\\> @${NOTHING}everyone](${URL_OF})\nThe API · Todo`,
       allowed_mentions: { parse: [] },
       flags: 4,
     });
@@ -117,7 +171,7 @@ describe("Slack", () => {
         "hooks.slack.com",
       ),
     ).toEqual({
-      text: `Ann archived <${URL_OF}|API-13 *a* &lt;!channel&gt; | &amp; &lt;https://evil.example|x&gt;>`,
+      text: `Ann archived <${URL_OF}|API-13 *a* &lt;!channel&gt; | &amp; &lt;https://evil.example|x&gt;>\nThe API · Todo`,
       mrkdwn: false,
       unfurl_links: false,
       unfurl_media: false,

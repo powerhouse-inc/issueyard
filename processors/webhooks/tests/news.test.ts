@@ -30,6 +30,14 @@ afterEach(() => w.end());
 
 const link = (title = "Fix login redirect", number = 13) =>
   `[API-${number} ${title}](https://issues.example/acme/issue/API-${number})`;
+/** What happened, without the line that says what the issue is now. */
+const happened = () =>
+  w.service.texts().map((text) => {
+    const [first, facts, ...more] = text.split("\n");
+    // One that is gone has no such line, nor has what was left out.
+    if (facts !== undefined) expect(facts).toMatch(/^API( · |$)/);
+    return [first, ...more].join("\n");
+  });
 const RESTRICTED = { allProjects: false, projectIds: [PROJECT] };
 
 describe("messages", () => {
@@ -39,13 +47,14 @@ describe("messages", () => {
       priority: "HIGH",
       dueDate: "2027-01-05",
       assignees: [{ address: BOB }],
+      description: "After **signing in**\n\n- you land on the wrong page",
     });
     await w.pass(1_000);
     expect(w.service.received).toEqual([]);
     await w.pass();
     await w.pass(60_000);
     expect(w.service.texts()).toEqual([
-      `**Alice** added ${link()}\nTodo · High priority · Due Jan 5, 2027 · Assigned to Bob`,
+      `**Alice** added ${link()}\nAPI · Todo · High priority · Due Jan 5, 2027 · Assigned to Bob\n> After signing in you land on the wrong page`,
     ]);
   });
 
@@ -71,7 +80,9 @@ describe("messages", () => {
     await w.pass(20_000);
     expect(w.service.received).toEqual([]);
     await w.pass(12_000);
-    expect(w.service.texts()).toEqual(["**Alice** added **No number**\nTodo"]);
+    expect(w.service.texts()).toEqual([
+      "**Alice** added **No number**\nAPI · Todo",
+    ]);
   });
 
   it("writes one line for each kind of change", async () => {
@@ -97,7 +108,7 @@ describe("messages", () => {
     await w.pass();
     await w.issue(issue.archive({ at: AT }), ALICE);
     await w.pass();
-    expect(w.service.texts()).toEqual([
+    expect(happened()).toEqual([
       `**Alice** moved ${link()} from Todo to **In Progress**`,
       `**Alice** assigned ${link()} to **Bob**`,
       `**Alice** assigned ${link()} to themselves`,
@@ -133,7 +144,7 @@ describe("messages", () => {
     await w.pass();
     await byBot(issue.setPriority({ priority: "HIGH", at: AT }));
     await w.pass();
-    const texts = w.service.texts();
+    const texts = happened();
     expect(texts[0]).toMatch(/^\*\*Alice, through the bot Helper\*\* added /);
     expect(texts.slice(1)).toEqual([
       `**Bob, through the bot Helper** commented on ${link()}\n> Any news?`,
@@ -158,7 +169,7 @@ describe("messages", () => {
     await w.comment("c-2", "Done soon", BOB);
     expect(w.service.received).toEqual([]);
     await w.pass();
-    expect(w.service.texts()).toEqual([
+    expect(happened()).toEqual([
       `**Alice** updated ${link()}: status Todo → **Done**, assigned to **Bob**, priority **High**`,
       `**Bob** wrote 2 comments on ${link()}\n> On it\n> Done soon`,
     ]);
@@ -200,7 +211,7 @@ describe("messages", () => {
     expect(w.service.received).toEqual([]);
     await w.status("done");
     await w.pass();
-    expect(w.service.texts()).toEqual([
+    expect(happened()).toEqual([
       `**Alice** moved ${link()} from In Progress to **Done**`,
     ]);
   });
@@ -240,9 +251,7 @@ describe("messages", () => {
       },
     });
     await w.pass();
-    expect(w.service.texts()).toEqual([
-      "**API-13 Fix login redirect** was deleted",
-    ]);
+    expect(happened()).toEqual(["**API-13 Fix login redirect** was deleted"]);
   });
 
   it("leaves internal comments out unless they are ticked", async () => {
@@ -255,7 +264,7 @@ describe("messages", () => {
     await updateWebhook(WORKSPACE, id, { internalComments: true }, ALICE);
     await w.comment("c-2", "Still angry", BOB, { internal: true });
     await w.pass();
-    expect(w.service.texts()).toEqual([
+    expect(happened()).toEqual([
       `**Bob** wrote an internal comment on ${link()}\n> Still angry`,
     ]);
   });
@@ -329,8 +338,8 @@ describe("nothing old and nothing twice", () => {
     await bring("2024-05-01T00:00:00.000Z");
     expect(w.service.received).toEqual([]);
     await bring(clock.iso());
-    expect(w.service.texts()).toEqual([
-      `**octo on GitHub** added ${link(undefined, 14)}\nTodo`,
+    expect(happened()).toEqual([
+      `**octo on GitHub** added ${link(undefined, 14)}`,
     ]);
     const say = (id: string, at: string) =>
       w.issue(
@@ -354,7 +363,7 @@ describe("nothing old and nothing twice", () => {
     expect(w.service.received).toHaveLength(1);
     await say("g-2", clock.iso());
     await w.pass();
-    expect(w.service.texts()[1]).toBe(
+    expect(happened()[1]).toBe(
       `**octo on GitHub** commented on ${link(undefined, 14)}\n> From GitHub`,
     );
   });
@@ -378,7 +387,7 @@ describe("nothing old and nothing twice", () => {
     await w.pass();
     expect(w.service.received).toHaveLength(30);
     await w.pass(61_000);
-    expect(w.service.texts().slice(30)).toEqual([
+    expect(happened().slice(30)).toEqual([
       "12 more changes aren't shown, because there were too many at once.",
     ]);
     await w.status("done");
