@@ -12,14 +12,16 @@
    keeps its own theme (12 §2.1). A token whose dark value is the same
    formula, such as --iy-rail, is set on :root only. */
 :root {
+  --iy-field: oklch(1 0 0);
+  --iy-field-edge: oklch(0.58 0 0);
   --iy-destructive-text: var(--destructive);
   --iy-rail: color-mix(in oklab, var(--background) 55%, var(--sidebar));
-  --iy-kanban-column: oklch(0.945 0 0);
-  --iy-kanban-column-raised: oklch(0.958 0 0);
-  --iy-kanban-card: oklch(0.972 0 0);
-  --iy-kanban-card-hover: oklch(0.995 0 0);
+  --iy-kanban-column: oklch(0.962 0 0);
+  --iy-kanban-column-raised: oklch(0.974 0 0);
+  --iy-kanban-card: oklch(1 0 0);
+  --iy-kanban-card-hover: oklch(0.955 0 0);
   --iy-kanban-card-blocked: oklch(0.968 0.013 15);
-  --iy-kanban-card-blocked-hover: oklch(0.984 0.008 15);
+  --iy-kanban-card-blocked-hover: oklch(0.94 0.018 15);
   --iy-kanban-card-selected: oklch(0.925 0.04 265);
   --iy-row-blocked: oklch(0.978 0.01 15);
   --iy-row-blocked-hover: oklch(0.963 0.014 15);
@@ -28,9 +30,9 @@
     var(--destructive) 9%,
     var(--iy-kanban-card)
   );
-  --iy-priority-urgent: #f2683c;
-  --iy-priority-high: #f97316;
-  --iy-priority-medium: #eab308;
+  --iy-priority-urgent: #bd361a;
+  --iy-priority-high: #ae500e;
+  --iy-priority-medium: #906400;
   --iy-priority-low: #6b7280;
   --iy-priority-none: var(--muted-foreground);
   --iy-health-on-track: oklch(0.56 0.14 150);
@@ -51,13 +53,15 @@
 }
 
 :root.dark {
+  --iy-field: var(--background);
+  --iy-field-edge: oklch(0.64 0 0);
   --iy-destructive-text: oklch(0.82 0.13 20);
   --iy-kanban-column: oklch(0.16 0 0);
   --iy-kanban-column-raised: oklch(0.19 0 0);
-  --iy-kanban-card: oklch(0.215 0 0);
-  --iy-kanban-card-hover: oklch(0.25 0 0);
-  --iy-kanban-card-blocked: oklch(0.215 0.03 10);
-  --iy-kanban-card-blocked-hover: oklch(0.25 0.034 10);
+  --iy-kanban-card: oklch(0.255 0 0);
+  --iy-kanban-card-hover: oklch(0.31 0 0);
+  --iy-kanban-card-blocked: oklch(0.255 0.03 10);
+  --iy-kanban-card-blocked-hover: oklch(0.31 0.034 10);
   --iy-kanban-card-selected: oklch(0.31 0.07 266);
   --iy-row-blocked: oklch(0.2 0.024 10);
   --iy-row-blocked-hover: oklch(0.235 0.03 10);
@@ -66,6 +70,9 @@
     var(--destructive) 12%,
     var(--iy-kanban-card)
   );
+  --iy-priority-urgent: #ff805c;
+  --iy-priority-high: #f97316;
+  --iy-priority-medium: #eab308;
   --iy-priority-low: #9ca3af;
   --iy-health-on-track: oklch(0.76 0.16 150);
   --iy-agent-sheen: oklch(1 0 0 / 20%);
@@ -83,6 +90,8 @@
 }
 
 @theme inline {
+  --color-field: var(--iy-field);
+  --color-field-edge: var(--iy-field-edge);
   --color-destructive-text: var(--iy-destructive-text);
   --color-rail: var(--iy-rail);
   --color-kanban-column: var(--iy-kanban-column);
@@ -469,17 +478,259 @@
   }
 }
 
-/* Stock Connect's light muted text loses contrast on board columns. */
+/* Both the drive and portalContainer() have this scope. Rebind aliases here
+   because var() references on :root resolve before inheritance. */
+.iy-app {
+  --input: var(--iy-field-edge);
+  --iy-priority-none: var(--muted-foreground);
+  --iy-health-at-risk: var(--warning);
+  --iy-health-off-track: var(--destructive);
+  --sidebar-ring: var(--ring);
+  --sidebar-accent: var(--accent);
+}
 :root:not(.dark) .iy-app {
-  --muted-foreground: oklch(0.52 0 0);
+  --iy-field: oklch(1 0 0);
+  --muted-foreground: oklch(0.45 0 0);
   --sidebar-foreground: oklch(0.18 0 0);
+  --accent: oklch(0.925 0 0);
+  --ring: oklch(0.49 0.15 255);
+  --warning: oklch(0.46 0.1 65);
+  --destructive: oklch(0.48 0.18 27);
+  --iy-destructive-text: var(--destructive);
+  --iy-mark-lightness: 0.54;
+}
+:root.dark .iy-app {
+  --iy-field: var(--background);
+  --muted-foreground: oklch(0.88 0 0);
+  --accent: oklch(0.32 0 0);
+  --ring: oklch(0.79 0.11 245);
+  --warning: oklch(0.82 0.14 80);
+  --destructive: var(--iy-destructive-text);
+  --iy-mark-lightness: 0.76;
+}
+
+/* The package build marks utilities important, including bg-transparent
+   and outline-none. Keep these shared states above the individual utilities. */
+.iy-app {
+  &
+    :is(
+      input:not(
+        [type="hidden"],
+        [type="file"],
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"],
+        .sr-only
+      ),
+      textarea,
+      select,
+      [data-slot="select-trigger"],
+      [contenteditable="true"][role="textbox"]
+    ) {
+    border: 1px solid var(--input) !important;
+    background-color: var(--iy-field) !important;
+    color: var(--foreground) !important;
+    &:enabled:hover,
+    &[contenteditable]:hover {
+      border-color: var(--foreground) !important;
+    }
+    &:focus {
+      border-color: var(--ring) !important;
+    }
+    &[aria-invalid="true"] {
+      border-color: var(--destructive) !important;
+    }
+    &::placeholder {
+      color: var(--muted-foreground) !important;
+      opacity: 1;
+    }
+  }
+  & [data-slot="command-input"] {
+    padding-inline: 0.5rem !important;
+    padding-block: 0 !important;
+    max-height: 100%;
+  }
+  &
+    :is([data-slot="command-input-wrapper"], [data-slot="select-trigger"])
+    > svg {
+    opacity: 1 !important;
+    color: var(--muted-foreground) !important;
+  }
+  & :is([data-slot="dialog-close"], [data-slot="sheet-close"]) {
+    opacity: 1 !important;
+    color: var(--muted-foreground) !important;
+    &:hover {
+      color: var(--foreground) !important;
+    }
+  }
+  & .iy-property-row:enabled {
+    background-color: var(--muted) !important;
+    cursor: pointer;
+    &:is(:hover, [aria-expanded="true"]) {
+      background-color: var(--accent) !important;
+      box-shadow: inset 0 0 0 1px var(--input) !important;
+    }
+  }
+  & .iy-property:enabled {
+    background-color: var(--muted) !important;
+    box-shadow: inset 0 0 0 1px var(--input) !important;
+    cursor: pointer;
+    &:is(:hover, [aria-expanded="true"]) {
+      background-color: var(--accent) !important;
+      box-shadow: inset 0 0 0 1px var(--foreground) !important;
+    }
+  }
+  &
+    :is([data-slot="checkbox"], [data-slot="radio-group-item"]):not(
+      [data-state="checked"]
+    ) {
+    background-color: var(--iy-field) !important;
+  }
+  & [data-slot="switch"][data-state="unchecked"] {
+    background-color: var(--input) !important;
+    & > [data-slot="switch-thumb"] {
+      background-color: var(--background) !important;
+    }
+  }
+  & [data-slot="button"][data-variant="outline"]:enabled {
+    background-color: transparent !important;
+    border-color: var(--border) !important;
+    &:hover {
+      background-color: var(--accent) !important;
+      border-color: var(--input) !important;
+    }
+  }
+  & [data-slot="button"][data-variant="secondary"]:enabled {
+    box-shadow: inset 0 0 0 1px var(--input) !important;
+    &:hover {
+      background-color: var(--accent) !important;
+    }
+  }
+  &
+    :is(
+      [data-slot="button"][data-variant="destructive"],
+      [data-slot="badge"].bg-destructive
+    ) {
+    background-color: var(--destructive) !important;
+    color: var(--primary-foreground) !important;
+  }
+  &
+    :is(
+      [role="tab"][aria-selected="true"],
+      [role="radiogroup"]
+        [role="radio"][aria-checked="true"]:not([data-slot="radio-group-item"])
+    ) {
+    background-color: var(--primary) !important;
+    color: var(--primary-foreground) !important;
+    border-color: transparent !important;
+    & :is(button, a, span, svg) {
+      color: inherit !important;
+    }
+    & button:hover {
+      background-color: color-mix(
+        in oklab,
+        var(--primary-foreground) 15%,
+        var(--primary)
+      ) !important;
+    }
+  }
+  &
+    :is(
+      [data-slot="sidebar-menu-button"][data-active="true"],
+      [data-slot="sidebar-menu-sub-button"][data-active="true"],
+      [data-slot="inbox-page"] [role="listitem"][aria-selected="true"]
+    ) {
+    box-shadow: inset 2px 0 0 var(--primary) !important;
+  }
+  &
+    :is(
+      :disabled,
+      [aria-disabled="true"],
+      [data-disabled]:not([data-disabled="false"]),
+      label:has(+ :disabled),
+      :disabled + label
+    ):not(.sr-only) {
+    opacity: 1 !important;
+    cursor: not-allowed;
+  }
+  &
+    :is(
+      button:disabled:not(.iy-property-row),
+      input:disabled,
+      textarea:disabled,
+      select:disabled,
+      [data-slot="select-trigger"]:disabled,
+      [role^="menuitem"][data-disabled],
+      [data-slot="command-item"][data-disabled="true"]
+    ):not(.sr-only, .iy-property) {
+    &:not([role="switch"], [role="checkbox"], [role="radio"]) {
+      color: var(--muted-foreground) !important;
+      background-color: var(--muted) !important;
+      border-color: var(--border) !important;
+      box-shadow: inset 0 0 0 1px var(--border) !important;
+    }
+  }
+  &
+    :is(
+      [data-slot="switch"],
+      [data-slot="checkbox"],
+      [data-slot="radio-group-item"]
+    ):disabled {
+    background-color: var(--muted) !important;
+    border-color: var(--border) !important;
+    & > [data-slot="switch-thumb"] {
+      background-color: var(--muted-foreground) !important;
+    }
+  }
+  & :focus-visible:not(.sr-only),
+  & [contenteditable="true"]:focus {
+    outline: 2px solid var(--ring) !important;
+    outline-offset: 1px !important;
+  }
+  &
+    :is(
+      [data-slot="command-item"][data-selected="true"],
+      [data-highlighted][role^="menuitem"]
+    ) {
+    outline: 1px solid var(--input) !important;
+    outline-offset: -1px;
+  }
+  & .bg-kanban-column {
+    box-shadow: inset 0 0 0 1px var(--border) !important;
+  }
+  & svg[data-category] {
+    color: oklch(
+      from var(--status-color) var(--iy-mark-lightness) min(c, 0.15) h
+    ) !important;
+  }
+  & .iy-issue-chip[data-issue-ref]::before {
+    background-color: oklch(
+      from var(--iy-status-color, var(--muted-foreground))
+        var(--iy-mark-lightness) min(c, 0.15) h
+    );
+  }
+  & .iy-label-dot {
+    outline: 1px solid var(--input);
+  }
+}
+@media (forced-colors: active) {
+  .iy-app
+    :is(
+      .iy-property:enabled,
+      .iy-property-row:enabled,
+      .bg-kanban-card,
+      [aria-selected="true"]
+    ) {
+    outline: 1px solid ButtonText !important;
+  }
+  .iy-app :focus-visible {
+    outline-color: Highlight !important;
+  }
 }
 
 /* The unchecked track and checkbox outline use the host's input color,
    which is nearly the same as the light background. */
-:root:not(.dark) .iy-app :is([data-slot="checkbox"], [data-slot="switch"]) {
-  --input: oklch(0.6 0 0);
-}
 
 @media (pointer: coarse) {
   .iy-app button:not([role="checkbox"]):not([role="switch"]),

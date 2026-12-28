@@ -257,7 +257,8 @@ function Bar(props: {
           className={cn(
             "absolute flex touch-none items-center overflow-hidden rounded-sm bg-muted px-2",
             row.state === "ACTIVE" && "ring-1 ring-ring",
-            row.state === "COMPLETED" && "opacity-60",
+            row.state === "COMPLETED" &&
+              "outline-1 outline-dashed outline-field-edge",
             row.state === "UPCOMING" && "cursor-grab",
           )}
           style={{

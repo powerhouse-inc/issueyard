@@ -740,7 +740,7 @@ function AddRepositoryDialog(props: {
               </p>
             )}
             {large && confirmLarge && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-destructive-text">
                 {t("github.add.large", {
                   count: preview.openGitHubIssues ?? 0,
                 })}

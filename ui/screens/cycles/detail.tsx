@@ -242,7 +242,7 @@ export function CycleDetail(props: {
                 <Button
                   key={value}
                   size="sm"
-                  variant={measure === value ? "secondary" : "ghost"}
+                  variant={measure === value ? "default" : "ghost"}
                   aria-pressed={measure === value}
                   onClick={() => setMeasure(value)}
                 >

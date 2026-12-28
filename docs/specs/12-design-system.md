@@ -20,6 +20,8 @@ The register is a calm, dense, monochrome product UI, in the style of Linear, Ve
 | Radius | Base 10 px; the scale grows with element size; padding is never smaller than the radius. |
 | Neutral surfaces | Grayscale with no hue. The page is never pure white or pure black. Color appears only for meaning: status, priority, labels, health, errors, selection. |
 
+In a drive, text (including placeholders and disabled labels) needs 4.5:1 and meaningful icons, keyboard focus and resting field edges need 3:1 against adjacent surfaces in both themes. Editable fields have a white/recessed fill (`field`) and clear edge (`field-edge`), a stronger hover edge and a solid focus outline; disabled controls use a calm `muted` fill with `muted-foreground` text and a hairline `border`. Chosen tabs and segmented controls use `primary` with `primary-foreground`. Editable property pills keep their outline on touch. Selected cards have an inset ring and the drag source a dashed outline.
+
 ## 2. Implementation in Powerhouse
 
 Issueyard runs as our own Connect host ([architecture](02-architecture.md#hosts)). The `connect` host selects `ui/routes/` with `runner.routes`; `ui/routes/_app.tsx` is the shell, importing only from `@powerhousedao/connect/layout` so the generic plugin's UI never loads, and our pages and Connect overrides live in `ui/routes/_app/`. The `generic` plugin is left out of the host, which drops its drive chrome and lets core modals take our `modalFrame`. `hosts/connect/routes/` stays empty, because `ph build` offers every non-override file in it to other Connects. Connect's root (`__root.tsx`) can't be overridden: it renders the page, the title and the loading shell. Connect has two sign-in gates. The drive route has one, which our `_app/d/$driveSlug` override replaces. Core's root has the other: when the Switchboard refuses the caller (401 or 403), the root shows core's "Sign in to continue" card in place of every route, ours included. The desktop Switchboard refuses anonymous callers from M0, but the card shows only when the app's own backend refuses the caller, and the desktop's backend is Connect's worker reactor, so a signed-out desktop shows our `/onboarding` (Q33). Our tokens style that root, its gate and core's modals too.
@@ -36,7 +38,7 @@ There is one Tailwind v4 build per page. It is made from two files.
 | `ui/components/` | Yes | shadcn components, kept as the CLI generates them except for the import rewrite the Powerhouse docs require (relative paths that end in `.js`; the project has no `@/` alias), which `node ui/components/shadcn-imports.mjs` applies after every `shadcn add`. The CLI writes into a literal `@/ui/` folder; the script moves the files into `ui/`, splits inline `type` imports, and imports Radix from the `@radix-ui/react-*` packages the design system uses instead of the CLI's `radix-ui`. Lint skips `ui/components/ui/` and `ui/hooks/`, the CLI's output. Theming happens through tokens and the global `[data-slot=…]` rules, so components can be re-added without merging. |
 | `ui/shell/`, `ui/screens/` | Yes | Our shell parts (sidebar, header, side panel, banners, command palette) and screen components. Route files stay thin and render these. |
 
-Why two files: package tokens are namespaced so that a stock Connect that loads our package is not re-themed; the shadcn names (`--background`, `--primary`, …) are Connect's own theme and are only set in our host file.
+Why two files: package tokens are namespaced so that a stock Connect that loads our package is not re-themed; the drive app overrides Connect’s semantic colors only inside its two `.iy-app` containers.
 
 Rules:
 
@@ -114,21 +116,23 @@ Connect self-hosts Inter through `@fontsource-variable/inter`, renamed "Inter". 
 
 | Token | Tailwind color | Light | Dark | Use |
 |---|---|---|---|---|
+| `--iy-field` | `field` | `oklch(1 0 0)` | `var(--background)` | Editable field fill (white in light, recessed in dark) |
+| `--iy-field-edge` | `field-edge` | `oklch(0.58 0 0)` | `oklch(0.64 0 0)` | Field and control boundaries |
 | `--iy-destructive-text` | `destructive-text` | `var(--destructive)` | `oklch(0.82 0.13 20)` | Small red text: overdue date, error counts |
 | `--iy-rail` | `rail` | `color-mix(in oklab, var(--background) 55%, var(--sidebar))` | same formula | Secondary column: plan comment rail, inbox list |
-| `--iy-kanban-column` | `kanban-column` | `oklch(0.945 0 0)` | `oklch(0.16 0 0)` | Board column |
-| `--iy-kanban-column-raised` | `kanban-column-raised` | `oklch(0.958 0 0)` | `oklch(0.19 0 0)` | Pinned column (Later, [06](06-views-and-navigation.md#later)) |
-| `--iy-kanban-card` | `kanban-card` | `oklch(0.972 0 0)` | `oklch(0.215 0 0)` | Card |
-| `--iy-kanban-card-hover` | `kanban-card-hover` | `oklch(0.995 0 0)` | `oklch(0.25 0 0)` | Card hover (background only, never the border) |
-| `--iy-kanban-card-blocked` | `kanban-card-blocked` | `oklch(0.968 0.013 15)` | `oklch(0.215 0.03 10)` | Card of an issue blocked by an open issue (rose, same lightness) |
-| `--iy-kanban-card-blocked-hover` | `kanban-card-blocked-hover` | `oklch(0.984 0.008 15)` | `oklch(0.25 0.034 10)` | |
+| `--iy-kanban-column` | `kanban-column` | `oklch(0.962 0 0)` | `oklch(0.16 0 0)` | Board column |
+| `--iy-kanban-column-raised` | `kanban-column-raised` | `oklch(0.974 0 0)` | `oklch(0.19 0 0)` | Pinned column (Later, [06](06-views-and-navigation.md#later)) |
+| `--iy-kanban-card` | `kanban-card` | `oklch(1 0 0)` | `oklch(0.255 0 0)` | Card |
+| `--iy-kanban-card-hover` | `kanban-card-hover` | `oklch(0.955 0 0)` | `oklch(0.31 0 0)` | Card hover (background only, never the border) |
+| `--iy-kanban-card-blocked` | `kanban-card-blocked` | `oklch(0.968 0.013 15)` | `oklch(0.255 0.03 10)` | Card of an issue blocked by an open issue (rose, same lightness) |
+| `--iy-kanban-card-blocked-hover` | `kanban-card-blocked-hover` | `oklch(0.94 0.018 15)` | `oklch(0.31 0.034 10)` | |
 | `--iy-kanban-card-selected` | `kanban-card-selected` | `oklch(0.925 0.04 265)` | `oklch(0.31 0.07 266)` | Multi-selected card or row (blue tint); overrides hover |
 | `--iy-row-blocked` | `row-blocked` | `oklch(0.978 0.01 15)` | `oklch(0.2 0.024 10)` | Blocked table row |
 | `--iy-row-blocked-hover` | `row-blocked-hover` | `oklch(0.963 0.014 15)` | `oklch(0.235 0.03 10)` | |
 | `--iy-overdue` | `overdue` | `color-mix(in oklab, var(--destructive) 9%, var(--iy-kanban-card))` | same with 12% | Overdue date pill fill |
-| `--iy-priority-urgent` | `priority-urgent` | `#f2683c` | `#f2683c` | |
-| `--iy-priority-high` | `priority-high` | `#f97316` | `#f97316` | |
-| `--iy-priority-medium` | `priority-medium` | `#eab308` | `#eab308` | |
+| `--iy-priority-urgent` | `priority-urgent` | `#bd361a` | `#ff805c` | |
+| `--iy-priority-high` | `priority-high` | `#ae500e` | `#f97316` | |
+| `--iy-priority-medium` | `priority-medium` | `#906400` | `#eab308` | |
 | `--iy-priority-low` | `priority-low` | `#6b7280` | `#9ca3af` | |
 | `--iy-priority-none` | `priority-none` | `var(--muted-foreground)` | same | Ours |
 | `--iy-health-on-track` | `health-on-track` | `oklch(0.56 0.14 150)` | `oklch(0.76 0.16 150)` | Ours. Health dot and meter: on track |
@@ -138,7 +142,7 @@ Connect self-hosts Inter through `@fontsource-variable/inter`, renamed "Inter". 
 
 ### 3.3 Status, priority and label colors
 
-Status colors are data on each `Status` ([domain model](03-domain-model.md#project-issueyardproject)), used as stored in both themes. The seeded defaults are defined in [03](03-domain-model.md#project-issueyardproject) and repeated here for the designer:
+Status colors are data on each `Status` ([domain model](03-domain-model.md#project-issueyardproject)), stored unchanged. In a drive the icon limits lightness and chroma for contrast. The seeded defaults are defined in [03](03-domain-model.md#project-issueyardproject) and repeated here for the designer:
 
 | Status | Category | Color |
 |---|---|---|
@@ -150,7 +154,7 @@ Status colors are data on each `Status` ([domain model](03-domain-model.md#proje
 | Canceled | CANCELED | `#ef4444` |
 
 - **Status icon** (14 px circle in the status color): dashed outline for BACKLOG, plain outline for UNSTARTED, half-filled for STARTED, filled with a check for COMPLETED, filled with a cross for CANCELED.
-- **Priority icon** (14 px): three ascending bars, filled 1, 2 or 3 for low, medium and high in the priority color; urgent is a filled rounded square with `!` in `priority-urgent`; none is three bars in `priority-none` at 40% opacity.
+- **Priority icon** (14 px): three ascending bars, filled 1, 2 or 3 for low, medium and high in the priority color; urgent is a filled rounded square with `!` in `priority-urgent`; none is three empty ascending bars in `priority-none`.
 - **Labels** render as a 6 px dot in the label color plus the name, on a `muted` pill. Label and status colors are never used as text color.
 - **Health** ([09](09-planning.md#progress-and-health)) has three colors, `health-on-track`, `health-at-risk` and `health-off-track`. A health badge is an 8 px dot in the health color plus the words "On track", "At risk" or "Off track" in `foreground`, with no fill. "No health" is a `muted-foreground` ring and text. The colors are used for the dot, the fill of the initiative's timeline meter and the caption mark of a burn-up, never as text color.
 
@@ -395,7 +399,7 @@ All issue views share the view row (tabs left: "All" plus saved views and `+`; F
 **Board.** Columns on `kanban-column`, `rounded-md`, `p-2`, scrolling horizontally on the page background.
 
 - Column header (`mb-2 ps-1`): status icon, status name (`text-sm font-medium`), count (`text-xs muted tabular-nums`). On hover or focus: `+` (new issue in this status) and a `⋯` menu with Collapse, Hide and Select all ([06](06-views-and-navigation.md#board)). A collapsed column is 40 px with its name in vertical text. Later ([06](06-views-and-navigation.md#later)): a pinned column is sticky at the start, on `kanban-column-raised` with `elevation-pinned-column`.
-- Card anatomy (`kanban-card`, `p-3`, `rounded-md`, no border, no shadow; hover changes the background in 120 ms):
+- Card anatomy (`kanban-card`, `p-3`, `rounded-md`, no border, soft shadow in the drive app, hover changes the background in 120 ms):
 
 ```text
 ┌──────────────────────────────────────────┐
@@ -403,7 +407,7 @@ All issue views share the view row (tabs left: "All" plus saved views and `+`; F
 │ Fix label sync when the repository is    │  title, text-sm leading-snug, 2-line clamp
 │ archived                                 │
 │ [3d] [Dec 4] [• bug] [P1 Ready] [PR #12] │  meta pills, min-height 22px, wrap
-│ Updated 2h ago               (bot)(A)(B) │  text-[11px] muted at 70%; agent + assignee avatars, 20px, overlapping 6px
+│ Updated 2h ago               (bot)(A)(B) │  text-xs muted at full opacity; agent + assignee avatars, 20px, overlapping 6px
 └──────────────────────────────────────────┘
 ```
 
@@ -418,7 +422,7 @@ All issue views share the view row (tabs left: "All" plus saved views and `+`; F
 
 ### 5.2 New-issue dialog
 
-640 px dialog (`elevation-modal`, `rounded-lg`, `p-6`). Header: "New issue", a project pill (picker), and an origin crumb when relevant ("Sub-issue of IY-12"). Title input (`text-lg font-semibold`, no border). Description editor (`.iy-md`). Pill row (`mt-4`, wrap, `gap-2`): Status, Priority, Assignees, Labels, Cycle, Initiative, Estimate, Start, Due, Parent; unset pills are `ghost` with a muted label. Footer with a hairline above (`mt-4 pt-3`): Attach (ghost) at the start, "Create issue" (`primary`) at the end. An Expand control makes it full screen. Dropping a file anywhere shows a full-dialog drop overlay. Fields and defaults: [05-issues.md](05-issues.md).
+640 px dialog (`elevation-modal`, `rounded-lg`, `p-6`). Header: "New issue", a project pill (picker), and an origin crumb when relevant ("Sub-issue of IY-12"). Title input (`text-lg font-semibold`, field edge). Description editor (`.iy-md`). Pill row (`mt-4`, wrap, `gap-2`): Status, Priority, Assignees, Labels, Cycle, Initiative, Estimate, Start, Due, Parent; unset pills are outlined with a muted label. Footer with a hairline above (`mt-4 pt-3`): Attach (ghost) at the start, "Create issue" (`primary`) at the end. An Expand control makes it full screen. Dropping a file anywhere shows a full-dialog drop overlay. Fields and defaults: [05-issues.md](05-issues.md).
 
 With no open project the dialog replaces that form with an empty state (§4.5): "Create your first project", "Every issue belongs to a project.", and, for an owner or admin, Create project. That button opens the create-project dialog over this one. Once the project exists, the draft returns with that project and its default status, and a title already saved in the draft stays. Any other role sees "Ask a workspace admin to create a project." and no button.
 
@@ -432,7 +436,7 @@ One content component in three containers. The order of the body and the propert
 - **GitHub line** (linked issues): mark, `owner/repo#123`, GitHub issue state pill, sync state in `text-xs muted`.
 - **Description:** `.iy-md`.
 - **Add bar:** ghost `sm` buttons.
-- **Properties:** full page from 1280 px: rows of a `text-xs muted` label (96 px) and a ghost value control. Panel and narrow page: one wrapping row of pills.
+- **Properties:** full page from 1280 px: rows of a `text-xs muted` label (96 px) and a filled editable value or plain read-only text. Panel and narrow page: one wrapping row of pills.
 - **Sections:** each a `text-sm font-medium` heading with a count and a `+`, no box. Plan rows show `P1`, title, Draft or Ready pill, open comment count and updated by; sub-issues show a progress bar; link rows end with a state pill.
 - **GitHub section** (linked issues): the GitHub issue line again with Refresh and Open on GitHub, then the GitHub tab ([08](08-github-sync.md#issue-detail)).
 - **Status history:** a section like the others; bar segments and lanes in the status colors ([11](11-notifications-and-dashboards.md#status-history-on-an-issue)).
@@ -451,7 +455,7 @@ Full page inside the shell, two columns. Header row: breadcrumb `IY-42 › P1`, 
   - Label column 256 px on `background`: cycle name (`text-sm`, truncated). Rows are 40 px, group headings 32 px.
   - Track: 12 px per day, month labels in a sticky header (`text-xs muted`), day hairlines at 50% `border`, weekends on `muted` at 40%, today as a 1 px `primary` line. The track opens centered on today and scrolls horizontally.
   - Bar: `rounded-sm`, 28 px tall, on `muted`, with the progress share filled from the start edge in `foreground` at 20%. Inside, when the bar is at least 96 px wide: the name (`text-sm font-medium`), then the range and `18 / 29` in `text-xs muted-foreground tabular-nums`. A narrower bar shows them in a tooltip.
-  - States: the active bar has a 1 px `ring` outline; completed bars are at 60% opacity and don't drag; an upcoming bar shows a grab cursor and 6 px resize zones at both edges, an active bar at its end edge only. A drop that would overlap animates back in 150 ms.
+  - States: the active bar has a 1 px `ring` outline; completed bars have a dashed outline and don't drag; an upcoming bar shows a grab cursor and 6 px resize zones at both edges, an active bar at its end edge only. A drop that would overlap animates back in 150 ms.
 - **Detail:** header with name (`text-xl font-semibold`), state badge, date range and length, days left, goal (`text-sm muted`), progress (`text-sm`, "62% · 18 of 29 issues"), and an actions menu (Edit, Transfer N issues, Finish, Start next, Delete). Tabs: Issues (the view row and the cycle's issues on the board or table) and Progress (burn-up chart in the series of §3.8, scope numbers, by-assignee rows). The open tab is in the URL (`?tab=`). Behavior: [09-planning.md](09-planning.md#cycle-detail).
 
 ### 5.6 Initiatives
@@ -643,7 +647,7 @@ If check 1 or 2 fails, every workspace route moves under `_app/w/$workspace/` (U
 
 ## 7. Accessibility and responsiveness
 
-- **Focus:** every interactive element shows `ring-[3px] ring-ring/50` on `:focus-visible`, never removed without a replacement. The ring meets Lc ≥ 30 on every surface in both themes. Opening the side panel moves focus to its title; Escape closes it and returns focus to the card or row that opened it. The side panel is `role="dialog"` with `aria-modal="false"`; dialogs trap focus.
+- **Focus:** every interactive element shows `ring-[3px] ring-ring/50` on `:focus-visible`, never removed without a replacement. In a drive a solid outline replaces the translucent ring. The ring meets Lc ≥ 30 on every surface in both themes. Opening the side panel moves focus to its title; Escape closes it and returns focus to the card or row that opened it. The side panel is `role="dialog"` with `aria-modal="false"`; dialogs trap focus.
 - **Keyboard:** all actions are reachable without a mouse, including card moves through the context menu. `Mod+B` toggles the sidebar; the rest of the shortcut set is in [06-views-and-navigation.md](06-views-and-navigation.md). Shortcuts never fire while typing in an input or editor.
 - **Semantics:** the sidebar is a `nav`, the header a `banner`, the page `main`. Icon-only buttons have an `aria-label` and a tooltip. Status, priority and health are never shown by color alone: each has an icon shape or text.
 - **Contrast:** token pairs meet the APCA targets in §1 in both themes; any new token pair is added to the contrast test (criterion 3).

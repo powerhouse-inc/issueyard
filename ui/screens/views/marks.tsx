@@ -132,25 +132,35 @@ export function PriorityIcon(props: {
       viewBox="0 0 14 14"
       aria-hidden
       data-priority={priority}
-      className={cn(
-        className,
-        "text-(--priority-color)",
-        priority === "NONE" && "opacity-40",
-      )}
+      className={cn(className, "text-(--priority-color)")}
       style={{ "--priority-color": COLOR[priority] } as CSSProperties}
     >
-      {[0, 1, 2].map((i) => (
-        <rect
-          key={i}
-          x={1.5 + i * 4}
-          y={9 - i * 3}
-          width="3"
-          height={4 + i * 3}
-          rx="0.8"
-          fill="currentColor"
-          opacity={priority === "NONE" || i < filled ? 1 : 0.3}
-        />
-      ))}
+      {priority === "NONE"
+        ? [0, 1, 2].map((i) => (
+            <rect
+              key={i}
+              x={2 + i * 4}
+              y={9.5 - i * 3}
+              width="2"
+              height={3 + i * 3}
+              rx="0.6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.1"
+            />
+          ))
+        : [0, 1, 2].map((i) => (
+            <rect
+              key={i}
+              x={1.5 + i * 4}
+              y={9 - i * 3}
+              width="3"
+              height={4 + i * 3}
+              rx="0.8"
+              fill="currentColor"
+              opacity={i < filled ? 1 : 0.3}
+            />
+          ))}
     </svg>
   );
 }

@@ -566,7 +566,7 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
           className={cn(
             "group/row grid h-10 min-w-fit cursor-default items-center border-b border-border/60 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
             selected
-              ? "bg-kanban-card-selected"
+              ? "bg-kanban-card-selected inset-ring-2 inset-ring-ring"
               : row.blocked
                 ? "bg-row-blocked hover:bg-row-blocked-hover"
                 : "hover:bg-accent",

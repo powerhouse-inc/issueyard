@@ -30,7 +30,7 @@ export function CyclePill(props: {
           type="button"
           aria-label={t("cycles.property.label")}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
+            "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
             current ? "bg-muted" : "text-muted-foreground",
           )}
         >

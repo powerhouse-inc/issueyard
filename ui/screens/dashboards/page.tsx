@@ -272,7 +272,7 @@ function DashboardTabs(props: {
     );
   const label = (active: boolean, menu: boolean) =>
     cn(
-      "flex max-w-64 min-w-0 items-center gap-1.5 py-1 ps-3 text-sm",
+      "flex max-w-64 min-w-0 items-center gap-1.5 rounded-md py-1 ps-3 text-sm",
       active ? "text-foreground" : "text-muted-foreground",
       menu ? "pe-1" : "pe-3",
     );

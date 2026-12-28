@@ -393,7 +393,7 @@ function PreviewContent(props: {
             >
               <span
                 aria-hidden
-                className="size-1.5 rounded-full"
+                className="iy-label-dot size-1.5 rounded-full"
                 style={{ background: label.color }}
               />
               {label.name}

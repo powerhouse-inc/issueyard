@@ -120,7 +120,7 @@ function LabelPill(props: {
     <Pill title={props.label.name} className={props.className}>
       <span
         aria-hidden
-        className="size-1.5 shrink-0 rounded-full"
+        className="iy-label-dot size-1.5 shrink-0 rounded-full"
         style={{ background: props.label.color }}
       />
       <span className="truncate">{props.label.name}</span>
@@ -330,7 +330,7 @@ export function PullRequestPills(props: { row: IssueRow }) {
 
 export function UpdatedLine(props: { row: IssueRow; now: Date }) {
   return (
-    <span data-updated className="truncate text-[11px] text-muted-foreground">
+    <span data-updated className="truncate text-xs text-muted-foreground">
       {t("views.card.updated", {
         when: formatRelative(props.row.updatedAt, props.now),
       })}

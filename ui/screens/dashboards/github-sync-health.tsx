@@ -139,7 +139,7 @@ export function GitHubSyncHealthWidget(props: WidgetProps) {
                   </Badge>
                   <span className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 ps-6 text-xs text-muted-foreground">
                     {row.lastError && (
-                      <span className="inline-flex min-w-0 items-center gap-1 text-destructive">
+                      <span className="inline-flex min-w-0 items-center gap-1 text-destructive-text">
                         <CircleAlert
                           className="size-3.5 shrink-0"
                           aria-hidden

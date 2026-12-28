@@ -133,7 +133,7 @@ function Tab(props: {
           <span
             data-testid="unsaved-dot"
             aria-label={t("views.tabs.unsaved")}
-            className="size-1.5 rounded-full bg-primary"
+            className="size-1.5 rounded-full bg-current"
           />
         )}
       </button>
@@ -398,7 +398,7 @@ export function SaveViewDialog(props: {
                       onClick={() => setIcon(i)}
                       className={cn(
                         "rounded-md p-2 hover:bg-accent",
-                        icon === i && "bg-secondary",
+                        icon === i && "bg-primary text-primary-foreground",
                       )}
                     >
                       <ViewIconGlyph icon={i} className="size-4" />

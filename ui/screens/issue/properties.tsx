@@ -4,6 +4,7 @@ import { Project } from "document-models/project";
 import { Issue } from "document-models/issue";
 import {
   CalendarDays,
+  ChevronDown,
   CircleDashed,
   GitFork,
   Hash,
@@ -140,16 +141,28 @@ export const Trigger = ({
     {...props}
     className={cn(
       "inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default",
+      !readOnly && (layout === "pills" ? "iy-property" : "iy-property-row"),
       layout === "pills"
         ? "h-7 bg-muted px-2"
         : "w-full px-2 hover:bg-accent disabled:hover:bg-transparent",
-      layout === "rows" &&
-        (wrap ? "min-h-8 flex-wrap gap-x-2 gap-y-1 py-1" : "h-8"),
+      layout === "rows" && (wrap ? "min-h-8 py-1" : "h-8"),
       layout === "pills" && !readOnly && "hover:bg-accent",
       muted && "text-muted-foreground",
     )}
   >
-    {children}
+    {layout === "rows" && wrap ? (
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        {children}
+      </span>
+    ) : (
+      children
+    )}
+    {!readOnly && layout === "rows" && (
+      <ChevronDown
+        aria-hidden
+        className="ms-auto size-3.5 shrink-0 text-muted-foreground"
+      />
+    )}
   </button>
 );
 
@@ -400,7 +413,7 @@ export function LabelsControl(props: {
     icon: (
       <span
         aria-hidden
-        className="size-1.5 rounded-full"
+        className="iy-label-dot size-1.5 rounded-full"
         style={{ backgroundColor: label.color }}
       />
     ),
@@ -468,7 +481,7 @@ export function LabelsControl(props: {
                 >
                   <span
                     aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
+                    className="iy-label-dot size-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: label.color }}
                   />
                   <span className="truncate">{label.name}</span>

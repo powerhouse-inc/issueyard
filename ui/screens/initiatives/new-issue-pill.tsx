@@ -27,7 +27,7 @@ export function InitiativePill(props: {
           type="button"
           aria-label={t("initiatives.pill.label")}
           className={cn(
-            "inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
+            "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
             name ? "bg-muted" : "text-muted-foreground",
           )}
         >

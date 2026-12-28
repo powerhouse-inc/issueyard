@@ -596,7 +596,7 @@ function Row(props: {
         "group flex cursor-pointer items-start gap-2 border-b px-3 py-2 text-sm",
         props.selected && "bg-accent",
         props.picked && "bg-accent/60",
-        !unread && "opacity-60",
+        !unread && "text-muted-foreground",
       )}
     >
       <Checkbox

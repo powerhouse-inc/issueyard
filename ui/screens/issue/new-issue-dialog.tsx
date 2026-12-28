@@ -516,7 +516,7 @@ export function NewIssueDialog(props: {
           placeholder={t("issue.new.titlePlaceholder")}
           value={draft.title}
           maxLength={500}
-          className="bg-transparent text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+          className="bg-transparent px-2 py-1 text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
           onChange={(e) => setDraft({ title: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
@@ -530,7 +530,7 @@ export function NewIssueDialog(props: {
           placeholder={t("issue.description.placeholder")}
           value={draft.description}
           maxLength={20_000}
-          className="field-sizing-content min-h-20 resize-none bg-transparent font-mono text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+          className="field-sizing-content min-h-20 resize-none bg-transparent p-2 font-mono text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
           onChange={(e) => setDraft({ description: e.target.value })}
         />
         <div className="mt-4 flex flex-wrap gap-2">
@@ -619,7 +619,7 @@ export function NewIssueDialog(props: {
               icon: (
                 <span
                   aria-hidden
-                  className="size-1.5 rounded-full"
+                  className="iy-label-dot size-1.5 rounded-full"
                   style={{ backgroundColor: l.color }}
                 />
               ),
@@ -816,7 +816,7 @@ function Pill(
       aria-label={label}
       {...rest}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
+        "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
         muted ? "text-muted-foreground" : "bg-muted",
       )}
     >

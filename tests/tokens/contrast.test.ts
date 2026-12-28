@@ -68,26 +68,149 @@ describe("APCA (12 §1)", () => {
   });
 });
 
-it("keeps small text legible in a light stock Connect", () => {
-  const css = read("style.css");
-  const tokens = declarationsOf(css, ":root:not(.dark) .iy-app");
-  const column = declarationsOf(css, ":root").get("--iy-kanban-column")!;
+function contrast(a: Rgb, b: Rgb) {
   const luminance = (rgb: Rgb) => {
     const [r, g, b] = rgb.map((c) =>
       c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
     );
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const controls = declarationsOf(
-    css,
-    ':root:not(.dark) .iy-app :is([data-slot="checkbox"], [data-slot="switch"])',
+  const x = luminance(a) + 0.05;
+  const y = luminance(b) + 0.05;
+  return Math.max(x / y, y / x);
+}
+
+const css = read("style.css");
+const stock = read("node_modules/@powerhousedao/design-system/theme.css");
+
+describe.each(["light", "dark"])("drive in %s Connect", (name) => {
+  const dark = name === "dark";
+  const tokens = new Map([
+    ...declarationsOf(stock, "@theme"),
+    ...declarationsOf(stock, ":root"),
+    ...(dark ? declarationsOf(stock, ".dark") : []),
+    ...declarationsOf(css, ":root"),
+    ...(dark ? declarationsOf(css, ":root.dark") : []),
+    ...declarationsOf(css, ".iy-app"),
+    ...declarationsOf(
+      css,
+      dark ? ":root.dark .iy-app" : ":root:not(.dark) .iy-app",
+    ),
+  ]);
+  const rgb = (color: string) => toSrgb(`var(${token(color, tokens)})`, tokens);
+  const surfaces = [
+    "background",
+    "card",
+    "field",
+    "popover",
+    "sidebar",
+    "rail",
+    "muted",
+    "accent",
+    "secondary",
+    "kanban-column",
+    "kanban-column-raised",
+    "kanban-card",
+    "kanban-card-hover",
+    "kanban-card-blocked",
+    "kanban-card-blocked-hover",
+    "kanban-card-selected",
+    "row-blocked",
+    "row-blocked-hover",
+  ];
+
+  it.each(surfaces)("keeps text and control marks legible on %s", (surface) => {
+    const background = rgb(surface);
+    for (const text of [
+      "foreground",
+      "muted-foreground",
+      "warning",
+      "destructive-text",
+    ]) {
+      expect(contrast(rgb(text), background), text).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const mark of [
+      "input",
+      "ring",
+      "priority-none",
+      "priority-low",
+      "priority-medium",
+      "priority-high",
+      "priority-urgent",
+      "health-on-track",
+      "health-at-risk",
+      "health-off-track",
+    ]) {
+      expect(contrast(rgb(mark), background), mark).toBeGreaterThanOrEqual(3);
+    }
+    // Status hues come from documents. Sample the full circle at the chroma cap and at gray.
+    const lightness = tokens.get("--iy-mark-lightness");
+    for (let h = 0; h < 360; h += 10) {
+      for (const c of [0, 0.15]) {
+        const color = toSrgb(`oklch(${lightness} ${c} ${h})`, tokens);
+        expect(contrast(color, background)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it.each([
+    ["primary-foreground", "primary"],
+    ["primary-foreground", "destructive"],
+    ["secondary-foreground", "secondary"],
+    ["accent-foreground", "accent"],
+    ["sidebar-foreground", "sidebar"],
+    ["popover-foreground", "popover"],
+    ["card-foreground", "card"],
+    ["destructive-text", "overdue"],
+  ])("keeps %s readable on %s", (text, fill) => {
+    expect(contrast(rgb(text), rgb(fill))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("separates the board layers and interaction states", () => {
+    const card = rgb("kanban-card");
+    const column = rgb("kanban-column");
+    expect(contrast(card, column)).toBeGreaterThan(1.1);
+    expect(contrast(column, rgb("background"))).toBeGreaterThan(1.07);
+    expect(contrast(card, rgb("kanban-card-hover"))).toBeGreaterThan(1.1);
+    expect(contrast(card, rgb("kanban-card-selected"))).toBeGreaterThan(1.1);
+    expect(contrast(rgb("foreground"), rgb("input"))).toBeGreaterThan(1.5);
+  });
+});
+
+it("applies the drive's field states in both the editor and its portals", () => {
+  expect(read("ui/lib/portal.ts")).toContain('box.className = "iy-app"');
+  expect(declarationsOf(css, ".iy-app").get("--input")).toBe(
+    "var(--iy-field-edge)",
   );
-  const input = toSrgb("var(--input)", controls);
-  expect(
-    (luminance(toSrgb(column, tokens)) + 0.05) / (luminance(input) + 0.05),
-  ).toBeGreaterThanOrEqual(3);
-  const muted = toSrgb("var(--muted-foreground)", tokens);
-  expect(
-    (luminance(toSrgb(column, tokens)) + 0.05) / (luminance(muted) + 0.05),
-  ).toBeGreaterThanOrEqual(4.5);
+  const fields = css.slice(
+    css.indexOf("input:not("),
+    css.indexOf('& [data-slot="command-input"]'),
+  );
+  expect(fields).toContain("textarea");
+  expect(fields).toContain('[contenteditable="true"]');
+  expect(fields).toContain("border: 1px solid var(--input)");
+  expect(fields).toContain("background-color: var(--iy-field)");
+  expect(fields).toContain("&:enabled:hover");
+  expect(fields).toContain("&::placeholder");
+  expect(css).toMatch(
+    /:focus-visible[^{]*\{\s*outline: 2px solid var\(--ring\)/,
+  );
+  expect(css).not.toContain("outline: 1px dashed var(--input)");
+  expect(css).toContain("background-color: var(--primary) !important;");
+  expect(css).toContain('[data-slot="button"][data-variant="outline"]:enabled');
+  expect(css).toContain("@media (forced-colors: active)");
+  for (const file of [
+    "ui/components/priority-icon.tsx",
+    "ui/screens/views/marks.tsx",
+  ]) {
+    const icon = read(file);
+    expect(icon).toContain('fill="none"');
+    expect(icon).toContain('stroke="currentColor"');
+  }
+  expect(read("ui/screens/issue/properties.tsx")).not.toContain(
+    'layout === "rows" && !wrap',
+  );
+  expect(read("ui/screens/issue/comments.tsx")).not.toContain(
+    'variant="secondary"',
+  );
 });

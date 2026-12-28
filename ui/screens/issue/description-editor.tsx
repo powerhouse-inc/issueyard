@@ -292,7 +292,7 @@ export function DescriptionEditor(props: {
           maxLength={DESCRIPTION_MAX}
           onBlur={() => void save()}
           onFiles={props.onFiles}
-          className="min-h-24"
+          className="min-h-24 py-2 ps-2"
         />
       </div>
       {text.length > COUNTER_FROM && (

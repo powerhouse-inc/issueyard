@@ -157,7 +157,7 @@ export function CycleDialog(props: {
             </p>
           ) : null}
           {error ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm text-destructive-text">
               {t(
                 (`cycles.error.${error}` in cycleErrors
                   ? `cycles.error.${error}`

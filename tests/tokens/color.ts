@@ -65,6 +65,18 @@ export function resolve(value: string, tokens: Declarations): Oklab {
   const oklch = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(v);
   if (oklch)
     return oklchToOklab(Number(oklch[1]), Number(oklch[2]), Number(oklch[3]));
+  // Stock Connect defines its neutral palette in HSL.
+  const hsl = /^hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%\)$/.exec(v);
+  if (hsl) {
+    const [, hue, saturation, lightness] = hsl.map(Number);
+    const l = lightness / 100;
+    const a = (saturation / 100) * Math.min(l, 1 - l);
+    const channel = (n: number) => {
+      const k = (n + hue / 30) % 12;
+      return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return srgbToOklab([channel(0), channel(8), channel(4)]);
+  }
   const hex = /^#([\da-f]{6})$/i.exec(v);
   if (hex) {
     const n = Number.parseInt(hex[1], 16);

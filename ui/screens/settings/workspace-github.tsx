@@ -178,7 +178,7 @@ export function WorkspaceGitHub(props: {
             })}
           </ul>
         )}
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-xs text-destructive-text">{error}</p>}
         <p className="pt-2 text-xs text-muted-foreground">
           {t("github.revoke")}
         </p>
@@ -399,7 +399,7 @@ export function ConnectGitHubDialog(props: {
           </p>
         )}
         {error && (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs text-destructive-text">
             {error}
           </p>
         )}

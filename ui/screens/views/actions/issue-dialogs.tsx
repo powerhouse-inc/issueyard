@@ -220,14 +220,14 @@ function MoveDialog(props: { rows: IssueRow[]; onClose: () => void }) {
               </p>
             )}
             {plan.linked.length > 0 && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-destructive-text">
                 {t("views.move.linked", {
                   keys: plan.linked.map((r) => issueKey(r, data)).join(", "),
                 })}
               </p>
             )}
             {plan.restricted && (
-              <p role="alert" className="text-destructive">
+              <p role="alert" className="text-destructive-text">
                 {t("views.move.restricted")}
               </p>
             )}

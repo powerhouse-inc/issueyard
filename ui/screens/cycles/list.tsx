@@ -196,7 +196,7 @@ export function CyclesPage(props: {
         <div className="ml-auto">{newButton}</div>
       </div>
       {failed ? (
-        <p role="alert" className="p-4 text-sm text-destructive">
+        <p role="alert" className="p-4 text-sm text-destructive-text">
           {t("cycles.loadFailed")}
         </p>
       ) : none ? (

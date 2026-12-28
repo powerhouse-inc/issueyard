@@ -6,7 +6,7 @@ const COLOR: Record<Priority, string> = {
   HIGH: "text-priority-high",
   MEDIUM: "text-priority-medium",
   LOW: "text-priority-low",
-  NONE: "text-priority-none opacity-40",
+  NONE: "text-priority-none",
 };
 
 const FILLED: Record<Priority, number> = {
@@ -14,13 +14,13 @@ const FILLED: Record<Priority, number> = {
   HIGH: 3,
   MEDIUM: 2,
   LOW: 1,
-  NONE: 3,
+  NONE: 0,
 };
 
 /**
  * A priority icon (12 §3.3): three ascending bars, filled 1, 2 or 3 for low,
- * medium and high; urgent is a rounded square with `!`; none is the three
- * bars at 40% opacity.
+ * medium and high; urgent is a rounded square with `!`; none is three empty
+ * ascending bars.
  */
 export function PriorityIcon(props: {
   priority: Priority;
@@ -47,6 +47,20 @@ export function PriorityIcon(props: {
             strokeLinecap="round"
           />
         </>
+      ) : priority === "NONE" ? (
+        [0, 1, 2].map((i) => (
+          <rect
+            key={i}
+            x={2 + i * 4}
+            y={9.5 - i * 3}
+            width="2"
+            height={3 + i * 3}
+            rx="0.6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.1"
+          />
+        ))
       ) : (
         [0, 1, 2].map((i) => (
           <rect

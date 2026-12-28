@@ -467,12 +467,7 @@ function Composer(props: {
             {t("common.cancel")}
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!body.trim()}
-          onClick={send}
-        >
+        <Button size="sm" disabled={!body.trim()} onClick={send}>
           {props.submitLabel}
         </Button>
       </div>
@@ -549,7 +544,6 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
         </label>
         <Button
           size="sm"
-          variant="secondary"
           className="ms-auto"
           disabled={!body.trim()}
           onClick={send}

@@ -548,9 +548,9 @@ function Card(props: { row: IssueRow; cellKey: string }) {
           }}
           className={cn(
             "rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            draggable.isDragging && "opacity-40",
+            draggable.isDragging && "outline-2 outline-dashed outline-ring",
             droppable.isOver && "shadow-[0_-2px_0_0_var(--ring)]",
-            focused && "ring-1 ring-ring/40",
+            focused && "ring-1 ring-ring",
           )}
         >
           <CardBody row={row} selected={selected} />
@@ -575,9 +575,9 @@ function CardBody(props: { row: IssueRow; selected?: boolean }) {
   return (
     <article
       className={cn(
-        "flex flex-col gap-2 rounded-md p-3 transition-colors duration-[120ms]",
+        "flex flex-col gap-2 rounded-md p-3 shadow-sm motion-safe:transition-colors motion-safe:duration-[120ms]",
         props.selected
-          ? "bg-kanban-card-selected"
+          ? "bg-kanban-card-selected inset-ring-2 inset-ring-ring"
           : row.blocked
             ? "bg-kanban-card-blocked hover:bg-kanban-card-blocked-hover"
             : "bg-kanban-card hover:bg-kanban-card-hover",

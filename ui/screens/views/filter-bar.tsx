@@ -186,7 +186,7 @@ function ValueList(props: {
                 {option.color && (
                   <span
                     aria-hidden
-                    className="size-2 shrink-0 rounded-full"
+                    className="iy-label-dot size-2 shrink-0 rounded-full"
                     style={{ backgroundColor: option.color }}
                   />
                 )}
@@ -349,7 +349,8 @@ function ConditionPill(props: {
       data-field={condition.field}
       className={cn(
         "flex items-center rounded-sm bg-muted text-xs",
-        props.disabled && "opacity-50",
+        props.disabled &&
+          "text-muted-foreground outline-1 outline-dashed outline-field-edge",
       )}
       title={props.disabled ? t("views.filter.featureOff") : undefined}
     >

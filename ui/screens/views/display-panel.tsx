@@ -373,7 +373,7 @@ export function DisplayPanel(props: { onReset: () => void }) {
                     className={cn(
                       "h-6 rounded-sm px-1.5 text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       list.properties.includes(p)
-                        ? "bg-secondary text-secondary-foreground"
+                        ? "bg-primary text-primary-foreground"
                         : "text-muted-foreground hover:bg-accent",
                     )}
                   >
