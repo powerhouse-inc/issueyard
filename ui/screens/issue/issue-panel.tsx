@@ -1,12 +1,20 @@
 import { useDispatch } from "../../lib/reactor.js";
 import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "../../components/ui/button.js";
+import { useIsMobile } from "../../hooks/use-mobile.js";
 import { useAccountPreferences } from "../../lib/account.js";
 import type { Dispatch } from "../../lib/dispatch.js";
 import type { RefResult } from "../../lib/index-api.js";
 import { paths, useGo, withIssue } from "../../lib/links.js";
+import { useSwipe } from "../../lib/swipe.js";
 import { useIndexApi } from "../../lib/use-index-api.js";
 import {
   findIssue,
@@ -128,7 +136,8 @@ export function ResolvedIssue(props: {
 /**
  * The side panel (05 "Issue detail layout", 12 §4.3): `?issue=` on any
  * workspace screen opens it, 720 px at the end edge over the view. Escape
- * closes it when focus isn't in a field or picker; a click outside closes it.
+ * closes it when focus isn't in a field or picker; a click outside closes it;
+ * on a phone a swipe to the right follows the finger and closes it.
  */
 export function IssuePanelHost() {
   const location = useRouterState({ select: (s) => s.location });
@@ -142,6 +151,17 @@ export function IssuePanelHost() {
   const close = () => go(withIssue(current, undefined));
   const { slug } = useWorkspace();
   const canonical = issue ? keyOf({ projects }, issue) : undefined;
+  const isMobile = useIsMobile();
+  const swipe = useSwipe(Boolean(ref) && isMobile, "right", close, {
+    follow: true,
+  });
+  const setPanel = useCallback(
+    (node: HTMLDivElement | null) => {
+      panel.current = node;
+      return swipe.ref(node);
+    },
+    [swipe.ref],
+  );
 
   useEffect(() => {
     if (ref && canonical && canonical !== ref)
@@ -183,7 +203,8 @@ export function IssuePanelHost() {
   if (!ref) return null;
   return (
     <div
-      ref={panel}
+      {...swipe}
+      ref={setPanel}
       role="dialog"
       aria-modal="false"
       aria-label={canonical ?? ref}

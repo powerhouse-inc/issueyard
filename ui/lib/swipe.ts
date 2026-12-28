@@ -20,31 +20,51 @@ const SLOP = 10;
 const DISTANCE = 56;
 
 /** Follows one finger, and says once when it has swiped. */
-export function followFinger() {
+export function followFinger(options?: { untilRelease?: boolean }) {
+  const untilRelease = options?.untilRelease ?? false;
   let from: { x: number; y: number; at: number } | null = null;
   let side: Side | null = null;
+  let dx = 0;
   return {
     start(x: number, y: number, at: number) {
       from = { x, y, at };
       side = null;
+      dx = 0;
     },
     move(x: number, y: number, at: number): Side | null {
       if (!from) return null;
-      const dx = x - from.x;
+      dx = x - from.x;
       if (!side) {
         const across = Math.abs(dx);
         const along = Math.abs(y - from.y);
         if (Math.max(across, along) <= SLOP) return null;
         if (across <= along * 1.5 || at - from.at >= HOLD_MS) {
           from = null;
+          dx = 0;
           return null;
         }
         side = dx > 0 ? "right" : "left";
       }
+      if (untilRelease) return null;
       if (Math.abs(dx) < DISTANCE) return null;
       from = null;
       return dx > 0 ? "right" : "left";
     },
+    /** When `untilRelease`, says whether the finger lifted past the threshold. */
+    release(): Side | null {
+      const result =
+        untilRelease && from && side && Math.abs(dx) >= DISTANCE
+          ? dx > 0
+            ? "right"
+            : "left"
+          : null;
+      from = null;
+      side = null;
+      dx = 0;
+      return result;
+    },
+    /** Horizontal distance from the start once the touch is a sideways swipe. */
+    offset: () => (side ? dx : 0),
     /**
      * The side it went to, from its first step sideways until it is lifted:
      * for that long the touch is no scroll.
@@ -53,6 +73,7 @@ export function followFinger() {
     stop() {
       from = null;
       side = null;
+      dx = 0;
     },
   };
 }
@@ -107,54 +128,106 @@ export function maySwipe(target: Element, area: Element, to: Side): boolean {
   return true;
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 /** Props for an element that a swipe `to` a side does something for. */
-export function useSwipe(enabled: boolean, to: Side, onSwipe: () => void) {
-  const [finger] = useState(followFinger);
+export function useSwipe(
+  enabled: boolean,
+  to: Side,
+  onSwipe: () => void,
+  options?: { follow?: boolean },
+) {
+  const follow = options?.follow ?? false;
+  const [finger] = useState(() => followFinger({ untilRelease: follow }));
   const may = useRef(false);
+  const moved = useRef(false);
+  const reduced = useRef(false);
   const act = useRef(onSwipe);
   useLayoutEffect(() => {
     act.current = onSwipe;
   });
+  const snapBack = (area: HTMLElement) => {
+    if (!moved.current) return;
+    moved.current = false;
+    area.style.transition = "transform 200ms ease-out";
+    area.style.transform = "";
+  };
   // React listens to touches in a way that can't keep the browser out of
   // them. It has to stay out of a sideways one: else it takes a quick swipe
   // for a scroll that still glides when the finger is gone, and the tap that
   // follows it, on what the swipe brought in, only for a halt.
-  const follow = useCallback(
+  const bind = useCallback(
     (area: HTMLElement | null) => {
       if (!area) return;
       const onMove = (event: globalThis.TouchEvent) => {
-        if (!may.current) return;
+        if (!may.current || event.touches.length !== 1) return;
         const [touch] = Array.from(event.touches);
         const swiped = finger.move(
           touch.clientX,
           touch.clientY,
           event.timeStamp,
         );
-        if (finger.side() === to && event.cancelable) event.preventDefault();
+        if (finger.side() === to) {
+          if (event.cancelable) event.preventDefault();
+          if (follow && !reduced.current) {
+            const shift =
+              to === "right"
+                ? Math.max(0, finger.offset())
+                : Math.min(0, finger.offset());
+            moved.current = true;
+            area.style.transition = "none";
+            area.style.transform = `translateX(${shift}px)`;
+          }
+        }
         if (swiped === to) act.current();
       };
       area.addEventListener("touchmove", onMove, { passive: false });
       return () => area.removeEventListener("touchmove", onMove);
     },
-    [finger, to],
+    [finger, follow, to],
   );
   return {
     "data-iy-swipe": "",
-    ref: follow,
+    ref: bind,
     onTouchStart: (event: TouchEvent<HTMLElement>) => {
+      const area = event.currentTarget;
       finger.stop();
+      snapBack(area);
       may.current = false;
       if (!enabled || event.touches.length !== 1) return;
-      const target = event.target as Element;
-      const area = event.currentTarget;
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : (event.target as Node | null)?.parentElement;
       // React also passes on the touches of menus and dialogs, which render
       // elsewhere in the page.
-      if (target.closest("[data-iy-swipe]") !== area) return;
+      if (!target || target.closest("[data-iy-swipe]") !== area) return;
       may.current = maySwipe(target, area, to);
+      if (!may.current) return;
+      reduced.current = prefersReducedMotion();
       const [touch] = Array.from(event.touches);
       finger.start(touch.clientX, touch.clientY, event.timeStamp);
     },
-    onTouchEnd: () => finger.stop(),
-    onTouchCancel: () => finger.stop(),
+    onTouchEnd: (event: TouchEvent<HTMLElement>) => {
+      const swiped = finger.release();
+      may.current = false;
+      if (swiped === to) {
+        moved.current = false;
+        act.current();
+        return;
+      }
+      snapBack(event.currentTarget);
+    },
+    onTouchCancel: (event: TouchEvent<HTMLElement>) => {
+      finger.stop();
+      may.current = false;
+      snapBack(event.currentTarget);
+    },
   };
 }

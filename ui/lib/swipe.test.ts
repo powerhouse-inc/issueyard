@@ -56,6 +56,36 @@ describe("a finger", () => {
     expect(finger.side()).toBeNull();
     expect(finger.move(400, 380, 80)).toBeNull();
   });
+
+  it("tracks offset until release when following the finger", () => {
+    const finger = followFinger({ untilRelease: true });
+    finger.start(20, 300, 0);
+    expect(finger.move(26, 302, 10)).toBeNull();
+    expect(finger.offset()).toBe(0);
+    expect(finger.move(50, 304, 20)).toBeNull();
+    expect(finger.side()).toBe("right");
+    expect(finger.offset()).toBe(30);
+    // Past DISTANCE it keeps following instead of firing mid-gesture.
+    expect(finger.move(120, 310, 40)).toBeNull();
+    expect(finger.offset()).toBe(100);
+    expect(finger.release()).toBe("right");
+    expect(finger.offset()).toBe(0);
+    expect(finger.side()).toBeNull();
+
+    // Pulling back under the threshold cancels the swipe on release.
+    finger.start(20, 300, 0);
+    finger.move(120, 302, 20);
+    finger.move(50, 304, 40);
+    expect(finger.offset()).toBe(30);
+    expect(finger.release()).toBeNull();
+
+    // Vertical scroll or hold never tracks an offset.
+    finger.start(100, 300, 0);
+    finger.move(104, 260, 20);
+    finger.move(220, 260, 40);
+    expect(finger.offset()).toBe(0);
+    expect(finger.release()).toBeNull();
+  });
 });
 
 describe("what comes before a swipe", () => {
