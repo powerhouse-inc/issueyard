@@ -31,9 +31,12 @@ export type News = {
   };
   cardLabels?: Label[];
   actor: {
+    /** `ISSUEYARD` where nobody knows who it was. */
     kind: "PERSON" | "AGENT" | "GITHUB" | "WEBHOOK" | "ISSUEYARD";
     name: string;
     handle: string | null;
+    /** The bot, agent or automatic step that did it for them. */
+    through?: string;
   };
   added?: true;
   status?: Told<Status>;

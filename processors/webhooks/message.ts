@@ -69,69 +69,76 @@ function people(all: Person[], bold = true): Piece[] {
 
 function sentence(news: News): Piece[] {
   const { issue, status, assigned, priority, dueDate, comments } = news;
-  const who = { strong: word(news.actor.name) };
+  // Without a name, the sentence is about the issue.
+  const who =
+    news.actor.kind === "ISSUEYARD"
+      ? undefined
+      : { strong: word(news.actor.name) };
   const what = {
     link: [issue.key, oneLine(issue.title, MAX_TITLE)]
       .filter(Boolean)
       .join(" "),
     url: news.deleted ? null : issue.url,
   };
-  if (news.deleted) return [what, " was deleted"];
-  if (news.added) return [who, " added ", what];
+  const did = (alone: Piece[], passive: Piece[]) =>
+    who ? [who, ...alone] : passive;
+  if (news.deleted) return did([" deleted ", what], [what, " was deleted"]);
+  if (news.added) return did([" created ", what], [what, " was created"]);
 
   // One change is a sentence; several are listed.
   const changes: { alone: Piece[]; listed: Piece[] }[] = [];
+  const change = (alone: Piece[], passive: Piece[], listed: Piece[]) =>
+    changes.push({ alone: did(alone, passive), listed });
   if (status) {
     const from = status.before && { from: statusOf(status.before) };
     const after = statusOf(status.after);
-    changes.push({
-      alone: [
-        " moved ",
-        what,
-        ...(from?.from.mark ? [" from ", from] : []),
-        " to ",
-        after,
-      ],
-      listed: ["status ", ...(from?.from.mark ? [from, " → "] : []), after],
-    });
+    const way = [...(from?.from.mark ? [" from ", from] : []), " to ", after];
+    change(
+      [" moved ", what, ...way],
+      [what, " was moved", ...way],
+      ["status ", ...(from?.from.mark ? [from, " → "] : []), after],
+    );
   }
   if (assigned) {
     const names = people(assigned);
-    changes.push({
-      alone: [" assigned ", what, " to ", ...names],
-      listed: ["assigned to ", ...names],
-    });
+    change(
+      [" assigned ", what, " to ", ...names],
+      [what, " was assigned to ", ...names],
+      ["assigned to ", ...names],
+    );
   }
   if (priority) {
     const after = priorityOf(priority.after);
-    changes.push(
-      after
-        ? {
-            alone: [" set the priority of ", what, " to ", after],
-            listed: ["priority ", after],
-          }
-        : {
-            alone: [" removed the priority of ", what],
-            listed: ["no priority"],
-          },
-    );
+    if (after)
+      change(
+        [" set the priority of ", what, " to ", after],
+        ["The priority of ", what, " was set to ", after],
+        ["priority ", after],
+      );
+    else
+      change(
+        [" removed the priority of ", what],
+        ["The priority of ", what, " was removed"],
+        ["no priority"],
+      );
   }
   if (dueDate) {
     const after = dueDate.after && { strong: word(day(dueDate.after)) };
-    changes.push(
-      after
-        ? {
-            alone: [" set the due date of ", what, " to ", after],
-            listed: ["due ", after],
-          }
-        : {
-            alone: [" removed the due date of ", what],
-            listed: ["no due date"],
-          },
-    );
+    if (after)
+      change(
+        [" set the due date of ", what, " to ", after],
+        ["The due date of ", what, " was set to ", after],
+        ["due ", after],
+      );
+    else
+      change(
+        [" removed the due date of ", what],
+        ["The due date of ", what, " was removed"],
+        ["no due date"],
+      );
   }
   if (news.archived)
-    changes.push({ alone: [" archived ", what], listed: ["archived"] });
+    change([" archived ", what], [what, " was archived"], ["archived"]);
   if (comments) {
     const internal = comments.every((one) => one.internal);
     const verb =
@@ -140,17 +147,16 @@ function sentence(news: News): Piece[] {
         : internal
           ? " wrote an internal comment on "
           : " commented on ";
-    changes.push({
-      alone: [verb, what],
-      listed: [internal ? "commented internally" : "commented"],
-    });
+    change(
+      [verb, what],
+      [internal ? "New internal comment on " : "New comment on ", what],
+      [internal ? "commented internally" : "commented"],
+    );
   }
   return changes.length === 1
-    ? [who, ...changes[0].alone]
+    ? changes[0].alone
     : [
-        who,
-        " updated ",
-        what,
+        ...did([" updated ", what], [what, " was updated"]),
         ": ",
         ...changes.flatMap(({ listed }, i) => (i ? [", ", ...listed] : listed)),
       ];
@@ -221,6 +227,8 @@ function cardOf(news: News, sentence: Piece[]) {
       text: oneLine(one.text, MAX_EXCERPT),
     }))
     .filter((one) => one.text);
+  if (news.actor.through)
+    facts.push({ name: "Through", value: [oneLine(news.actor.through, 200)] });
   const description = oneLine(issue.description, MAX_DESCRIPTION);
   if (description) quotes.push({ name: "Description", text: description });
   return {
@@ -278,6 +286,8 @@ export function chatMessage(
       (issue.commentCount === 1
         ? "1 comment"
         : `${issue.commentCount} comments`),
+    news.actor.through &&
+      to.words(`through ${oneLine(news.actor.through, 200)}`),
   ].filter(Boolean);
   return { text: [first, facts.join(" · "), ...quotes].join("\n"), card };
 }

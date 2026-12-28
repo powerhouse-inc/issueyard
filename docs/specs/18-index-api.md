@@ -662,7 +662,7 @@ A piece is plain text, `{strong}`, `{link, url}` or `{mark, icon?, color?}`. A s
 
 - `event` is the most telling of `events`: `issue.added`, `issue.status_changed`, `issue.assigned`, `issue.commented`, `issue.priority_changed`, `issue.due_date_changed`, `issue.archived`, `issue.deleted`. Changes one person makes to an issue within a few seconds are one delivery.
 - `changes` holds `status`, `priority` and `dueDate` with `before` and `after`, and `assignees.added`. `before` is missing when the server hadn't seen the issue before. Each status may also have its project’s `color`.
-- `actor.kind` is `PERSON`, `AGENT`, `GITHUB`, `WEBHOOK` (an incoming one) or `ISSUEYARD`, which is an automation. No address of a wallet and no e-mail address is in it.
+- `actor` is whoever did it, or whom a bot or agent did it for; `actor.through` then says by what means, such as "the bot Helper" or "an automatic step". `actor.kind` is `PERSON`, `AGENT`, `GITHUB`, `WEBHOOK` (an incoming one) or `ISSUEYARD`, where nobody is known. No address of a wallet and no e-mail address is in it.
 - `issue.description` is its beginning, at most 500 characters and without the Markdown. `issue.commentCount` counts the comments that aren't internal.
 - `issue.key` is null for an issue without a number, `issue.url` until somebody has opened the workspace, and for a deleted issue.
 - `{"event": "test", "delivery", "at", "workspace"}` is a test, and `{"event": "left_out", "delivery", "at", "workspace", "count"}` says how many changes were over the limit.

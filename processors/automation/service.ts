@@ -34,6 +34,8 @@ import {
   type PrProject,
 } from "./pull-requests.js";
 import {
+  behindOf,
+  noteBehind,
   DOCUMENT_TYPES,
   actionType,
   adoptionGrants,
@@ -327,8 +329,18 @@ export class AutomationService {
       : undefined;
   }
 
-  private async send(documentId: string, actions: Action[]) {
+  private async send(
+    documentId: string,
+    actions: Action[],
+    /** What set it off: whoever did that is behind this too. */
+    cause?: OperationWithContext,
+  ) {
     if (actions.length === 0) return;
+    if (cause)
+      noteBehind(
+        actions.map(({ id }) => id),
+        { through: "through an automatic step", ...behindOf(cause) },
+      );
     try {
       await this.dispatcher.execute(documentId, "main", actions);
     } catch (error) {
@@ -362,14 +374,18 @@ export class AutomationService {
       )
         return;
       for (const issue of await this.index.issuesInStatus(documentId, input.id))
-        await this.send(issue.id, [
-          Issue.actions.setStatus({
-            statusId: input.reassignTo,
-            sortKey: issue.sort_key,
-            reason: "STATUS_DELETED",
-            at,
-          } as never),
-        ]);
+        await this.send(
+          issue.id,
+          [
+            Issue.actions.setStatus({
+              statusId: input.reassignTo,
+              sortKey: issue.sort_key,
+              reason: "STATUS_DELETED",
+              at,
+            } as never),
+          ],
+          entry,
+        );
     } else if (type === "DELETE_LABEL") {
       const input = inputOf<{ id: string }>(entry);
       if (
@@ -482,14 +498,18 @@ export class AutomationService {
         .map((row) => row.sort_key)
         .sort();
       if (held) await this.noteHeldMove(child.id, target.id);
-      await this.send(child.id, [
-        Issue.actions.setStatus({
-          statusId: target.id,
-          sortKey: generateKeyBetween(keys.at(-1) ?? null, null),
-          reason: "PARENT_CLOSED",
-          at: this.clock.now().toISOString(),
-        }),
-      ]);
+      await this.send(
+        child.id,
+        [
+          Issue.actions.setStatus({
+            statusId: target.id,
+            sortKey: generateKeyBetween(keys.at(-1) ?? null, null),
+            reason: "PARENT_CLOSED",
+            at: this.clock.now().toISOString(),
+          }),
+        ],
+        entry,
+      );
       await this.pushQueue?.(child.id, { hold: held ? ["state"] : [] });
     }
   }
@@ -522,14 +542,18 @@ export class AutomationService {
     const first = (await this.index.issuesInStatus(state.projectId, target))
       .map((row) => row.sort_key)
       .sort()[0];
-    await this.send(issueId, [
-      Issue.actions.setStatus({
-        statusId: target,
-        sortKey: generateKeyBetween(null, first ?? null),
-        reason: "AGENT_STARTED",
-        at: this.clock.now().toISOString(),
-      }),
-    ]);
+    await this.send(
+      issueId,
+      [
+        Issue.actions.setStatus({
+          statusId: target,
+          sortKey: generateKeyBetween(null, first ?? null),
+          reason: "AGENT_STARTED",
+          at: this.clock.now().toISOString(),
+        }),
+      ],
+      entry,
+    );
   }
 
   private async recordParent(issueId: string, parentId: string | null) {
@@ -555,14 +579,18 @@ export class AutomationService {
     )?.reassignTo;
     if (!replacement || !(await this.claim(`restatus:${entry.operation.id}`)))
       return;
-    await this.send(entry.context.documentId, [
-      Issue.actions.setStatus({
-        statusId: replacement,
-        sortKey: issue.sortKey,
-        reason: "STATUS_DELETED",
-        at: this.clock.now().toISOString(),
-      } as never),
-    ]);
+    await this.send(
+      entry.context.documentId,
+      [
+        Issue.actions.setStatus({
+          statusId: replacement,
+          sortKey: issue.sortKey,
+          reason: "STATUS_DELETED",
+          at: this.clock.now().toISOString(),
+        } as never),
+      ],
+      entry,
+    );
   }
 
   /**

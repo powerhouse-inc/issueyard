@@ -16,6 +16,7 @@ import {
   startTestSwitchboard,
   type TestSwitchboard,
 } from "../../tests/harness/switchboard/index.js";
+import { behind } from "../../processors/shared/index.js";
 
 type Data = {
   createAccount: { address: string; documentId: string };
@@ -430,6 +431,7 @@ describe("issueyard subgraph on a Switchboard", () => {
       data: { deleteWorkspaceDocument: true },
       errors: [],
     });
+    expect(behind(added.documentId)?.address).toBe(alice.address.toLowerCase());
   }, 30_000);
 
   // AC 18-10

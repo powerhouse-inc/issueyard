@@ -8,6 +8,8 @@ import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import {
+  behind,
+  signerOf,
   DOCUMENT_TYPES,
   actionType,
   applied,
@@ -134,7 +136,14 @@ export class WebhookEngine {
     const type = actionType(entry);
     const input = inputOf<Record<string, unknown>>(entry) ?? {};
     const assignees = memberAssignees(state.assignees, workspace.members);
-    const doer = this.doerOf(type, input, state, operator, workspace);
+    const doer = this.doerOf(
+      entry.operation.action.id,
+      type,
+      input,
+      state,
+      operator,
+      workspace,
+    );
     const isNews = this.isNews(entry, type, state, operator.kind === "BOT");
     const now = this.clock.nowMs();
 
@@ -271,6 +280,7 @@ export class WebhookEngine {
   }
 
   private doerOf(
+    actionId: string,
     type: string,
     input: Record<string, unknown>,
     state: IssueState,
@@ -290,6 +300,15 @@ export class WebhookEngine {
     if (type === "APPLY_REMOTE") return github(null);
     const webhook = webhookDoing(type, input, state.comments);
     if (webhook !== null) return { kind: "WEBHOOK", name: webhook };
+    const noted = behind(actionId);
+    const agent = workspace.agents.find((one) => one.appKey === noted?.appKey);
+    if (agent) return { kind: "AGENT", id: agent.id };
+    if (noted?.address)
+      return {
+        kind: "PERSON",
+        address: noted.address.toLowerCase(),
+        ...(noted.through && { through: noted.through }),
+      };
     const by = addedFor(type, input);
     if (by)
       return {
@@ -307,6 +326,8 @@ export class WebhookEngine {
       return github(
         newComment(type, input, state.comments)?.github?.authorLogin,
       );
+    if (typeof input.reason === "string" && input.reason.startsWith("PR_"))
+      return github(null);
     return { kind: "ISSUEYARD" };
   }
 
@@ -368,6 +389,10 @@ export class WebhookEngine {
   ): Promise<void> {
     const now = this.clock.nowMs();
     const isOld = now - timeOf(entry).getTime() > OLD_MS;
+    const { address } = behind(issueId) ?? signerOf(entry);
+    const doer: Doer = address
+      ? { kind: "PERSON", address: address.toLowerCase() }
+      : { kind: "ISSUEYARD" };
     const due = await this.db.transaction().execute(async (trx) => {
       const row = await trx
         .deleteFrom("webhook_issues")
@@ -391,11 +416,10 @@ export class WebhookEngine {
       return gather(
         trx,
         {
-          // The bot deletes for whoever asked it to, and doesn't say who.
           id: `${issueId}:deleted`,
           issueId,
           workspaceId: row.workspace_id,
-          doer: { kind: "ISSUEYARD" },
+          doer,
           changes: { deleted: { title: row.title, number: row.number } },
           projectIds: [...new Set([...projects, row.project_id])],
         },

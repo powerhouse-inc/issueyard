@@ -329,8 +329,36 @@ describe("Power Chat", () => {
       { strong: "Bob" },
     ]);
     expect(post({ deleted: true }).card).toEqual({
-      line: [{ strong: "API-13 T" }, " was deleted"],
+      line: [{ strong: "Ann" }, " deleted ", { strong: "API-13 T" }],
     });
+  });
+  it("names the bot among the details, and nobody where nobody is known", () => {
+    const ann = { kind: "PERSON" as const, name: "Ann", handle: "ann" };
+    const { card, text } = post({
+      status,
+      actor: { ...ann, through: "the bot Helper" },
+    });
+    expect(card.line[0]).toEqual({ strong: "Ann" });
+    expect(card.facts).toContainEqual({
+      name: "Through",
+      value: ["the bot Helper"],
+    });
+    expect(text.split("\n")[1]).toMatch(/ · through the bot Helper$/);
+
+    const actor = {
+      kind: "ISSUEYARD" as const,
+      name: "Issueyard",
+      handle: null,
+    };
+    for (const change of changes) {
+      const line = post({ ...change, actor }).text.split("\n")[0];
+      expect(line).toMatch(/^(\*\*|\[)?(API-13|The |New |2 new )/);
+      expect(line).not.toContain("Issueyard");
+    }
+    expect(post({ status, actor }).card.line.slice(0, 2)).toEqual([
+      { link: "API-13 T", url: URL_OF },
+      " was moved from ",
+    ]);
   });
   it("only sends cards for chat news at a Switchboard path", () => {
     const told = news("T");

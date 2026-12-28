@@ -40,6 +40,8 @@ import type {
 } from "../../../processors/agent-gateway/index.js";
 import { CHANGES } from "./all-changes.js";
 import type { BotChange, BotContext, Values } from "./agreement.js";
+import { behind } from "../../../processors/shared/index.js";
+import { actionIds } from "./changes.js";
 
 let tracker: Tracker;
 let workspace: TrackerWorkspace;
@@ -802,6 +804,11 @@ describe("changing issues", () => {
       priority: "URGENT",
       dueDate: "2027-03-01",
       assignees: [{ address: alice.address.toLowerCase() }],
+    });
+    // The Switchboard signed it; the webhooks still learn who asked for it.
+    expect(behind(actionIds(changeId, "change", 1)[0])).toEqual({
+      address: alice.address.toLowerCase(),
+      through: "through the bot Helper",
     });
     // The same change again isn't made again.
     expect(

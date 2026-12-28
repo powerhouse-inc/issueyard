@@ -13,6 +13,7 @@ import {
   WORKSPACE_ID,
   World,
 } from "../../../tests/harness/github/world.js";
+import { behind } from "../../shared/index.js";
 
 let world: World;
 
@@ -211,6 +212,11 @@ describe("automation an agent sets off (D29)", () => {
     await poll();
     for (const child of issues) {
       expect(world.issue(child).statusId).toBe("status-done");
+      const { id } = world.docs.get(child)!.operations.global.at(-1)!.action;
+      expect(behind(id)).toMatchObject({
+        appKey: agent,
+        through: "through an automatic step",
+      });
       expect(await pushState(child)).toMatchObject({
         heldFields: ["state"],
         heldReason: "AGENT_AUTOMATION",

@@ -34,6 +34,7 @@ import {
   reserveSlug,
 } from "../../processors/allocator/index.js";
 import {
+  noteBehind,
   adoptionGrants,
   drivePolicy,
   rosterPolicy,
@@ -1351,6 +1352,7 @@ export async function deleteWorkspaceDocument(
     if (String(global.ownerAddress ?? "").toLowerCase() !== context.caller)
       forbidden("OWNER");
   } else if (RANK[role] < RANK.MEMBER) forbidden("MEMBER");
+  noteBehind([args.documentId], { address: context.caller });
   await removeDocument(context, driveId, args.documentId);
   return true;
 }

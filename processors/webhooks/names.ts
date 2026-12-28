@@ -80,21 +80,29 @@ const unsigned = ({ body, author }: IssueState["comments"][number]) => {
     : body;
 };
 
+/** "the bot Helper" */
+const means = (through: string | undefined) =>
+  through && !EMAIL.test(through)
+    ? { through: through.replace(/^through /, "") }
+    : {};
+
 function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
   switch (doer.kind) {
-    case "PERSON": {
-      const person = personOf(doer.address, workspace);
-      const name = doer.through
-        ? nameable(`${person.name}, ${doer.through}`, person.name)
-        : person.name;
-      return { kind: "PERSON", ...person, name };
-    }
+    case "PERSON":
+      return {
+        kind: "PERSON",
+        ...personOf(doer.address, workspace),
+        ...means(doer.through),
+      };
+    // Whoever an agent works for is who did it.
     case "AGENT": {
       const agent = workspace.agents.find((one) => one.id === doer.id);
       if (!agent) return { kind: "AGENT", name: "An agent", handle: null };
-      const { name } = personOf(agent.onBehalfOf, workspace);
-      const label = nameable(agent.label, "An agent");
-      return { kind: "AGENT", name: `${label} (for ${name})`, handle: null };
+      return {
+        kind: "AGENT",
+        ...personOf(agent.onBehalfOf, workspace),
+        ...means(`the agent ${agent.label}`),
+      };
     }
     case "GITHUB":
       return {
@@ -108,12 +116,14 @@ function actorOf(doer: Doer, workspace: WorkspaceAccess): News["actor"] {
         name: nameable(`The webhook ${doer.name}`, "A webhook"),
         handle: null,
       };
-    case "ISSUEYARD":
-      return {
-        kind: "ISSUEYARD",
-        name: doer.label ? nameable(doer.label, "Issueyard") : "Issueyard",
-        handle: null,
-      };
+    case "ISSUEYARD": {
+      // "Ann, through the bot Helper", as the bot signs a comment.
+      const [, name, through] =
+        /^(.+?)(?:, (through .+))?$/s.exec(doer.label ?? "") ?? [];
+      return name && !EMAIL.test(name)
+        ? { kind: "PERSON", name, handle: null, ...means(through) }
+        : { kind: "ISSUEYARD", name: "Issueyard", handle: null };
+    }
   }
 }
 

@@ -36,7 +36,11 @@ import type {
   AgentRecord,
   StatusRecord,
 } from "../../../processors/agent-gateway/index.js";
-import { workspaceMoving } from "../../../processors/shared/index.js";
+import {
+  type Behind,
+  noteBehind,
+  workspaceMoving,
+} from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
 import { givenFor } from "./given.js";
 import { savedIn, savedOf } from "./saved.js";
@@ -432,7 +436,7 @@ export async function mayWriteHere(ctx: ChangeContext): Promise<void> {
   }
 }
 
-const throughChat = (ctx: ChangeContext): Writer => ({
+const throughChat = (ctx: ChangeContext, by?: Behind): Writer => ({
   add: (document, driveId) =>
     mutate(
       ctx,
@@ -442,6 +446,11 @@ const throughChat = (ctx: ChangeContext): Writer => ({
       { document, driveId },
     ),
   async execute(id, actions) {
+    if (by)
+      noteBehind(
+        actions.map((one) => one.id),
+        by,
+      );
     const { executeBatch } = (await mutate(
       ctx,
       `mutation IssueyardChange($jobs: [ExecutionJobInput!]!) {
@@ -1725,6 +1734,8 @@ async function carriedOut(
   const ctx = { ...afresh(given), writer: throughChat(given) };
   needs(ctx, ...typesOf(kind));
   const yard = await yardOf(ctx);
+  const { address, label } = await creatorOf(ctx, yard);
+  ctx.writer = throughChat(given, { address, through: label });
   await mayChange(ctx, yard, kind);
   await wasAllowed(ctx, yard, kind.least);
   if (await wasDone(ctx, todo)) {

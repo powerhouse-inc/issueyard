@@ -14,6 +14,7 @@ import {
   webhookWorld,
   type WebhookWorld,
 } from "../../../tests/harness/webhooks/index.js";
+import { noteBehind } from "../../shared/index.js";
 import {
   createWebhook,
   listWebhooks,
@@ -54,7 +55,7 @@ describe("messages", () => {
     await w.pass();
     await w.pass(60_000);
     expect(w.service.texts()).toEqual([
-      `**Alice** added ${link()}\nAPI · Todo · High priority · Due Jan 5, 2027 · Assigned to Bob\n> After signing in you land on the wrong page`,
+      `**Alice** created ${link()}\nAPI · Todo · High priority · Due Jan 5, 2027 · Assigned to Bob\n> After signing in you land on the wrong page`,
     ]);
   });
 
@@ -81,7 +82,7 @@ describe("messages", () => {
     expect(w.service.received).toEqual([]);
     await w.pass(12_000);
     expect(w.service.texts()).toEqual([
-      "**Alice** added **No number**\nAPI · Todo",
+      "**Alice** created **No number**\nAPI · Todo",
     ]);
   });
 
@@ -116,7 +117,7 @@ describe("messages", () => {
       `**Bob** set the priority of ${link()} to **Urgent**`,
       `**Bob** set the due date of ${link()} to **Jan 5, 2027**`,
       `**Bob** removed the due date of ${link()}`,
-      `**Claude Code (for Alice)** moved ${link()} from In Progress to **Done**`,
+      `**Alice** moved ${link()} from In Progress to **Done**`,
       `**Alice** archived ${link()}`,
     ]);
   });
@@ -144,11 +145,17 @@ describe("messages", () => {
     await w.pass();
     await byBot(issue.setPriority({ priority: "HIGH", at: AT }));
     await w.pass();
+    const noted = issue.setPriority({ priority: "LOW", at: AT });
+    noteBehind([noted.id], { address: BOB, through: "through the bot Helper" });
+    await byBot(noted);
+    await w.pass();
     const texts = happened();
-    expect(texts[0]).toMatch(/^\*\*Alice, through the bot Helper\*\* added /);
+    expect(texts[0]).toMatch(/^\*\*Alice\*\* created /);
+    expect(w.service.texts()[0]).toMatch(/ · through the bot Helper\n?/);
     expect(texts.slice(1)).toEqual([
-      `**Bob, through the bot Helper** commented on ${link()}\n> Any news?`,
-      `**Issueyard** set the priority of ${link()} to **High**`,
+      `**Bob** commented on ${link()}\n> Any news?`,
+      `The priority of ${link()} was set to **High**`,
+      `**Bob** set the priority of ${link()} to **Low**`,
     ]);
   });
 
@@ -227,6 +234,7 @@ describe("messages", () => {
     await w.add({ events: ["REMOVED"] });
     const { issueId } = w;
     w.forget(issueId);
+    noteBehind([issueId], { address: BOB });
     await w.told({
       operation: {
         id: "gone",
@@ -251,7 +259,9 @@ describe("messages", () => {
       },
     });
     await w.pass();
-    expect(happened()).toEqual(["**API-13 Fix login redirect** was deleted"]);
+    expect(happened()).toEqual([
+      "**Bob** deleted **API-13 Fix login redirect**",
+    ]);
   });
 
   it("leaves internal comments out unless they are ticked", async () => {
@@ -339,7 +349,7 @@ describe("nothing old and nothing twice", () => {
     expect(w.service.received).toEqual([]);
     await bring(clock.iso());
     expect(happened()).toEqual([
-      `**octo on GitHub** added ${link(undefined, 14)}`,
+      `**octo on GitHub** created ${link(undefined, 14)}`,
     ]);
     const say = (id: string, at: string) =>
       w.issue(
