@@ -547,6 +547,39 @@ export function inboxEntries(
   const workspaceId = ph.PHID(required);
   const ids = ph.list(ph.ID(required), required);
   return [
+    schema.query("issueyardPushKey", {
+      args: { workspaceId },
+      type: ph.String(required),
+      resolve: ({ subgraph, request, args }) =>
+        subgraph.inboxPush.publicKey(request, args.workspaceId),
+    }),
+    schema.mutation("issueyardSubscribe", {
+      args: {
+        workspaceId,
+        endpoint: ph.String(required),
+        auth: ph.String(required),
+        p256dh: ph.String(required),
+        path: ph.String(required),
+      },
+      type: ph.Boolean(required),
+      resolve: async ({ subgraph, request, args }) => {
+        await owned(subgraph, request, args.workspaceId);
+        return subgraph.inboxPush.set(
+          request,
+          args.workspaceId,
+          args.endpoint,
+          args,
+        );
+      },
+    }),
+    schema.mutation("issueyardUnsubscribe", {
+      args: { workspaceId, endpoint: ph.String(required) },
+      type: ph.Boolean(required),
+      resolve: async ({ subgraph, request, args }) => {
+        await owned(subgraph, request, args.workspaceId);
+        return subgraph.inboxPush.set(request, args.workspaceId, args.endpoint);
+      },
+    }),
     schema.query("inbox", {
       args: {
         workspaceId,

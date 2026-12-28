@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IndexGraphqlProvider } from "../../lib/index-graphql.js";
 import { WorkspaceProvider } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
 import { workspace, workspaceData } from "../testing/documents.js";
@@ -85,4 +86,116 @@ describe("Desktop notifications per host", () => {
       expect(device.getAttribute("aria-checked")).toBe("true"),
     );
   });
+});
+
+it("waits for the device switch before asking for push permission", async () => {
+  const requestPermission = vi.fn(async () => "denied");
+  vi.stubGlobal("Notification", { permission: "default", requestPermission });
+  vi.stubGlobal("PushManager", class {});
+  const saved = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+  Object.defineProperty(navigator, "serviceWorker", {
+    value: {},
+    configurable: true,
+  });
+  try {
+    const send = vi.fn().mockResolvedValue({ issueyardPushKey: "public" });
+    renderInRouter(
+      <IndexGraphqlProvider send={send}>
+        <WorkspaceProvider data={workspaceData(workspace({ slug: "acme" }))}>
+          <AccountNotifications />
+        </WorkspaceProvider>
+      </IndexGraphqlProvider>,
+      "/acme/settings/notifications",
+    );
+    const button = await screen.findByLabelText(t("settings.push.device"));
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    expect(button.getAttribute("aria-checked")).toBe("false");
+    expect(requestPermission).not.toHaveBeenCalled();
+    act(() => button.click());
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledOnce());
+    await screen.findByText(t("settings.push.error"));
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+    if (saved) Object.defineProperty(navigator, "serviceWorker", saved);
+    else Reflect.deleteProperty(navigator, "serviceWorker");
+  }
+});
+
+it("keeps the switch off and usable when refresh fails, and shows the Home Screen hint on iPhone", async () => {
+  const savedSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+  const savedUa = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+  const savedMatchMedia = window.matchMedia;
+  try {
+    // 1. iPhone Safari (not installed): shows Home Screen hint, disabled switch, no key fetch.
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      configurable: true,
+    });
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    const sendIos = vi.fn();
+    renderInRouter(
+      <IndexGraphqlProvider send={sendIos}>
+        <WorkspaceProvider data={workspaceData(workspace({ slug: "acme" }))}>
+          <AccountNotifications />
+        </WorkspaceProvider>
+      </IndexGraphqlProvider>,
+      "/acme/settings/notifications",
+    );
+    const iosSwitch = await screen.findByLabelText(t("settings.push.device"));
+    expect(iosSwitch.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(t("settings.push.install"))).toBeTruthy();
+    expect(sendIos).not.toHaveBeenCalled();
+
+    // 2. Refresh fails after key fetch: switch stays off, shows error, and remains clickable.
+    cleanup();
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (X11; Linux x86_64)",
+      configurable: true,
+    });
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("PushManager", class {});
+    const ws = workspace({ slug: "acme" });
+    localStorage.setItem("issueyard.push.public", ws.header.id);
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: {
+        getRegistration: async (scope: string) => ({
+          scope: new URL(scope, location.origin).href,
+          pushManager: {
+            getSubscription: async () => ({
+              toJSON: () => ({
+                endpoint: "https://fcm.googleapis.com/send/x",
+                keys: { auth: "a", p256dh: "k" },
+              }),
+            }),
+          },
+        }),
+      },
+      configurable: true,
+    });
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ issueyardPushKey: "public" })
+      .mockRejectedValueOnce(new Error("offline"));
+    renderInRouter(
+      <IndexGraphqlProvider send={send}>
+        <WorkspaceProvider data={workspaceData(ws)}>
+          <AccountNotifications />
+        </WorkspaceProvider>
+      </IndexGraphqlProvider>,
+      "/acme/settings/notifications",
+    );
+    await screen.findByText(t("settings.push.error"));
+    const button = screen.getByLabelText(t("settings.push.device"));
+    expect(button.getAttribute("aria-checked")).toBe("false");
+    expect(button.hasAttribute("disabled")).toBe(false);
+  } finally {
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    window.matchMedia = savedMatchMedia;
+    if (savedSw) Object.defineProperty(navigator, "serviceWorker", savedSw);
+    else Reflect.deleteProperty(navigator, "serviceWorker");
+    if (savedUa) Object.defineProperty(navigator, "userAgent", savedUa);
+    else Reflect.deleteProperty(navigator, "userAgent");
+  }
 });

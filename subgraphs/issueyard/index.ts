@@ -41,6 +41,7 @@ import * as github from "./github.js";
 import { cycleEntries } from "./cycles.js";
 import { startBrowserCleanup } from "./closed-browsers.js";
 import { inboxEntries, watchSync } from "./inbox.js";
+import { InboxPush } from "./push.js";
 import { initiativeEntries } from "./initiatives.js";
 import { widgetEntries } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
@@ -840,6 +841,8 @@ export class IssueyardSubgraph extends Subgraph {
   }
 
   private routes: ScopedRouteHandle[] = [];
+  readonly inboxPush = new InboxPush(this);
+  private stopPush?: () => void;
   private stopBrowserCleanup?: () => void;
 
   /** The owner's model upgrades (15 "Upgrades and version skew"), from `onSetup`. */
@@ -974,6 +977,7 @@ export class IssueyardSubgraph extends Subgraph {
     this.startUpgrades();
     this.stopBrowserCleanup ??= startBrowserCleanup(this.syncManager);
     watchSync(this);
+    this.stopPush ??= this.inboxPush.watch();
     offerToBots();
     this.routes.push(takeDeliveries(this));
     if (process.env.ISSUEYARD_DESKTOP !== "1") return Promise.resolve();
@@ -1140,6 +1144,8 @@ export class IssueyardSubgraph extends Subgraph {
   override onDisconnect(): Promise<void> {
     this.upgrades?.stop();
     this.stopBrowserCleanup?.();
+    this.stopPush?.();
+    this.stopPush = undefined;
     this.stopBrowserCleanup = undefined;
     for (const route of this.routes.splice(0)) route.dispose();
     return Promise.resolve();

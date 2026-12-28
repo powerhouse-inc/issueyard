@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { pushSupport } from "@powerhousedao/reactor-browser";
+import { useIndexGraphql } from "../../lib/index-graphql.js";
+import { INBOX_OPERATIONS } from "../inbox/operations.js";
+import { refreshPush, togglePush } from "../inbox/push.js";
+import { useEffect, useState } from "react";
 import { Switch } from "../../components/ui/switch.js";
 import { useAccountPreferences } from "../../lib/account.js";
 import { AppLink, paths } from "../../lib/links.js";
@@ -62,6 +66,15 @@ export function AccountNotifications() {
             onCheckedChange={(next) => void turn(next)}
           />
         </SettingsRow>
+        {workspace &&
+          !nativeNotifications() &&
+          pushSupport() !== "unsupported" && (
+            <PushSwitch
+              key={workspace.workspace.header.id + workspace.me}
+              slug={workspace.slug}
+              workspaceId={workspace.workspace.header.id}
+            />
+          )}
         {perm === "denied" && (
           <p role="note" className="text-sm text-muted-foreground">
             {t("settings.desktop.blocked")}
@@ -106,5 +119,76 @@ export function AccountNotifications() {
         </p>
       )}
     </SettingsPage>
+  );
+}
+
+function PushSwitch({
+  workspaceId,
+  slug,
+}: {
+  workspaceId: string;
+  slug: string;
+}) {
+  const send = useIndexGraphql();
+  const [key, setKey] = useState("");
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const support = pushSupport();
+  useEffect(() => {
+    if (!send || support !== "ready") return;
+    let live = true;
+    setBusy(true);
+    void (async () => {
+      const { issueyardPushKey: key } = await send<{
+        issueyardPushKey: string;
+      }>(INBOX_OPERATIONS.issueyardPushKey, { workspaceId });
+      if (!live) return;
+      setKey(key);
+      const enabled = await refreshPush(send, workspaceId, slug, key);
+      if (live) setOn(enabled);
+    })()
+      .catch(() => {
+        if (live) setError(true);
+      })
+      .finally(() => {
+        if (live) setBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [workspaceId, slug, send, support]);
+  const toggle = async (next: boolean) => {
+    if (!key || !send) return;
+    setBusy(true);
+    setError(false);
+    try {
+      await togglePush(send, workspaceId, slug, key, next);
+      setOn(next);
+    } catch {
+      setError(true);
+      setOn(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <SettingsRow
+      label={t("settings.push.device")}
+      description={t(
+        error
+          ? "settings.push.error"
+          : support === "install-first"
+            ? "settings.push.install"
+            : "settings.push.detail",
+      )}
+    >
+      <Switch
+        aria-label={t("settings.push.device")}
+        checked={on}
+        disabled={!key || busy || support !== "ready"}
+        onCheckedChange={(next) => void toggle(next)}
+      />
+    </SettingsRow>
   );
 }

@@ -114,6 +114,20 @@ describe("desktop notifications", () => {
     vi.spyOn(Date, "now");
   });
 
+  it("leaves a workspace to push when both switches are on", async () => {
+    setDeviceEnabled(true);
+    localStorage.setItem("issueyard.push.public", "ws1");
+    const recent = new Date().toISOString();
+    const api = new FakeInboxApi([
+      item({ id: "mine", type: "ASSIGNED", createdAt: recent }),
+    ]);
+    render(effects(api));
+    await act(async () =>
+      api.push("ws1", { unread: 1, newestCreatedAt: recent }),
+    );
+    expect(FakeNotification.shown).toHaveLength(0);
+  });
+
   // AC 11-16
   it("asks for no permission on mount, shows only enabled types and opens ?item= on click", async () => {
     setDeviceEnabled(true);

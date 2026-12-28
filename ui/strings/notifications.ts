@@ -1,5 +1,12 @@
 /** Inbox, watchers and notification settings (11, 12 §5.7, §5.9): this lane's messages only; the shell's stay in en.ts. */
 export const notificationStrings = {
+  "settings.push.device": "Push notifications",
+  "settings.push.detail":
+    "Get inbox updates for this workspace on this device even when Issueyard is closed.",
+  "settings.push.install":
+    "Add this site to your Home Screen, then open it there to turn on push notifications.",
+  "settings.push.error":
+    "Couldn’t update push notifications. Check site permissions and try again.",
   "inbox.title": "Inbox",
   "inbox.unreadCount": "{count, plural, one {# unread} other {# unread}}",
   "inbox.count.cap": "99+",
@@ -80,7 +87,7 @@ export const notificationStrings = {
   "settings.notifications.workspaceDefault.description":
     "Whether members auto-watch unless they choose otherwise.",
   "settings.desktop.device": "Desktop notifications",
-  "settings.desktop.device.title": "On this computer",
+  "settings.desktop.device.title": "On this device",
   "settings.desktop.device.description":
     "Per device, because the browser grants permission per device.",
   "settings.desktop.device.descriptionApp":
@@ -89,7 +96,7 @@ export const notificationStrings = {
     "Blocked by the browser. Allow notifications for this site in the browser's site settings, then turn this on again.",
   "settings.desktop.unsupported":
     "This browser doesn't support desktop notifications.",
-  "settings.desktop.types": "What to show",
+  "settings.desktop.types": "What to show on desktop",
   "settings.desktop.types.description":
     "Applies to every workspace and every device. The inbox always gets every type.",
   "notification.type.ASSIGNED": "Assigned to you",

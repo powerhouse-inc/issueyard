@@ -18,6 +18,7 @@ export {
   notifierStatus,
   onInboxChanged,
   purgeNotifications,
+  pushRows,
   retryNotifier,
   setRead,
   setStuckDocumentLister,
