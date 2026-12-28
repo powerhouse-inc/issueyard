@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HIDDEN_CLOSE_MS } from "./change-feed.js";
-import { graphqlIndexApi, type ChangeBatch } from "./index-api.js";
+import { graphqlIndexApi, httpCode, type ChangeBatch } from "./index-api.js";
 
 /** The connections made, each with what the page asked on it. */
 const sockets: FakeSocket[] = [];
@@ -143,4 +143,55 @@ it("makes no connection for a part that is gone before its token came", async ()
   client().watchChanges({ workspaceId: "w" }, () => undefined)();
   await vi.advanceTimersByTimeAsync(0);
   expect(opened()).toBe(0);
+});
+
+it("has everybody read again as soon as a restarted Switchboard answers", async () => {
+  let up = true;
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(
+      up
+        ? Response.json({ data: { indexStatus: { cursor: "c1" } } })
+        : new Response("not yet", { status: 503 }),
+    ),
+  );
+  const { heard, stop } = await listen(2);
+  expect(heard[0]).toHaveLength(0);
+
+  // Nobody is sent to a server that isn't there.
+  up = false;
+  sockets[0].close();
+  await vi.advanceTimersByTimeAsync(120_000);
+  sockets.slice(1).forEach((socket) => socket.open && socket.close());
+  expect(heard[0]).toHaveLength(0);
+
+  up = true;
+  const before = sockets.length;
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(heard.map((mine) => mine.map((batch) => batch.reset))).toEqual([
+    [true],
+    [true],
+  ]);
+  // The socket is asked for right away, and says nothing twice.
+  expect(sockets.length).toBeGreaterThan(before);
+  sockets.at(-1)!.says({ type: "connection_ack" });
+  expect(heard[0]).toHaveLength(1);
+  stop();
+});
+
+it("has everybody read again when only the connection was lost", async () => {
+  const { heard, stop } = await listen(1);
+  sockets[0].close();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sockets).toHaveLength(2);
+  sockets[1].says({ type: "connection_ack" });
+  expect(heard[0]).toEqual([{ cursor: "", changes: [], reset: true }]);
+  stop();
+});
+
+it("knows a Switchboard that is starting from one that says no", () => {
+  expect([404, 429, 500, 502, 503].map(httpCode)).toEqual(
+    Array(5).fill("NETWORK"),
+  );
+  expect(httpCode(401)).toBe("UNAUTHENTICATED");
+  expect(httpCode(400)).toBe("UNKNOWN");
 });

@@ -662,6 +662,18 @@ export function refuseWhenOutdated(query: string): void {
     );
 }
 
+/**
+ * The code for an answer that isn't the index's own. While a Switchboard
+ * restarts, its proxy answers for it (502, 503), and it answers itself
+ * before Issueyard is loaded (404): it can't be reached yet.
+ */
+export const httpCode = (status: number): string => {
+  if (status === 401) return "UNAUTHENTICATED";
+  return status === 404 || status === 429 || status >= 500
+    ? "NETWORK"
+    : "UNKNOWN";
+};
+
 /** The error code of anything a call threw: a GraphQL code, or `NETWORK`. */
 export const errorCode = (error: unknown) =>
   error instanceof IndexApiError ? error.code : "NETWORK";
@@ -718,7 +730,7 @@ export function graphqlIndexApi(options: {
     }
     if (!response.ok || !body.data) {
       throw new IndexApiError(
-        response.status === 401 ? "UNAUTHENTICATED" : "UNKNOWN",
+        httpCode(response.status),
         `HTTP ${response.status}`,
       );
     }

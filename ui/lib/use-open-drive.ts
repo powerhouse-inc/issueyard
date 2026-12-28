@@ -1,6 +1,8 @@
 import { useRenownAuthAsync, useUser } from "@powerhousedao/reactor-browser";
 import { useCallback, useEffect, useState } from "react";
+import { isRefusal } from "./drive-refusal.js";
 import type { IndexApi } from "./index-api.js";
+import { useReconnect } from "./reconnect.js";
 
 export type DriveOpening =
   | { step: "opening" }
@@ -28,10 +30,17 @@ export function useOpenDrive(
   const [result, setResult] = useState<
     { driveId: string; error?: unknown } | undefined
   >(() => (opened.has(driveId) ? { driveId } : undefined));
+  const [tries, setTries] = useState(0);
+  const again = useCallback(() => setTries((count) => count + 1), []);
+  const mine = result?.driveId === driveId ? result : undefined;
+  const isOpen = mine !== undefined && mine.error === undefined;
+  const failed = mine?.error !== undefined && !isRefusal(mine.error);
+  // A Switchboard that restarts is back soon, and nobody needs to click.
+  useReconnect(failed, again);
   const signedIn = auth.state === "authenticated";
   const displayName = useUser()?.profile?.username ?? null;
   useEffect(() => {
-    if (!api || !signedIn || result?.driveId === driveId) return;
+    if (!api || !signedIn || isOpen) return;
     let current = true;
     const appUrl = `${window.location.origin}${window.location.pathname}`;
     api.openDrive({ driveId, displayName, appUrl }).then(
@@ -46,13 +55,16 @@ export function useOpenDrive(
     return () => {
       current = false;
     };
-  }, [api, signedIn, displayName, driveId, result]);
-  const retry = useCallback(() => setResult(undefined), []);
+  }, [api, signedIn, displayName, driveId, isOpen, tries]);
+  const retry = useCallback(() => {
+    setResult(undefined);
+    again();
+  }, [again]);
 
   if (auth.state === "resolving") return { step: "opening" };
   if (!signedIn) return { step: "signed-out", signIn: () => auth.login() };
-  if (result?.driveId !== driveId) return { step: "opening" };
-  if (result.error !== undefined)
-    return { step: "failed", error: result.error, retry };
+  if (!mine) return { step: "opening" };
+  if (mine.error !== undefined)
+    return { step: "failed", error: mine.error, retry };
   return { step: "open" };
 }

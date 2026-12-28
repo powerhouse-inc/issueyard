@@ -103,6 +103,19 @@ describe("opening a drive", () => {
     await screen.findByText(APP);
   });
 
+  it("asks again by itself when the Switchboard was restarting", async () => {
+    world.files = [];
+    const api = new FakeIndexApi();
+    const openDrive = vi
+      .spyOn(api, "openDrive")
+      .mockRejectedValue(new IndexApiError("NETWORK", "HTTP 503"));
+    open(api);
+    await screen.findByText(t("embedded.drive.failed.title"));
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(openDrive).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(t("embedded.drive.failed.title"))).toBeTruthy();
+  });
+
   it("closes a workspace it has to somebody who was removed, and loads the page again to try again", async () => {
     const api = new FakeIndexApi();
     vi.spyOn(api, "openDrive").mockRejectedValue(

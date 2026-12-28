@@ -8,7 +8,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { clientVersionHeaders } from "./client-gate.js";
-import { IndexApiError, refuseWhenOutdated } from "./index-api.js";
+import { httpCode, IndexApiError, refuseWhenOutdated } from "./index-api.js";
 import { switchboardOrigin } from "./use-index-api.js";
 
 /** Sends one operation and returns its `data` object. */
@@ -60,7 +60,7 @@ export function indexGraphql(options: {
     }
     if (!response.ok || !body.data) {
       throw new IndexApiError(
-        response.status === 401 ? "UNAUTHENTICATED" : "UNKNOWN",
+        httpCode(response.status),
         `HTTP ${response.status}`,
       );
     }

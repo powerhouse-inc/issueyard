@@ -33,6 +33,12 @@ function openFeed(
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let connected = false;
+  /** The Switchboard went away, so what was read then may have failed. */
+  let away = false;
+  const isBack = (cursor: string) => {
+    away = false;
+    options.onBatch({ cursor, changes: [], reset: true });
+  };
 
   const schedulePoll = () => {
     if (stopped || connected || pollTimer) return;
@@ -44,23 +50,26 @@ function openFeed(
       if (visible && !connected) {
         try {
           const status = await options.poll();
-          if (
-            place.cursor !== null &&
-            status.cursor !== place.cursor &&
-            !connected
-          )
-            options.onBatch({
-              cursor: status.cursor,
-              changes: [],
-              reset: true,
-            });
+          if (stopped) return;
+          const missed =
+            place.cursor !== null && status.cursor !== place.cursor;
+          if ((away || missed) && !connected) isBack(status.cursor);
           place.cursor = status.cursor;
+          // It answers again: the socket needn't wait for its turn.
+          if (reconnectTimer) reconnect();
         } catch {
           // Polling again is the retry.
+          away = true;
         }
       }
       schedulePoll();
     }, options.pollMs);
+  };
+
+  const reconnect = () => {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = undefined;
+    void connect();
   };
 
   const connect = async () => {
@@ -98,6 +107,7 @@ function openFeed(
       if (message.type === "connection_ack") {
         connected = true;
         backoff = 1000;
+        if (away) isBack(place.cursor ?? "");
         ws.send(
           JSON.stringify({
             id: "index",
@@ -124,18 +134,13 @@ function openFeed(
       }
     };
     ws.onclose = () => {
-      const wasConnected = connected;
+      // Reading again now would fail: everybody does when it is back.
+      away ||= connected;
       connected = false;
       socket = undefined;
       if (stopped) return;
-      if (wasConnected)
-        options.onBatch({
-          cursor: place.cursor ?? "",
-          changes: [],
-          reset: true,
-        });
       schedulePoll();
-      reconnectTimer = setTimeout(() => void connect(), backoff);
+      reconnectTimer = setTimeout(reconnect, backoff);
       backoff = Math.min(backoff * 2, 30_000);
     };
   };
