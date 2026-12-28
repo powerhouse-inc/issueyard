@@ -23,6 +23,7 @@ import {
   assertMinimumClientVersion,
   minimumClientVersion,
   onRosterOperation,
+  watchAskers,
 } from "../../processors/shared/index.js";
 import * as admin from "./admin.js";
 import * as agentAdmin from "./agents.js";
@@ -977,6 +978,7 @@ export class IssueyardSubgraph extends Subgraph {
     this.startUpgrades();
     this.stopBrowserCleanup ??= startBrowserCleanup(this.syncManager);
     watchSync(this);
+    watchAskers(this.authorizationService, this.reactorClient.write);
     this.stopPush ??= this.inboxPush.watch();
     offerToBots();
     this.routes.push(takeDeliveries(this));

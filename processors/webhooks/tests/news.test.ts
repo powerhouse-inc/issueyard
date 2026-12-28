@@ -14,7 +14,7 @@ import {
   webhookWorld,
   type WebhookWorld,
 } from "../../../tests/harness/webhooks/index.js";
-import { noteBehind } from "../../shared/index.js";
+import { noteAsker, noteBehind } from "../../shared/index.js";
 import {
   createWebhook,
   listWebhooks,
@@ -156,6 +156,31 @@ describe("messages", () => {
       `**Bob** commented on ${link()}\n> Any news?`,
       `The priority of ${link()} was set to **High**`,
       `**Bob** set the priority of ${link()} to **Low**`,
+    ]);
+  });
+
+  it("names whoever was logged in for a change without a signature", async () => {
+    await w.create();
+    await w.pass(60_000);
+    await w.add({ events: EVENTS });
+    const unsigned = (action: Parameters<typeof w.issue>[0]) =>
+      w.issue(action, BOT_ADDRESS, BOT_KEY);
+    noteAsker(w.issueId, "SET_PRIORITY", BOB);
+    await unsigned(w.actions.issue.setPriority({ priority: "HIGH", at: AT }));
+    await w.pass();
+    noteAsker(w.issueId, "ADD_COMMENT", ALICE);
+    await unsigned(
+      w.actions.issue.addComment({
+        id: "c-1",
+        body: "Fixed",
+        internal: false,
+        at: AT,
+      }),
+    );
+    await w.pass();
+    expect(happened()).toEqual([
+      `**Bob** set the priority of ${link()} to **High**`,
+      `**Alice** commented on ${link()}\n> Fixed`,
     ]);
   });
 

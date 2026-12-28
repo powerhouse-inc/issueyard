@@ -8,7 +8,9 @@ import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import {
+  askerOf,
   behind,
+  deleterOf,
   signerOf,
   DOCUMENT_TYPES,
   actionType,
@@ -137,6 +139,7 @@ export class WebhookEngine {
     const input = inputOf<Record<string, unknown>>(entry) ?? {};
     const assignees = memberAssignees(state.assignees, workspace.members);
     const doer = this.doerOf(
+      issueId,
       entry.operation.action.id,
       type,
       input,
@@ -280,6 +283,7 @@ export class WebhookEngine {
   }
 
   private doerOf(
+    issueId: string,
     actionId: string,
     type: string,
     input: Record<string, unknown>,
@@ -316,10 +320,10 @@ export class WebhookEngine {
         address: by.address,
         ...(by.label && { through: by.label }),
       };
-    if (type === "ADD_COMMENT") {
-      const label = newComment(type, input, state.comments)?.author?.label;
-      return { kind: "ISSUEYARD", ...(label && { label }) };
-    }
+    const label =
+      type === "ADD_COMMENT" &&
+      newComment(type, input, state.comments)?.author?.label;
+    if (label) return { kind: "ISSUEYARD", label };
     if (type === "INIT_ISSUE" && input.source === "GITHUB")
       return github(state.createdBy?.githubLogin);
     if (type === "IMPORT_REMOTE_COMMENT")
@@ -328,7 +332,8 @@ export class WebhookEngine {
       );
     if (typeof input.reason === "string" && input.reason.startsWith("PR_"))
       return github(null);
-    return { kind: "ISSUEYARD" };
+    const asker = askerOf(issueId, type);
+    return asker ? { kind: "PERSON", address: asker } : { kind: "ISSUEYARD" };
   }
 
   /** What waits of an issue that moved is only for those who may know both projects. */
@@ -389,7 +394,8 @@ export class WebhookEngine {
   ): Promise<void> {
     const now = this.clock.nowMs();
     const isOld = now - timeOf(entry).getTime() > OLD_MS;
-    const { address } = behind(issueId) ?? signerOf(entry);
+    const address =
+      (behind(issueId) ?? signerOf(entry)).address ?? deleterOf(issueId);
     const doer: Doer = address
       ? { kind: "PERSON", address: address.toLowerCase() }
       : { kind: "ISSUEYARD" };
