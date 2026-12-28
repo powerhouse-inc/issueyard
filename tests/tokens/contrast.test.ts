@@ -67,3 +67,27 @@ describe("APCA (12 §1)", () => {
     expect(lc).toBeGreaterThanOrEqual(target);
   });
 });
+
+it("keeps small text legible in a light stock Connect", () => {
+  const css = read("style.css");
+  const tokens = declarationsOf(css, ":root:not(.dark) .iy-app");
+  const column = declarationsOf(css, ":root").get("--iy-kanban-column")!;
+  const luminance = (rgb: Rgb) => {
+    const [r, g, b] = rgb.map((c) =>
+      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const controls = declarationsOf(
+    css,
+    ':root:not(.dark) .iy-app :is([data-slot="checkbox"], [data-slot="switch"])',
+  );
+  const input = toSrgb("var(--input)", controls);
+  expect(
+    (luminance(toSrgb(column, tokens)) + 0.05) / (luminance(input) + 0.05),
+  ).toBeGreaterThanOrEqual(3);
+  const muted = toSrgb("var(--muted-foreground)", tokens);
+  expect(
+    (luminance(toSrgb(column, tokens)) + 0.05) / (luminance(muted) + 0.05),
+  ).toBeGreaterThanOrEqual(4.5);
+});

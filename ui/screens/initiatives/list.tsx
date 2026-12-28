@@ -225,7 +225,7 @@ function Loaded(props: { data: ViewsWorkspace; projectId?: string }) {
         <div
           role="tablist"
           aria-label={t("initiatives.tabs.label")}
-          className="flex items-center gap-1"
+          className="flex min-w-0 items-center gap-1 overflow-x-auto"
         >
           {tabs.map((name) => (
             <TabButton
@@ -379,7 +379,7 @@ function TabButton(props: {
         if (isTab(from)) props.onDrop(from);
       }}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
         props.selected && "bg-muted text-foreground",
       )}
     >

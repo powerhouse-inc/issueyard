@@ -159,8 +159,13 @@ describe("widget bodies", () => {
       { day: "2026-12-03", created: 3, completed: 1 },
       { day: "2026-12-04", created: 2, completed: 2 },
     ];
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(560);
     show(api, "throughput");
-    expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+    const bars = await screen.findAllByRole("listitem");
+    expect(bars).toHaveLength(2);
+    expect(
+      bars[0].closest(".pointer-coarse\\:overflow-x-auto")?.scrollLeft,
+    ).toBe(560);
     expect(api.callsOf("throughputDays")[0].input).toMatchObject({ days: 12 });
     expect(api.callsOf("throughput")).toHaveLength(0);
   });

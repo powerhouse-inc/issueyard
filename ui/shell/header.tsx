@@ -61,11 +61,13 @@ function HeaderItems() {
         size="sm"
         disabled={!workspace}
         onClick={openPalette}
-        className="w-80 min-w-0 shrink justify-start font-normal text-muted-foreground"
+        className="w-80 max-md:size-10 max-md:justify-center max-md:px-0 min-w-0 shrink justify-start font-normal text-muted-foreground"
       >
         <Search />
-        <span className="flex-1 truncate text-start">{t("header.search")}</span>
-        <kbd className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+        <span className="flex-1 truncate text-start max-md:sr-only">
+          {t("header.search")}
+        </span>
+        <kbd className="max-md:hidden rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[11px]">
           {t("header.searchShortcut", { mod })}
         </kbd>
       </Button>

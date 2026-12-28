@@ -116,7 +116,9 @@ export function WidgetFrame(props: {
           title={title}
           className={cn(
             "min-w-0 shrink truncate font-medium",
-            tile ? "text-[13px] text-muted-foreground" : "text-sm",
+            tile
+              ? "text-[13px] text-muted-foreground max-md:line-clamp-2 max-md:leading-4 max-md:whitespace-normal"
+              : "text-sm",
           )}
         >
           {title}

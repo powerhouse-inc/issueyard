@@ -468,3 +468,67 @@
     height: 100dvh !important;
   }
 }
+
+/* Stock Connect's light muted text loses contrast on board columns. */
+:root:not(.dark) .iy-app {
+  --muted-foreground: oklch(0.52 0 0);
+  --sidebar-foreground: oklch(0.18 0 0);
+}
+
+/* The unchecked track and checkbox outline use the host's input color,
+   which is nearly the same as the light background. */
+:root:not(.dark) .iy-app :is([data-slot="checkbox"], [data-slot="switch"]) {
+  --input: oklch(0.6 0 0);
+}
+
+@media (pointer: coarse) {
+  .iy-app button:not([role="checkbox"]):not([role="switch"]),
+  .iy-app
+    :is(
+      select,
+      input:not([type="hidden"], [type="checkbox"], [type="radio"]),
+      [role^="menuitem"],
+      [data-slot="command-item"],
+      [data-slot="command-input-wrapper"],
+      label:has(> input[type="checkbox"]),
+      [role="tab"],
+      [role="tablist"] a,
+      [data-slot="sidebar-menu-button"],
+      [data-slot="breadcrumb-link"],
+      [data-ellipsis-ruler]
+    ) {
+    min-height: 40px !important;
+    min-width: 40px !important;
+  }
+
+  .iy-app :is(header nav, [data-initiative]) a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .iy-app [data-slot="dialog-close"] {
+    display: grid;
+    place-items: center;
+    opacity: 1 !important;
+  }
+
+  .iy-app [data-slot="popover-content"] {
+    max-height: var(--radix-popover-content-available-height);
+    overflow-y: auto;
+  }
+
+  /* Keep the mark and the switch track their usual size. */
+  .iy-app :is([data-slot="checkbox"], [data-slot="switch"]):not(.sr-only) {
+    position: relative;
+  }
+  .iy-app
+    :is([data-slot="checkbox"], [data-slot="switch"]):not(.sr-only)::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: 40px;
+    height: 40px;
+  }
+}

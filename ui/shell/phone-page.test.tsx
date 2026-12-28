@@ -105,6 +105,16 @@ afterEach(() => {
 });
 
 describe("the sidebar on a phone", () => {
+  it("keeps search named when only the icon fits", async () => {
+    await show(390);
+    expect(
+      screen.getByText(t("header.search")).classList.contains("max-md:sr-only"),
+    ).toBe(true);
+    expect(
+      document.querySelector("header kbd")?.classList.contains("max-md:hidden"),
+    ).toBe(true);
+  });
+
   it("opens with a swipe to the right, and closes with one back", async () => {
     await show(390);
     expect(fullView()).toBe(true);
