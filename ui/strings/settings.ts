@@ -42,7 +42,7 @@ export const settingsStrings = {
   "settings.scope.workspace": "Everyone in {name}",
   "settings.scope.member": "Only you, in {name}",
   "settings.scope.account": "You, on every device",
-  "settings.scope.device": "Only this computer",
+  "settings.scope.device": "Only this device",
   "settings.scope.thisWorkspace": "this workspace",
   "settings.saving": "Saving…",
   "settings.saved": "Saved",
