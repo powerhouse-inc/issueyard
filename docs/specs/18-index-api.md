@@ -370,6 +370,9 @@ type Query {
   pendingUpgrades(workspaceId: PHID!): [PendingUpgrade!]!       # admins; the models with documents waiting for an upgrade
   invite(token: String!): InvitePreview!                        # no sign-in needed; an unknown token is REVOKED
   serverInfo: ServerInfo!                                       # no sign-in needed
+
+  # Notifications while Connect is closed
+  issueyardPushKey(workspaceId: PHID!): String!
 }
 
 enum ChangeKind { ISSUE PROJECT PLAN CYCLE INITIATIVE MEMBER }
@@ -434,7 +437,7 @@ A module's read function runs in the same process as the subgraph, like the writ
 | M5 | `cycles`, `cycle`, `unfinishedIssueIds`, `cycleAssignees`, `issueCycles`, `burnup`, `initiatives`, `initiative`, `activityFeed` (the initiative Progress tab reads it, [09](09-planning.md)) |
 | M6 | `inbox`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `statusHistory` |
 | M8 | `myMemberships`, `membershipStatus`, `myDevices`, `invites`, `invite` |
-| M9 | `pendingUpgrades`, `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries` |
+| M9 | `pendingUpgrades`, `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries`, `issueyardPushKey` |
 
 Until M2 builds `issue_links`, `status_history` and `index_changes`, the M1 fields that read them answer with fixed values: `IssueRow.prStates` is `[]`, `statusEnteredAt` is null, and `indexStatus.cursor` is the sum of every `head_operation_index` as a string (`"0"` for an empty index), which changes whenever the index applies an operation. The M1 list refetches when the reactor subscription reports a change to a document it shows and when that cursor changes.
 
@@ -508,6 +511,10 @@ type Mutation {
   revokeInvite(workspaceId: PHID!, id: ID!): Boolean!
   acceptInvite(token: String!, displayName: String): OwnerMembership!
 
+  # Notifications while Connect is closed (any member, for their own browser)
+  issueyardSubscribe(workspaceId: PHID!, endpoint: String!, auth: String!, p256dh: String!, path: String!): Boolean!
+  issueyardUnsubscribe(workspaceId: PHID!, endpoint: String!): Boolean!
+
   # Agents and GitHub (owner)
   approveAgent(input: ApproveAgentInput!): [AgentInfo!]!            # one per workspace the agent works in
   grantAgent(agentId: OID!, grant: AgentGrantInput!): AgentInfo!
@@ -569,6 +576,8 @@ Every mutation can also return `UNAUTHENTICATED`, `RATE_LIMITED` and `CLIENT_TOO
 | `forceUpgrade` | Document type | Admin | Upgrades the workspace's documents of the type to the model's latest released version although devices of `pendingUpgrades` lag, after any pass in flight for the workspace ([15](15-deployment-and-operations.md#upgrades-and-version-skew)). The lagging devices refuse the upgraded documents until they update. Returns how many it upgraded and how many failed; a failed one stays in `pendingUpgrades`. Stops before the next document once the workspace is moving. | `INVALID_INPUT` (a type with no released upgrade), `WORKSPACE_MOVING` (the workspace is moving to another Switchboard) | M9 |
 | `setHandle` | Handle | Any member, for their own profile | `UPSERT_MEMBER_PROFILE`. Returns the handle. | `HANDLE_INVALID`, `DUPLICATE_HANDLE` | M1 |
 | `setMemberName` | Display name | Any member, for their own profile | `UPSERT_MEMBER_PROFILE` with the trimmed name. A handle that is still the address stand-in becomes one made from the name, with `-2`, `-3` added when another member has it; a chosen handle stays. When the profile already has the name and the handle would stay, it writes nothing. Returns the handle. Connect calls it at every start ([04](04-identity-and-access.md#first-run)). | `DISPLAY_NAME_INVALID` | M9 |
+| `issueyardSubscribe` | The browser's push address and its two keys, and the path a click opens | Any member, for their own browser | Inbox items reach this browser while Connect is closed. The same address again replaces the earlier entry. | — | M9 |
+| `issueyardUnsubscribe` | The browser's push address | Any member, for their own browser | Nothing is sent to this browser any more | — | M9 |
 | `setAutoWatch` | `true`, `false` or `null` | Any member, for their own profile | `UPSERT_MEMBER_PROFILE` with `autoWatch` (D22). Returns the stored value. | — | M6 |
 | `setMemberGitHub` | A connection id, or `null` to clear | A member with their own connection; an admin may only clear another member's mapping | `SET_MEMBER_GITHUB` with the login and user id GitHub reports for that connection. They never come from arguments. | `CONNECTION_NOT_FOUND`, `MEMBER_NOT_FOUND` | M3 |
 | `setRole` | Address, role, restricted projects | Admin. Only an owner makes or unmakes an owner. | Moves the address between rosters and updates restricted project rosters. An address in no roster is added, with a profile and a handle (P21). An address `addMembers` added, which has no profile yet, gets the role and still no profile. Returns the role. | `LAST_OWNER`, `ROLE_UNAVAILABLE` (guest in trusted-team mode), `PROJECT_NOT_FOUND` | M8 |
