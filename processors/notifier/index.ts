@@ -33,3 +33,5 @@ export {
   type StuckDocument,
 } from "./api.js";
 export type { DB, NotificationsTable } from "./schema.js";
+export { PushDevices, type PushDevice } from "./push-devices.js";
+export { sendPush, validDevice } from "./web-push.js";

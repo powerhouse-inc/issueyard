@@ -1,76 +1,22 @@
-import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import {
   Notifier,
   notifierNow,
   onInboxChanged,
+  PushDevices,
   pushRows,
+  sendPush,
+  validDevice,
+  type PushDevice,
 } from "../../processors/notifier/index.js";
 import { invalid } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
 import { requireOwnedWorkspace } from "./owner-guard.js";
 import { readable } from "./reads.js";
-import {
-  makeKeys,
-  sendPush,
-  validDevice,
-  type Device,
-  type Keys,
-} from "./web-push.js";
-
-type Subscription = Device & { path: string };
-type Store = {
-  push_keys: Keys & { id: string };
-  push_devices: Subscription & { owner: string; since: Date };
-};
-
-async function open(sub: IssueyardSubgraph) {
-  const db = await sub.relationalDb.createNamespace<Store>("issueyard-push");
-  await db.schema
-    .createTable("push_keys")
-    .ifNotExists()
-    .addColumn("id", "text", (c) => c.primaryKey())
-    .addColumn("public_key", "text", (c) => c.notNull())
-    .addColumn("private_key", "text", (c) => c.notNull())
-    .execute();
-  await db.schema
-    .createTable("push_devices")
-    .ifNotExists()
-    .addColumn("owner", "text", (c) => c.notNull())
-    .addColumn("endpoint", "text", (c) => c.primaryKey())
-    .addColumn("auth", "text", (c) => c.notNull())
-    .addColumn("p256dh", "text", (c) => c.notNull())
-    .addColumn("path", "text", (c) => c.notNull())
-    .addColumn("since", "timestamptz", (c) => c.notNull())
-    .execute();
-  await db.schema
-    .createIndex("push_devices_owner")
-    .ifNotExists()
-    .on("push_devices")
-    .column("owner")
-    .execute();
-  return db;
-}
 
 // Connect scopes the worker to a hash of this public key. Each account can
 // stop one workspace without touching another workspace or Power Chat.
 const ownerOf = (workspace: string, address: string) =>
   JSON.stringify([workspace, address]);
-async function keys(db: IRelationalDb<Store>, id: string) {
-  const read = () =>
-    db
-      .selectFrom("push_keys")
-      .selectAll()
-      .where("id", "=", id)
-      .executeTakeFirst();
-  const existing = await read();
-  if (existing) return existing;
-  await db
-    .insertInto("push_keys")
-    .values({ id, ...makeKeys() })
-    .onConflict((c) => c.column("id").doNothing())
-    .execute();
-  return (await read())!;
-}
 
 const events: Record<string, string> = {
   assigned: "Assigned to you",
@@ -96,20 +42,14 @@ const GONE_AFTER = 3;
 
 export class InboxPush {
   private refused = new Map<string, number>();
-  private opening?: Promise<IRelationalDb<Store>>;
   private readonly sub: IssueyardSubgraph;
+  private readonly devices: PushDevices;
   private readonly send: typeof sendPush;
 
   constructor(sub: IssueyardSubgraph, send: typeof sendPush = sendPush) {
     this.sub = sub;
+    this.devices = new PushDevices(sub.relationalDb);
     this.send = send;
-  }
-
-  private store() {
-    return (this.opening ??= open(this.sub).catch((error) => {
-      this.opening = undefined;
-      throw error;
-    }));
   }
 
   private async owner(request: unknown, workspace: string) {
@@ -122,23 +62,18 @@ export class InboxPush {
 
   async publicKey(request: unknown, workspace: string) {
     const owner = await this.owner(request, workspace);
-    return (await keys(await this.store(), owner)).public_key;
+    return (await this.devices.keys(owner)).public_key;
   }
 
   async set(
     request: unknown,
     workspace: string,
     endpoint: string,
-    device?: Omit<Subscription, "endpoint">,
+    device?: Omit<PushDevice, "endpoint">,
   ) {
     const owner = await this.owner(request, workspace);
-    const db = await this.store();
     if (!device) {
-      await db
-        .deleteFrom("push_devices")
-        .where("owner", "=", owner)
-        .where("endpoint", "=", endpoint)
-        .execute();
+      await this.devices.remove(owner, endpoint);
       return true;
     }
     const { auth, p256dh, path } = device;
@@ -148,38 +83,7 @@ export class InboxPush {
       !/^\/(?!\/)[^?\\\s]*$/.test(path)
     )
       invalid("endpoint", "Invalid push subscription.");
-    const saved = await db
-      .insertInto("push_devices")
-      .values({ endpoint, owner, auth, p256dh, path, since: notifierNow() })
-      .onConflict((c) =>
-        c
-          .column("endpoint")
-          .doUpdateSet({ auth, p256dh, path })
-          .where("push_devices.owner", "=", owner),
-      )
-      .returning("owner")
-      .executeTakeFirst();
-    if (!saved) return false;
-    // Keep at most ten devices per person and workspace, as Power Chat does.
-    const extra = await db
-      .selectFrom("push_devices")
-      .select("endpoint")
-      .where("owner", "=", owner)
-      .orderBy("since", "desc")
-      .orderBy("endpoint")
-      .offset(10)
-      .execute();
-    if (extra.length)
-      await db
-        .deleteFrom("push_devices")
-        .where("owner", "=", owner)
-        .where(
-          "endpoint",
-          "in",
-          extra.map((row) => row.endpoint),
-        )
-        .execute();
-    return true;
+    return this.devices.save(owner, { endpoint, auth, p256dh, path });
   }
 
   watch(delay = 5000) {
@@ -226,14 +130,9 @@ export class InboxPush {
   ) {
     if (!ids.length) return;
     const owner = ownerOf(workspace, address);
-    const db = await this.store();
-    const devices = await db
-      .selectFrom("push_devices")
-      .selectAll()
-      .where("owner", "=", owner)
-      .execute();
+    const devices = await this.devices.of(owner);
     if (!devices.length) return;
-    const pair = await keys(db, owner);
+    const pair = await this.devices.keys(owner);
     const request = { user: { address } };
     await requireOwnedWorkspace(this.sub.adminContext(request), workspace);
     const scope = await this.sub.scope(request, workspace);
@@ -303,11 +202,7 @@ export class InboxPush {
         else this.refused.delete(device.endpoint);
         if (refused >= GONE_AFTER) {
           this.refused.delete(device.endpoint);
-          await db
-            .deleteFrom("push_devices")
-            .where("owner", "=", owner)
-            .where("endpoint", "=", device.endpoint)
-            .execute();
+          await this.devices.remove(owner, device.endpoint);
         }
       }),
     );
