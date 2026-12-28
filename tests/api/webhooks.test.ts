@@ -219,7 +219,7 @@ describe("webhooks on a Switchboard", () => {
     const link = `[API-1 Say \\[hello\\](x) to @${nothing}everyone](https://connect.example/d/news#/news/issue/API-1)`;
     const [first] = await arrived(1);
     expect(first.body).toEqual({
-      text: `**Alice** added ${link}\nTodo · High priority`,
+      text: `**Alice** added ${link}\nAPI · Todo · High priority`,
     });
 
     const done = statuses.find((one) => one.category === "COMPLETED")!;
@@ -231,7 +231,7 @@ describe("webhooks on a Switchboard", () => {
       }),
     ]);
     expect((await arrived(2))[1].body.text).toBe(
-      `**Alice** moved ${link} from Todo to **${done.name}**`,
+      `**Alice** moved ${link} from Todo to **${done.name}**\nAPI · High priority`,
     );
 
     const json = ok(
@@ -255,7 +255,7 @@ describe("webhooks on a Switchboard", () => {
     ]);
     const received = (await arrived(4)).slice(2);
     expect(received.find((one) => one.body.text)?.body.text).toBe(
-      `**Alice** commented on ${link}\n> It says hello now.`,
+      `**Alice** commented on ${link}\nAPI · ${done.name} · High priority\n> It says hello now.`,
     );
     const signed = received.find((one) => one.body.event)!;
     expect(signed.headers["x-hub-signature-256"]).toBe(

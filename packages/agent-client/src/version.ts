@@ -4,7 +4,7 @@
  * the release workflow stamps both with `scripts/stamp-version.ts`, which
  * rewrites this line: keep it one string literal.
  */
-export const CLIENT_VERSION = "1.0.26";
+export const CLIENT_VERSION = "1.0.27";
 
 /**
  * The oldest client a server of this build accepts by default; the server's
