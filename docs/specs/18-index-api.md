@@ -618,6 +618,17 @@ What a webhook posts ([11](11-notifications-and-dashboards.md#going-out)). Every
 
 **Chat message.** The body goes by the address's host: Discord gets `{"content": …, "allowed_mentions": {"parse": []}, "flags": 4}`, Slack `{"text": …, "mrkdwn": false, …}`, and everybody else `{"text": …}` in Markdown, which Power Chat reads. The first line is what happened. Under it stands what the issue is now: its project, status, priority, due date, assignees, labels and how many comments it has, without what the first line says already. Then come the new comments, or the beginning of the description when the issue is new, moved or assigned.
 
+**Power Chat.** A chat message to a Switchboard also has a `card`. The path ends in `/webhooks/<token>`, with at least 32 lower-case hex digits, and the host is neither Discord nor Slack. The whole `text` stays for chats that read only that. Its first line and the card's `line` say the same thing. A deleted issue has only `line`. Tests and counts of changes left out have no card.
+
+| Field | What Power Chat shows |
+|---|---|
+| `line` | What happened, in at most 24 pieces |
+| `facts` | Up to 12 rows, each a `name` and a `value` of up to 12 pieces. Status, priority, project, assigned to, due, labels and public comment count, including what the line says already |
+| `quotes` | Up to 6 pairs of `name` and `text`. Up to three new comments, marked internal where they are, then the beginning of the description |
+| `open` | `name` ("Open in Issueyard") and `url`, when the address is known |
+
+A piece is plain text, `{strong}`, `{link, url}` or `{mark, icon?, color?}`. A status has its category for an icon and the project's color, a priority its name in capitals and the dark theme's color, a label its own color. Colors are `#rgb` or `#rrggbb`. At most 200 characters a piece, 40 a name, 500 a quote and 2000 an address.
+
 **JSON.** Fields may be added; none is renamed or removed.
 
 ```json
@@ -650,7 +661,7 @@ What a webhook posts ([11](11-notifications-and-dashboards.md#going-out)). Every
 ```
 
 - `event` is the most telling of `events`: `issue.added`, `issue.status_changed`, `issue.assigned`, `issue.commented`, `issue.priority_changed`, `issue.due_date_changed`, `issue.archived`, `issue.deleted`. Changes one person makes to an issue within a few seconds are one delivery.
-- `changes` holds `status`, `priority` and `dueDate` with `before` and `after`, and `assignees.added`. `before` is missing when the server hadn't seen the issue before.
+- `changes` holds `status`, `priority` and `dueDate` with `before` and `after`, and `assignees.added`. `before` is missing when the server hadn't seen the issue before. Each status may also have its project’s `color`.
 - `actor.kind` is `PERSON`, `AGENT`, `GITHUB`, `WEBHOOK` (an incoming one) or `ISSUEYARD`, which is an automation. No address of a wallet and no e-mail address is in it.
 - `issue.description` is its beginning, at most 500 characters and without the Markdown. `issue.commentCount` counts the comments that aren't internal.
 - `issue.key` is null for an issue without a number, `issue.url` until somebody has opened the workspace, and for a deleted issue.

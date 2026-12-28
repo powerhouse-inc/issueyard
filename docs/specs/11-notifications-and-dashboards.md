@@ -247,6 +247,7 @@ An owner or admin has the workspace's news posted to another service: a channel 
 | Form | A chat message, or JSON with an optional secret ([18](18-index-api.md#webhook-bodies)) |
 
 - **One meaning.** The webhooks read an operation through the same functions as the notifier (`processors/shared/issue-news.ts`), and ask the notifier's rosters who may read what.
+- **Power Chat** shows one line, with the statuses in the project's colors. **See more** opens the [card](18-index-api.md#webhook-bodies) with the issue's fields, new comments, the beginning of the description and a link to the issue. Only chat messages to Switchboard webhook addresses get a card. Older chats read the same first line and the rest of the message in `text`.
 - **Several changes, one message.** What one person changes in an issue is gathered until nothing follows for 5 seconds, at most 30. A change that was taken back is none. A new issue waits up to 30 seconds for its number, and is told with the fields it has by then.
 - **Nothing old.** A webhook hears of nothing from before it was made, resumed or taken over. A change that happened over an hour before it arrives, such as offline or in a GitHub import, isn't told; an imported issue or comment goes by its time on GitHub. An operation that comes again changes nothing: `webhook_issues` holds the index of the last one.
 - **No flood.** 30 messages a minute for each webhook. One line then says how many changes were left out.

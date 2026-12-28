@@ -3,7 +3,7 @@ import { memberLabel } from "../../document-models/shared/handles.js";
 import { driveAddress } from "../agent-gateway/index.js";
 import type { WorkspaceAccess } from "../notifier/index.js";
 import type { Changes, Doer } from "./changes.js";
-import type { News, Person, Status } from "./news.js";
+import type { Label, News, Person, Status } from "./news.js";
 import { excerptOf } from "./text.js";
 
 const EXCERPT = 500;
@@ -13,8 +13,8 @@ export type WorkspaceState = { name: string; slug: string };
 export type ProjectState = {
   key: string;
   name: string;
-  statuses: { id: string; name: string; category: string }[];
-  labels?: { id: string; name: string }[];
+  statuses: (Status & { id: string })[];
+  labels?: (Label & { id: string })[];
 };
 export type IssueState = {
   projectId: string;
@@ -25,7 +25,7 @@ export type IssueState = {
   priority: string;
   dueDate?: string | null;
   assignees: { address?: string | null; githubLogin?: string | null }[];
-  labels?: string[];
+  labelIds?: string[];
   comments: {
     id: string;
     body: string;
@@ -133,7 +133,13 @@ export function newsOf(what: {
   const { access, changes, doer, issue, project, workspace } = what;
   const status = (id: string): Status | undefined => {
     const found = project.statuses.find((one) => one.id === id);
-    return found && { name: found.name, category: found.category };
+    return (
+      found && {
+        name: found.name,
+        category: found.category,
+        color: found.color,
+      }
+    );
   };
   const unknown: Status = { name: "another status", category: "UNSTARTED" };
   const number = changes.deleted ? changes.deleted.number : issue?.number;
@@ -162,6 +168,9 @@ export function newsOf(what: {
         ]
       : [];
   });
+  const labels = (issue?.labelIds ?? []).flatMap(
+    (id) => project.labels?.find((one) => one.id === id) ?? [],
+  );
   const before = changes.status?.from && status(changes.status.from);
   return {
     at: what.at.toISOString(),
@@ -179,9 +188,7 @@ export function newsOf(what: {
       priority: issue?.priority ?? "NONE",
       dueDate: issue?.dueDate ?? null,
       assignees: people(assigned),
-      labels: (issue?.labels ?? []).flatMap(
-        (id) => project.labels?.find((one) => one.id === id)?.name ?? [],
-      ),
+      labels: labels.map((one) => one.name),
       description: excerptOf(issue?.description ?? "", EXCERPT),
       commentCount: (issue?.comments ?? []).filter(
         (one) => !one.internal && !one.deletedAt && !one.redactedAt,
@@ -190,6 +197,7 @@ export function newsOf(what: {
         ? null
         : issueUrl(what.workspaceId, workspace.slug, key),
     },
+    cardLabels: labels,
     actor: actorOf(doer, access),
     ...(changes.added && { added: true }),
     ...(changes.status && {

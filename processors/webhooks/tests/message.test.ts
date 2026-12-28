@@ -1,4 +1,5 @@
 // 14 §7 "Webhooks": words from people are only words in the chat they arrive in.
+import { readFileSync } from "node:fs";
 import { bodyOf, plainAddress, type Telling } from "../body.js";
 import { together, wantedOf, type Changes } from "../changes.js";
 import type { News } from "../news.js";
@@ -246,5 +247,198 @@ describe("changes", () => {
     expect(
       wantedOf(changes, { ...all, events: ["ISSUE_ADDED"] }, () => false),
     ).toEqual({ added: true });
+  });
+});
+
+describe("Power Chat", () => {
+  const token = "abc123ef".repeat(4);
+  const path = `/api/chat/webhooks/${token}`;
+  const target = { form: "CHAT", host: "chat.example" } as const;
+  type Piece =
+    | string
+    | { strong: string }
+    | { link: string; url: string }
+    | { mark: string; icon: string; color: string };
+  const post = (extra: Partial<News> = {}) => {
+    const told = news("T", { archived: undefined, ...extra });
+    const result = JSON.parse(bodyOf(told, "d", target, path)) as {
+      text: string;
+      card: {
+        line: Piece[];
+        facts: { name: string; value: Piece[] }[];
+        quotes: { name: string; text: string }[];
+      };
+    };
+    expect(result.text).toBe(body(told).text);
+    return result;
+  };
+  const bob = { name: "Bob", handle: "bob" };
+  const comment = { id: "c", internal: false, text: "Yes" };
+  const status = {
+    before: { name: "Todo", category: "UNSTARTED" },
+    after: { name: "Done", category: "COMPLETED" },
+  };
+  const changes: Partial<News>[] = [
+    { added: true },
+    { status },
+    { status: { after: status.after } },
+    { assigned: [bob] },
+    { assigned: [{ ...bob, self: true }] },
+    { priority: { after: "NONE" } },
+    { priority: { after: "MEDIUM" } },
+    { dueDate: { after: "2027-01-05" } },
+    { dueDate: { after: null } },
+    { archived: true },
+    { deleted: true },
+    { comments: [comment] },
+    { comments: [{ ...comment, internal: true }] },
+    { comments: [comment, comment] },
+    {
+      status,
+      assigned: [bob],
+      priority: { after: "HIGH" },
+      comments: [comment],
+    },
+  ];
+  it.each(changes)("says the same thing on the first line for %j", (change) => {
+    const { text, card } = post(change);
+    const line = card.line
+      .map((one) =>
+        typeof one === "string"
+          ? one
+          : "strong" in one
+            ? one.strong
+            : "link" in one
+              ? one.link
+              : one.mark,
+      )
+      .join("");
+    expect(line).toBe(
+      text
+        .split("\n")[0]
+        .replaceAll("**", "")
+        .replace(`[API-13 T](${URL_OF})`, "API-13 T"),
+    );
+  });
+  it("marks people and has only a line after deletion", () => {
+    expect(post({ assigned: [bob] }).card.line).toEqual([
+      { strong: "Ann" },
+      " assigned ",
+      { link: "API-13 T", url: URL_OF },
+      " to ",
+      { strong: "Bob" },
+    ]);
+    expect(post({ deleted: true }).card).toEqual({
+      line: [{ strong: "API-13 T" }, " was deleted"],
+    });
+  });
+  it("only sends cards for chat news at a Switchboard path", () => {
+    const told = news("T");
+    const send = (
+      host: string,
+      pathname: string,
+      form: "CHAT" | "JSON" = "CHAT",
+      telling = told,
+    ) => JSON.parse(bodyOf(telling, "d", { form, host }, pathname)) as object;
+    expect(send("chat.example", path + "ab")).toHaveProperty("card");
+    for (const pathname of [
+      `/hooks/${token}`,
+      path.slice(0, -1),
+      path + "A",
+      path + "/",
+    ])
+      expect(send("chat.example", pathname)).not.toHaveProperty("card");
+    expect(
+      send("chat.googleapis.com", "/v1/spaces/abc/messages"),
+    ).not.toHaveProperty("card");
+    for (const host of ["discord.com", "hooks.slack.com"])
+      expect(send(host, path)).toEqual(body(told, host));
+    expect(send("chat.example", path, "JSON")).not.toHaveProperty("card");
+    const at = "2027-01-01",
+      workspace = { id: "w", name: "Acme", slug: "acme" };
+    expect(
+      send("chat.example", path, "CHAT", {
+        is: "test",
+        by: "Ann",
+        at,
+        workspace,
+      }),
+    ).not.toHaveProperty("card");
+    expect(
+      send("chat.example", path, "CHAT", {
+        is: "left_out",
+        count: 2,
+        at,
+        workspace,
+      }),
+    ).not.toHaveProperty("card");
+  });
+  it("uses the dark theme for priorities", () => {
+    const dark = readFileSync(
+      new URL("../../../style.css", import.meta.url),
+      "utf8",
+    )
+      .split(":root.dark {")[1]
+      .split("}")[0];
+    for (const icon of ["URGENT", "HIGH", "MEDIUM", "LOW"]) {
+      const color = dark.match(
+        new RegExp(`--iy-priority-${icon.toLowerCase()}: (#[a-f0-9]+);`),
+      )?.[1];
+      expect(color).toBeDefined();
+      expect(post({ priority: { after: icon } }).card.line.at(-1)).toEqual({
+        mark: icon[0] + icon.slice(1).toLowerCase(),
+        icon,
+        color,
+      });
+    }
+  });
+  it("keeps a full update within the limits and sends plain words", () => {
+    const told = news("x".repeat(500));
+    if (told.is !== "news") throw new Error();
+    const assigned = Array.from({ length: 10 }, () => ({
+      ...bob,
+      name: "B".repeat(80),
+    }));
+    const comments = Array.from({ length: 6 }, () => ({
+      ...comment,
+      text: "@here *x*\u200b\u202e\n" + "y".repeat(600),
+    }));
+    const issue = {
+      ...told.news.issue,
+      assignees: assigned,
+      description: "d".repeat(600),
+    };
+    const { card } = post({
+      issue,
+      cardLabels: Array.from({ length: 10 }, () => ({
+        name: "a*b",
+        color: "red",
+      })),
+      status,
+      assigned,
+      comments,
+      priority: { after: "LOW" },
+      dueDate: { after: "2027-01-05" },
+      archived: true,
+    });
+    expect(card.line.length).toBeLessThanOrEqual(24);
+    expect(card.line[2]).toEqual({
+      link: oneLine("API-13 " + issue.title, 200),
+      url: URL_OF,
+    });
+    expect(
+      card.facts.find((one) => one.name === "Assigned to")?.value[0],
+    ).toHaveLength(200);
+    expect(card.facts.find((one) => one.name === "Labels")?.value).toEqual(
+      Array(5).fill({ mark: "a*b" }),
+    );
+    expect(card.quotes.map((one) => one.text.length)).toEqual([
+      240, 240, 240, 300,
+    ]);
+    expect(card.quotes[0].text).toMatch(/^@here \*x\* y/);
+    expect(
+      post({ issue: { ...issue, url: URL_OF + "x".repeat(2000) }, added: true })
+        .card,
+    ).not.toHaveProperty("open");
   });
 });

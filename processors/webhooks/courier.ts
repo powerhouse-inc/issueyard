@@ -299,6 +299,11 @@ export class Courier {
     if (!key) throw new Error("No key to seal with.");
     const id = randomUUID();
     const now = this.host.clock.now();
+    const address =
+      told.is === "news" &&
+      webhook.form === "CHAT" &&
+      openText(webhook.address_sealed, key);
+    const path = address ? new URL(address).pathname : undefined;
     return {
       id,
       webhook_id: webhook.id,
@@ -313,7 +318,7 @@ export class Courier {
       reason: null,
       tries: 0,
       next_at: now,
-      body_sealed: sealText(bodyOf(told, id, webhook), key),
+      body_sealed: sealText(bodyOf(told, id, webhook, path), key),
     };
   }
 

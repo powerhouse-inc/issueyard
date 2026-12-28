@@ -503,3 +503,69 @@ describe("rights", () => {
     );
   });
 });
+
+it("posts the project's colors and only the comments this channel may read", async () => {
+  Object.assign(w.workspace.members[0], { displayName: "alice@example.com" });
+  await w.create(ALICE, {
+    labelIds: ["bug"],
+    description: "Ask [@Bob](mention:" + BOB + ")",
+    priority: "HIGH",
+    assignees: [{ address: BOB }],
+    dueDate: "2027-01-05",
+  });
+  await w.pass(60_000);
+  const address = w.service.url + "/webhooks/" + "a".repeat(64) + "?wait=1";
+  const { id } = await w.add({ address });
+  await w.status("done");
+  Object.assign(w.project, {
+    statuses: [
+      { id: "todo", name: "Todo", category: "UNSTARTED", color: "#abc" },
+      { id: "done", name: "Done", category: "COMPLETED", color: "#112233" },
+    ],
+    labels: [{ id: "bug", name: "Bug", color: "#f00" }],
+  });
+  await w.comment("one", "Secret", ALICE, { internal: true });
+  await w.pass();
+  const url = "https://issues.example/acme/issue/API-13";
+  const done = { mark: "Done", icon: "COMPLETED", color: "#112233" };
+  const [first] = w.service.received;
+  expect(first.raw).not.toMatch(/alice@example|0x[0-9a-f]{8}|Secret|a{64}/i);
+  expect(first.body.text).toContain("Labels: Bug");
+  expect(first.body.card).toEqual({
+    line: [
+      { strong: "alice" },
+      " moved ",
+      { link: "API-13 Fix login redirect", url },
+      " from ",
+      { mark: "Todo", icon: "UNSTARTED", color: "#abc" },
+      " to ",
+      done,
+    ],
+    facts: [
+      { name: "Status", value: [done] },
+      {
+        name: "Priority",
+        value: [{ mark: "High", icon: "HIGH", color: "#f97316" }],
+      },
+      { name: "Project", value: ["API"] },
+      { name: "Assigned to", value: ["Bob"] },
+      { name: "Due", value: ["Jan 5, 2027"] },
+      { name: "Labels", value: [{ mark: "Bug", color: "#f00" }] },
+    ],
+    quotes: [{ name: "Description", text: "Ask @Bob" }],
+    open: { name: "Open in Issueyard", url },
+  });
+  await updateWebhook(WORKSPACE, id, { internalComments: true }, ALICE);
+  await w.comment("two", "Yes", ALICE);
+  await w.comment("three", "Internal", ALICE, { internal: true });
+  await w.pass();
+  const second = w.service.received[1].body.card;
+  expect(second).toMatchObject({
+    facts: expect.arrayContaining([{ name: "Comments", value: ["1"] }]),
+    quotes: [
+      { name: "New comment", text: "Yes" },
+      { name: "New internal comment", text: "Internal" },
+      { name: "Description", text: "Ask @Bob" },
+    ],
+  });
+});

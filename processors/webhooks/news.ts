@@ -6,7 +6,8 @@ export type Person = {
   /** The one who did it assigned themselves. */
   self?: boolean;
 };
-export type Status = { name: string; category: string };
+export type Label = { name: string; color?: string };
+export type Status = Label & { category: string };
 export type Told<T> = { before?: T; after: T };
 
 export type News = {
@@ -28,6 +29,7 @@ export type News = {
     commentCount: number;
     url: string | null;
   };
+  cardLabels?: Label[];
   actor: {
     kind: "PERSON" | "AGENT" | "GITHUB" | "WEBHOOK" | "ISSUEYARD";
     name: string;

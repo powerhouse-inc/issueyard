@@ -1,5 +1,5 @@
 /** What is posted: a message in the words of the chat it is for, or JSON (18 "Webhook bodies"). */
-import { chatText, leftOutText, testText } from "./message.js";
+import { chatMessage, leftOutText, testText } from "./message.js";
 import { eventsOf, type EventName, type News, type Person } from "./news.js";
 import type { WebhookForm } from "./schema.js";
 import { DISCORD, MARKDOWN, SLACK, type Dialect } from "./text.js";
@@ -37,24 +37,10 @@ const DISCORD_MOST = 2000;
 /** Discord's flag for a message whose links show no preview. */
 const NO_PREVIEWS = 4;
 
-function chatBody(told: Telling, host: string): object {
+function chatBody(told: Telling, host: string, path: string): object {
   const said = (to: Dialect, short = false) =>
     told.is === "news"
-      ? chatText(
-          short
-            ? {
-                ...told.news,
-                issue: { ...told.news.issue, description: "" },
-                ...(told.news.comments && {
-                  comments: told.news.comments.map((one) => ({
-                    ...one,
-                    text: "",
-                  })),
-                }),
-              }
-            : told.news,
-          to,
-        )
+      ? chatMessage(told.news, to, false, short).text
       : told.is === "test"
         ? testText(told.by, told.workspace.name, to)
         : leftOutText(told.count);
@@ -75,6 +61,8 @@ function chatBody(told: Telling, host: string): object {
         unfurl_media: false,
       };
     default:
+      if (told.is === "news" && /\/webhooks\/[a-f0-9]{32,}$/.test(path))
+        return chatMessage(told.news, MARKDOWN, true);
       return { text: said(MARKDOWN) };
   }
 }
@@ -121,8 +109,11 @@ export function bodyOf(
   told: Telling,
   delivery: string,
   to: { form: WebhookForm; host: string },
+  path = "",
 ): string {
   return JSON.stringify(
-    to.form === "JSON" ? jsonBody(told, delivery) : chatBody(told, to.host),
+    to.form === "JSON"
+      ? jsonBody(told, delivery)
+      : chatBody(told, to.host, path),
   );
 }
