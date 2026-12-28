@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PersonPicture, PicturesProvider } from "./person-picture.js";
 
@@ -62,6 +62,15 @@ describe("PersonPicture", () => {
     expect(container.querySelectorAll("[data-identicon]")).toHaveLength(2);
     // Together, and never about somebody who has no address.
     expect(asked).toEqual([[ANN, BOB]]);
+  });
+
+  it("draws one again for a picture that is gone", () => {
+    const { container } = render(
+      <PersonPicture seed={BOB} picture="https://pictures.example/gone.png" />,
+    );
+    fireEvent.error(container.querySelector("img")!);
+    expect(pictures(container)).toEqual([]);
+    expect(container.querySelectorAll("[data-identicon]")).toHaveLength(1);
   });
 
   it("shows the one in their profile here while Renown has none", () => {

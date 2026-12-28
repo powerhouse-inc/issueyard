@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -67,7 +68,8 @@ export function PersonPicture(props: {
 }) {
   const { size = 24, className } = props;
   const url = usePicture(props.seed.toLowerCase()) ?? props.picture;
-  if (!url)
+  const [broken, setBroken] = useState<string>();
+  if (!url || url === broken)
     return <Identicon seed={props.seed} size={size} className={className} />;
   return (
     <img
@@ -78,6 +80,7 @@ export function PersonPicture(props: {
       height={size}
       referrerPolicy="no-referrer"
       draggable={false}
+      onError={() => setBroken(url)}
       className={cn("shrink-0 rounded-full object-cover", className)}
       style={{ width: size, height: size }}
     />

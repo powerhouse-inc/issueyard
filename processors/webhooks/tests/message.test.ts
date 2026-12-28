@@ -74,6 +74,14 @@ describe("what an issue is", () => {
     expect(more).toEqual([]);
   });
 
+  it("is a line of words, whatever the project is called", () => {
+    for (const name of ["# Growth", "2. Mobile", "- Ops"]) {
+      const project = { id: "p", key: "API", name };
+      const [, facts] = about({ project, priority: { after: "HIGH" } });
+      expect(facts.startsWith(`${NOTHING}${name}`)).toBe(true);
+    }
+  });
+
   it("doesn't say twice what is new, nor its description beside a comment", () => {
     expect(
       about({
@@ -187,6 +195,25 @@ describe("words", () => {
         200,
       ),
     ).toBe("Title done quoted code() shot Ann bold");
+  });
+
+  it("tells nobody the address that a mention leads to", () => {
+    const at = "](mention:0xaaaabbbbcccc)";
+    expect(excerptOf(`[@Ann [Acme]${at} and [@Bob${at}`, 200)).toBe(
+      "@Ann [Acme] and @Bob",
+    );
+    for (const odd of [`[[@A${at}`, `@A]${at}`, `[@A [b [c]]${at}`])
+      expect(excerptOf(odd, 200)).not.toContain("0x");
+    // Cut in the middle.
+    const long = `${"x".repeat(4980)}[@Ann${at}`;
+    expect(excerptOf(long, 6000)).not.toContain("0x");
+  });
+
+  it("is quick with the longest descriptions", () => {
+    const start = performance.now();
+    for (const one of ["[", "\n", "[@", "<!--", "](mention:"])
+      excerptOf(one.repeat(100_000 / one.length), 500);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 
   it("drops what shows nothing or turns the text around", () => {

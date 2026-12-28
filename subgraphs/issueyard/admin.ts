@@ -58,6 +58,7 @@ import {
   syncOwnedNow,
   type RolesInTables,
 } from "./roster-sync.js";
+import { serialized } from "./serialized.js";
 
 export const REACTOR_DRIVE = "powerhouse/reactor-drive";
 export const GROUP = "powerhouse/reactor-group";
@@ -527,6 +528,22 @@ export async function rosterActions(context: AdminContext) {
   };
 }
 
+/** Others wait for whoever joins: a Renown that is slow gets no longer. */
+const PROFILE_MS = 1000;
+
+/** The profile at Renown; without an answer soon `nameMembers` asks later. */
+async function profileSoon(context: AdminContext, address: string) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), PROFILE_MS);
+  });
+  try {
+    return await Promise.race([context.lookupProfile?.(address), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The profile `UPSERT_MEMBER_PROFILE` writes for an address that joins. The
  * name is `displayName` when the caller passed the account's, else the
@@ -540,7 +557,7 @@ export async function newMemberProfile(
   address: string,
   displayName?: string | null,
 ) {
-  const renown = await context.lookupProfile?.(address);
+  const renown = displayName ? null : await profileSoon(context, address);
   const name = displayName ?? renown?.name ?? null;
   const handle = uniqueHandle(
     handleBase(name, renown?.name, address),
@@ -1251,25 +1268,28 @@ export async function setHandle(
  * handle that is still the address stand-in becomes one derived from the
  * name, unique in the workspace; a handle the member chose stays.
  */
-export async function setMemberName(
+export function setMemberName(
   context: AdminContext,
   args: { workspaceId: string; displayName: string },
-) {
-  const { state } = await requireRole(context, args.workspaceId, "GUEST");
-  const displayName = validDisplayName(args.displayName);
-  const own = state.members.find(
-    (member) => member.address.toLowerCase() === context.caller,
-  );
-  if (!own) return notFound("member");
-  const named = namedMember(own, displayName, state.members);
-  if (own.displayName !== displayName || own.handle !== named.handle)
-    await run(context, args.workspaceId, [
-      Workspace.actions.upsertMemberProfile({
-        profile: named as never,
-        at: at(context),
-      }),
-    ]);
-  return named.handle;
+): Promise<string> {
+  // `nameMembers` writes the same profile.
+  return serialized(args.workspaceId, async () => {
+    const { state } = await requireRole(context, args.workspaceId, "GUEST");
+    const displayName = validDisplayName(args.displayName);
+    const own = state.members.find(
+      (member) => member.address.toLowerCase() === context.caller,
+    );
+    if (!own) return notFound("member");
+    const named = namedMember(own, displayName, state.members);
+    if (own.displayName !== displayName || own.handle !== named.handle)
+      await run(context, args.workspaceId, [
+        Workspace.actions.upsertMemberProfile({
+          profile: named as never,
+          at: at(context),
+        }),
+      ]);
+    return named.handle;
+  });
 }
 
 const DELETABLE = new Set([

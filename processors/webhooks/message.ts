@@ -1,6 +1,6 @@
 /** What a chat shows for a piece of news: what happened, and to what. */
 import type { News, Person } from "./news.js";
-import { oneLine, type Dialect } from "./text.js";
+import { oneLine, plainStart, type Dialect } from "./text.js";
 
 const MAX_TITLE = 200;
 const MAX_WORD = 60;
@@ -63,8 +63,9 @@ export function chatText(news: News, to: Dialect): string {
   if ((news.added || status || assigned) && !comments && issue.description)
     quotes.push(to.quote(oneLine(issue.description, MAX_DESCRIPTION)));
   // The rest of what it is now, without what the first line says already.
+  const project = word(news.project.name);
   const facts = [
-    to.words(word(news.project.name)),
+    `${plainStart(project)}${to.words(project)}`,
     !status && issue.status && to.words(word(issue.status.name)),
     !priority &&
       PRIORITIES[issue.priority] &&

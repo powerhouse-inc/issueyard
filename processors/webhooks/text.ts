@@ -28,11 +28,19 @@ export function oneLine(text: string, most: number): string {
         .trimEnd()}…`;
 }
 
-/** A comment's words without its Markdown, on one line. */
+/** More than an excerpt has; whole descriptions would take seconds. */
+const MOST_READ = 5000;
+/** A mention, also of somebody with brackets in their name. */
+const MENTION =
+  /\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(mention:[^)\n]*\)|\]\(mention:[^)\n]*\)?/g;
+
+/** The words of a comment or a description without the Markdown, on one line. */
 export function excerptOf(markdown: string, most: number): string {
   const words = markdown
+    .slice(0, MOST_READ)
     .replace(/<!--[^]*?(?:-->|$)/g, "")
     .replace(/^\s*(?:```|~~~).*$/gm, "")
+    .replace(MENTION, (_, name?: string) => name ?? "]")
     // A picture is only named, and a link or a mention is what it is called:
     // where a mention leads is somebody's address.
     .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, name: string) => name || "🖼")
@@ -41,6 +49,10 @@ export function excerptOf(markdown: string, most: number): string {
     .replace(/\*\*|~~|`/g, "");
   return oneLine(words, most);
 }
+
+/** What keeps the beginning of a line from being a heading, a list or a quote. */
+export const plainStart = (text: string): string =>
+  /^(?:[-+#>=]|\d+[.)])/.test(text) ? NOTHING : "";
 
 const quiet = (text: string) =>
   text.replace(/@(?=\S)/g, (at, i: number) =>
@@ -92,9 +104,7 @@ function markdown(angle: Record<"&" | "<" | ">", string>): Dialect {
         .split(URLS)
         .map((part, i) => (i % 2 === 1 ? part : words(part)))
         .join("");
-      // Its beginning would otherwise be a heading, a list or a quote.
-      const begins = /^(?:[-+#>=]|\d+[.)])/.test(text) ? NOTHING : "";
-      return `> ${begins}${said}`;
+      return `> ${plainStart(text)}${said}`;
     },
   };
 }
