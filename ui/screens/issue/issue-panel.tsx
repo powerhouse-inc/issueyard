@@ -1,6 +1,6 @@
 import { useDispatch } from "../../lib/reactor.js";
 import { useRouterState } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { LoaderCircle, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -56,43 +56,69 @@ export function useIssueScope(issue: IssueDocument): IssueScope {
   };
 }
 
+/** What the index knows of a key that matches no local issue; `asking` until it answers. */
+type RemoteRef = { result?: RefResult; asking: boolean };
+
 /** A key that matches no local issue: what the index says of it (06: "IY-42 was deleted"). */
-function useRemoteRef(ref: string | undefined, found: boolean) {
+function useRemoteRef(ref: string | undefined, found: boolean): RemoteRef {
   const api = useIndexApi();
   const { workspace } = useWorkspace();
-  const [result, setResult] = useState<RefResult>();
+  const [answer, setAnswer] = useState<{ ref: string; result?: RefResult }>();
   useEffect(() => {
     if (!ref || found || !api) return;
     let current = true;
     api.resolveRef({ workspaceId: workspace.header.id, ref }).then(
-      (r) => current && setResult(r),
-      () => undefined,
+      (result) => current && setAnswer({ ref, result }),
+      () => current && setAnswer({ ref }),
     );
     return () => {
       current = false;
     };
   }, [api, ref, found, workspace.header.id]);
-  return found ? undefined : result;
+  const mine = answer?.ref === ref ? answer : undefined;
+  return { result: mine?.result, asking: Boolean(api && ref && !mine) };
 }
 
-/** "Issue not found", or "IY-42 was deleted" (06 "Issue open mode"). */
+/**
+ * No local issue for a key (06 "Issue open mode"): "Issue not found",
+ * "IY-42 was deleted", or that it is on its way. The server's lists show an
+ * issue before a new browser has fetched it, and it opens once it is here.
+ */
 export function IssueMissing(props: {
   refText: string;
-  deleted: boolean;
+  remote: RemoteRef;
   action?: ReactNode;
 }) {
+  const { result, asking } = props.remote;
+  const key = result?.key ?? props.refText;
+  const coming = result?.kind === "ISSUE" || result?.kind === "MOVED";
+  if (asking || coming)
+    return (
+      <div
+        role="status"
+        className="flex h-full min-h-64 flex-col items-center justify-center gap-1 p-8 text-center"
+      >
+        <LoaderCircle
+          aria-hidden
+          className="mb-2 size-6 animate-spin text-muted-foreground"
+        />
+        <p className="text-sm font-medium">
+          {t(coming ? "issue.coming" : "issue.looking", { key })}
+        </p>
+        {coming && (
+          <p className="text-xs text-muted-foreground">
+            {t("issue.coming.body")}
+          </p>
+        )}
+      </div>
+    );
+  const deleted = result?.kind === "DELETED";
   return (
     <EmptyState
       art="lost"
       size="md"
-      title={
-        props.deleted
-          ? t("issue.deleted", { key: props.refText })
-          : t("issue.notFound")
-      }
-      description={
-        props.deleted ? t("issue.deleted.body") : t("issue.notFound.body")
-      }
+      title={deleted ? t("issue.deleted", { key }) : t("issue.notFound")}
+      description={deleted ? t("issue.deleted.body") : t("issue.notFound.body")}
       action={props.action}
     />
   );
@@ -233,10 +259,7 @@ export function IssuePanelHost() {
               <X aria-hidden />
             </Button>
           </div>
-          <IssueMissing
-            refText={remote?.key ?? ref}
-            deleted={remote?.kind === "DELETED"}
-          />
+          <IssueMissing refText={ref} remote={remote} />
         </div>
       )}
     </div>
@@ -276,13 +299,7 @@ export function IssuePage(props: { issueKey: string }) {
     if (canonical && canonical !== props.issueKey)
       go(paths.issue(slug, canonical), { replace: true });
   }, [canonical, props.issueKey, slug, go]);
-  if (!issue)
-    return (
-      <IssueMissing
-        refText={remote?.key ?? props.issueKey}
-        deleted={remote?.kind === "DELETED"}
-      />
-    );
+  if (!issue) return <IssueMissing refText={props.issueKey} remote={remote} />;
   return (
     <div
       data-slot="issue-page"

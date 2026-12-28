@@ -24,6 +24,10 @@ export const issueStrings = {
   "issue.guestDenied": "Guests can comment and react only.",
   "issue.notFound": "Issue not found",
   "issue.notFound.body": "It doesn't exist, or you can't open it.",
+  "issue.looking": "Looking for {key}…",
+  "issue.coming": "{key} is on its way",
+  "issue.coming.body":
+    "This browser is still fetching the workspace. The issue opens here by itself.",
   "issue.deleted": "{key} was deleted",
   "issue.deleted.body": "Its number is never given to another issue.",
   "issue.copied": "Copied",

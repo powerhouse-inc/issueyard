@@ -4,6 +4,7 @@
 // shows the same "Issue not found" a missing key shows.
 import { cleanup, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import type { RefResult } from "../../ui/lib/index-api.js";
 import { t } from "../../ui/strings/index.js";
 import { FakeIndexApi } from "../../ui/screens/testing/fake-index-api.js";
 import { IssuePanelHost } from "../../ui/screens/issue/issue-panel.js";
@@ -43,5 +44,58 @@ describe("a key of a restricted project the viewer isn't in", () => {
     ).toBe(true);
     expect(await screen.findByText("Fix the login page")).toBeTruthy();
     expect(screen.queryByText(/SEC-7 was deleted/)).toBeNull();
+  });
+});
+
+describe("a key of an issue this browser hasn't fetched yet", () => {
+  const open = (index: FakeIndexApi, path: string) =>
+    renderView({
+      index,
+      path,
+      around: (view: ReactNode) => (
+        <>
+          {view}
+          <IssuePanelHost />
+        </>
+      ),
+    });
+
+  it("says that the issue is on its way, not that it doesn't exist", async () => {
+    const index = new FakeIndexApi();
+    index.refs.set("IY-900", {
+      kind: "ISSUE",
+      issueId: "far-away",
+      projectId: "p",
+      key: "IY-900",
+    });
+    open(index, "/acme/IY?issue=IY-900");
+
+    expect(
+      await screen.findByText(t("issue.coming", { key: "IY-900" })),
+    ).toBeTruthy();
+    expect(screen.getByText(t("issue.coming.body"))).toBeTruthy();
+    expect(screen.queryByText(t("issue.notFound"))).toBeNull();
+  });
+
+  it("claims nothing before the server has answered", async () => {
+    const index = new FakeIndexApi();
+    let answer!: (result: RefResult) => void;
+    index.resolveRef = () => new Promise((resolve) => (answer = resolve));
+    open(index, "/acme/IY?issue=IY-901");
+
+    expect(
+      await screen.findByText(t("issue.looking", { key: "IY-901" })),
+    ).toBeTruthy();
+    expect(screen.queryByText(t("issue.notFound"))).toBeNull();
+    answer({ kind: "NOT_FOUND" });
+    expect(await screen.findByText(t("issue.notFound"))).toBeTruthy();
+  });
+
+  it("says that nothing was found when the server can't be asked", async () => {
+    const index = new FakeIndexApi();
+    index.resolveRef = () => Promise.reject(new Error("no connection"));
+    open(index, "/acme/IY?issue=IY-902");
+
+    expect(await screen.findByText(t("issue.notFound"))).toBeTruthy();
   });
 });
