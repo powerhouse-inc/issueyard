@@ -18,6 +18,9 @@ type OnBatch = (batch: ChangeBatch) => void;
 /** The last change heard of: a connection made later goes on from there. */
 type Place = { cursor: string | null };
 
+/** A connection that held this long was a good one. */
+const STEADY_MS = 10_000;
+
 /**
  * The `graphql-transport-ws` protocol over one socket, with reconnects and
  * backoff. While the socket is down it polls `indexStatus` while the tab is
@@ -35,6 +38,9 @@ function openFeed(
   let connected = false;
   /** The Switchboard went away, so what was read then may have failed. */
   let away = false;
+  /** It answers, but not with a subscription. */
+  let refused = false;
+  let connectedAt = 0;
   const isBack = (cursor: string) => {
     away = false;
     options.onBatch({ cursor, changes: [], reset: true });
@@ -53,10 +59,11 @@ function openFeed(
           if (stopped) return;
           const missed =
             place.cursor !== null && status.cursor !== place.cursor;
+          const wasAway = away;
           if ((away || missed) && !connected) isBack(status.cursor);
           place.cursor = status.cursor;
           // It answers again: the socket needn't wait for its turn.
-          if (reconnectTimer) reconnect();
+          if (wasAway && !refused && reconnectTimer) reconnect();
         } catch {
           // Polling again is the retry.
           away = true;
@@ -74,6 +81,7 @@ function openFeed(
 
   const connect = async () => {
     if (stopped) return;
+    refused = false;
     if (typeof WebSocket === "undefined") {
       schedulePoll();
       return;
@@ -106,7 +114,7 @@ function openFeed(
       };
       if (message.type === "connection_ack") {
         connected = true;
-        backoff = 1000;
+        connectedAt = Date.now();
         if (away) isBack(place.cursor ?? "");
         ws.send(
           JSON.stringify({
@@ -130,12 +138,16 @@ function openFeed(
       } else if (message.type === "ping") {
         ws.send(JSON.stringify({ type: "pong" }));
       } else if (message.type === "error" || message.type === "complete") {
+        refused = true;
         ws.close();
       }
     };
     ws.onclose = () => {
-      // Reading again now would fail: everybody does when it is back.
-      away ||= connected;
+      // Reading again now would fail: everybody does when it is back. A page
+      // that never heard of it may have tried already.
+      away ||= connected || place.cursor === null;
+      // One that is dropped at once each time isn't asked every second.
+      if (connected && Date.now() - connectedAt > STEADY_MS) backoff = 1000;
       connected = false;
       socket = undefined;
       if (stopped) return;

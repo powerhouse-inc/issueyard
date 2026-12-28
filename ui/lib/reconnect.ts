@@ -7,7 +7,9 @@ export const RECONNECT_MS = 5000;
 export function useReconnect(offline: boolean, retry: () => void) {
   useEffect(() => {
     if (!offline) return;
-    const timer = setInterval(retry, RECONNECT_MS);
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") retry();
+    }, RECONNECT_MS);
     window.addEventListener("online", retry);
     return () => {
       clearInterval(timer);

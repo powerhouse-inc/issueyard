@@ -188,10 +188,28 @@ it("has everybody read again when only the connection was lost", async () => {
   stop();
 });
 
-it("knows a Switchboard that is starting from one that says no", () => {
-  expect([404, 429, 500, 502, 503].map(httpCode)).toEqual(
-    Array(5).fill("NETWORK"),
+it("doesn't make the page read without end when each subscription is refused", async () => {
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve(Response.json({ data: { indexStatus: { cursor: "c" } } })),
   );
+  const { heard, stop } = await listen(1);
+  const refuse = () => {
+    const socket = sockets.at(-1)!;
+    if (!socket.open) return;
+    socket.says({ type: "connection_ack" });
+    socket.says({ type: "error" });
+  };
+  for (let second = 0; second < 300; second += 1) {
+    refuse();
+    await vi.advanceTimersByTimeAsync(1000);
+  }
+  expect(sockets.length).toBeLessThan(20);
+  expect(heard[0].length).toBeLessThan(20);
+  stop();
+});
+
+it("knows a Switchboard that is starting from one that says no", () => {
+  expect([404, 502, 503, 504].map(httpCode)).toEqual(Array(4).fill("NETWORK"));
+  expect([400, 429, 500].map(httpCode)).toEqual(Array(3).fill("UNKNOWN"));
   expect(httpCode(401)).toBe("UNAUTHENTICATED");
-  expect(httpCode(400)).toBe("UNKNOWN");
 });

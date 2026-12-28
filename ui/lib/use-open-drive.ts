@@ -1,7 +1,6 @@
 import { useRenownAuthAsync, useUser } from "@powerhousedao/reactor-browser";
-import { useCallback, useEffect, useState } from "react";
-import { isRefusal } from "./drive-refusal.js";
-import type { IndexApi } from "./index-api.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorCode, type IndexApi } from "./index-api.js";
 import { useReconnect } from "./reconnect.js";
 
 export type DriveOpening =
@@ -31,10 +30,14 @@ export function useOpenDrive(
     { driveId: string; error?: unknown } | undefined
   >(() => (opened.has(driveId) ? { driveId } : undefined));
   const [tries, setTries] = useState(0);
-  const again = useCallback(() => setTries((count) => count + 1), []);
+  const asking = useRef(false);
+  const again = useCallback(() => {
+    if (!asking.current) setTries((count) => count + 1);
+  }, []);
   const mine = result?.driveId === driveId ? result : undefined;
   const isOpen = mine !== undefined && mine.error === undefined;
-  const failed = mine?.error !== undefined && !isRefusal(mine.error);
+  const failed =
+    mine?.error !== undefined && errorCode(mine.error) === "NETWORK";
   // A Switchboard that restarts is back soon, and nobody needs to click.
   useReconnect(failed, again);
   const signedIn = auth.state === "authenticated";
@@ -43,12 +46,15 @@ export function useOpenDrive(
     if (!api || !signedIn || isOpen) return;
     let current = true;
     const appUrl = `${window.location.origin}${window.location.pathname}`;
+    asking.current = true;
     api.openDrive({ driveId, displayName, appUrl }).then(
       () => {
+        asking.current = false;
         opened.add(driveId);
         if (current) setResult({ driveId });
       },
       (error: unknown) => {
+        asking.current = false;
         if (current) setResult({ driveId, error });
       },
     );

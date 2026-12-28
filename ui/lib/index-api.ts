@@ -669,9 +669,7 @@ export function refuseWhenOutdated(query: string): void {
  */
 export const httpCode = (status: number): string => {
   if (status === 401) return "UNAUTHENTICATED";
-  return status === 404 || status === 429 || status >= 500
-    ? "NETWORK"
-    : "UNKNOWN";
+  return [404, 502, 503, 504].includes(status) ? "NETWORK" : "UNKNOWN";
 };
 
 /** The error code of anything a call threw: a GraphQL code, or `NETWORK`. */
