@@ -1,6 +1,7 @@
 // The issue menu of 06 "Context menu": the same items in a right-click menu
 // and behind a card's "…" button. On a selection it acts on every selected
 // issue and leaves out the single-issue items.
+import { PersonPicture } from "../../components/person-picture.js";
 import { Check } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import {
@@ -163,6 +164,11 @@ export function IssueMenuItems(props: {
                     }
                   >
                     <Check className={all ? "" : "invisible"} />
+                    <PersonPicture
+                      seed={member.address}
+                      size={16}
+                      picture={member.avatarUrl}
+                    />
                     {memberName(member, member.address)}
                   </Item>
                 );

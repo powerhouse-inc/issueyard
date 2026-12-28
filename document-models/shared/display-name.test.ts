@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { DISPLAY_NAME_MAX, displayNameOf } from "./display-name.js";
+import {
+  DISPLAY_NAME_MAX,
+  displayNameOf,
+  isAddressName,
+} from "./display-name.js";
+
+describe("isAddressName", () => {
+  const address = "0x9273660e536394c135389743d3005fa463d0f1c5";
+  it("knows the address, whole and abbreviated", () => {
+    for (const name of [address, "0x9273...F1C5", "0x9273…f1c5"])
+      expect(isAddressName(name, address)).toBe(true);
+  });
+  it("leaves names alone, another address too", () => {
+    for (const name of [
+      "Frank",
+      "frank.eth",
+      "0xFrank",
+      "0x7a7A...37f4",
+      "...",
+    ])
+      expect(isAddressName(name, address)).toBe(false);
+  });
+});
 
 describe("displayNameOf", () => {
   it("trims a valid name", () => {

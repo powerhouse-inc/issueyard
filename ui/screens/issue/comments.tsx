@@ -3,7 +3,7 @@ import { webhookOf } from "../../../document-models/shared/webhook-label.js";
 import { Issue } from "document-models/issue";
 import { Bot, Lock, MoreHorizontal, SmilePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { Button } from "../../components/ui/button.js";
 import {
   Dialog,
@@ -163,7 +163,7 @@ function CommentView(props: {
           <Bot className="size-3.5" />
         </span>
       ) : (
-        <Identicon
+        <PersonPicture
           seed={
             comment.author.address ?? `gh:${comment.author.githubLogin ?? name}`
           }

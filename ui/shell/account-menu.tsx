@@ -9,7 +9,7 @@ import {
   User,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { Identicon } from "../components/identicon.js";
+import { PersonPicture } from "../components/person-picture.js";
 import { useAccount as useAccountDocument } from "../lib/account.js";
 import { AppLink, paths } from "../lib/links.js";
 import { useSignInNotice } from "../lib/sign-in-notice.js";
@@ -62,7 +62,11 @@ export function Avatar(props: {
 }) {
   if (props.address)
     return (
-      <Identicon seed={props.address} size={24} className={props.className} />
+      <PersonPicture
+        seed={props.address}
+        size={24}
+        className={props.className}
+      />
     );
   return (
     <span

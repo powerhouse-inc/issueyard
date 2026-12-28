@@ -1,4 +1,3 @@
-import { memberLabel } from "../../../document-models/shared/handles.js";
 import { Issue } from "document-models/issue";
 import {
   CalendarDays,
@@ -53,7 +52,7 @@ import {
   type AttachmentService,
   type Prepared,
 } from "./attachments.js";
-import { Picker, issueItems } from "./picker.js";
+import { Picker, issueItems, memberItems } from "./picker.js";
 import { PRIORITIES, PRIORITY_LABEL } from "./properties.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
 import type { IssueWriter } from "./writer.js";
@@ -578,15 +577,14 @@ export function NewIssueDialog(props: {
           <Picker
             label={t("issue.property.assignees")}
             multiple
-            items={props.workspace.state.global.members.map((m) => ({
-              value: m.address.toLowerCase(),
-              label:
-                m.address.toLowerCase() === props.me
-                  ? t("issue.assignee.me")
-                  : memberLabel(m),
+            items={memberItems(
+              props.workspace.state.global.members,
+              props.me,
+            ).map((item) => ({
+              ...item,
               disabled:
                 draft.assignees.length >= 10 &&
-                !draft.assignees.includes(m.address.toLowerCase()),
+                !draft.assignees.includes(item.value),
             }))}
             selected={draft.assignees}
             onPick={(address) =>

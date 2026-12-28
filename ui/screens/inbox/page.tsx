@@ -1,7 +1,7 @@
 import { Check, Clock, Ellipsis, ListFilter, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Failure } from "../../components/failure.js";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { Button } from "../../components/ui/button.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
 import {
@@ -606,7 +606,7 @@ function Row(props: {
         tabIndex={-1}
       />
       {item.actor.kind === "HUMAN" && item.actor.address ? (
-        <Identicon seed={item.actor.address} size={24} className="mt-0.5" />
+        <PersonPicture seed={item.actor.address} size={24} className="mt-0.5" />
       ) : (
         <span
           aria-hidden

@@ -8,7 +8,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select.js";
-import { DISPLAY_NAME_MAX } from "../../../document-models/shared/display-name.js";
+import {
+  DISPLAY_NAME_MAX,
+  isAddressName,
+} from "../../../document-models/shared/display-name.js";
 import {
   showSavedNameUntilSynced,
   useAccount,
@@ -41,7 +44,13 @@ export function AccountPreferencesRoute() {
   return (
     <AccountPreferences
       address={me ?? ""}
-      displayName={named?.displayName ?? profile?.displayName ?? ""}
+      displayName={
+        named?.displayName ??
+        (profile?.displayName &&
+        !isAddressName(profile.displayName, profile.address)
+          ? profile.displayName
+          : "")
+      }
       preferences={preferences}
       preferencesReady={ready}
       setPreference={set}
@@ -56,7 +65,15 @@ export function AccountPreferencesRoute() {
               });
               showSavedNameUntilSynced(me, saved);
             }
-          : undefined
+          : // In a drive most people have no account here: only this workspace.
+            account.status === "missing" && api && profile
+            ? async (displayName) => {
+                await api.setMemberName({
+                  workspaceId: workspace.header.id,
+                  displayName,
+                });
+              }
+            : undefined
       }
     />
   );

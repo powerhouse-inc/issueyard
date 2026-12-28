@@ -65,7 +65,7 @@ export const issueStrings = {
   "issue.property.parent": "Parent",
   "issue.property.add": "Add property",
   "issue.status.none": "No status",
-  "issue.assignee.me": "Me",
+  "issue.assignee.you": "{name} (you)",
   "issue.assignee.none": "Unassigned",
   "issue.assignee.limit": "An issue has at most {limit} assignees.",
   "issue.labels.none": "No labels",

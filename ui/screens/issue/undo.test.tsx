@@ -122,7 +122,9 @@ describe("undo", () => {
       })[0],
     );
     await userEvent.click(
-      await screen.findByRole("option", { name: t("issue.assignee.me") }),
+      await screen.findByRole("option", {
+        name: t("issue.assignee.you", { name: "alice" }),
+      }),
     );
     expect(undoStack.top(harness.issue().header.id)).toBeDefined();
     const inverse = inversesOf(

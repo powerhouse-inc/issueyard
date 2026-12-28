@@ -4,7 +4,8 @@
 // a Switchboard that isn't signed in to Renown.
 import type { Action } from "document-model";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { Workspace } from "../../document-models/workspace/index.js";
 import {
   CLIENT_VERSION,
   CLIENT_VERSION_HEADER,
@@ -254,6 +255,50 @@ describe("openDrive", () => {
     // A name somebody already has stays.
     await ok(open(driveId, alice, "Someone else"));
     expect(await name()).toEqual(["Alice A."]);
+  }, 60_000);
+
+  it("takes members' names from Renown, and no short address for one", async () => {
+    vi.stubEnv("ISSUEYARD_RENOWN_URL", renown.url);
+    renown.account("bob", { username: "Bob B." });
+    renown.account("carol", { username: "Carol" });
+    const short = ({ address }: TestIdentity) =>
+      `${address.slice(0, 6)}...${address.slice(-4)}`;
+    const driveId = await newDrive(alice, "Renown");
+    const { workspaceId } = (await ok(open(driveId, alice, "Alice A.")))
+      .openDrive;
+    const members = async () =>
+      (
+        (await switchboard.client.read.get(workspaceId)).state as unknown as {
+          global: { members: { displayName: string | null; handle: string }[] };
+        }
+      ).global.members.map(({ displayName, handle }) => [displayName, handle]);
+    await grant(driveId, bob, "WRITE");
+    await ok(open(driveId, bob, short(bob)));
+    expect(await members()).toEqual([
+      ["Alice A.", "alice-a"],
+      ["Bob B.", "bob-b"],
+    ]);
+    // Somebody whose short address was taken for a name before.
+    await switchboard.client.write.execute(workspaceId, "main", [
+      Workspace.actions.upsertMemberProfile({
+        profile: {
+          id: crypto.randomUUID(),
+          address: carol.address,
+          handle: carol.address.slice(2, 8).toLowerCase(),
+          displayName: short(carol),
+          joinedAt: new Date().toISOString(),
+        } as never,
+        at: new Date().toISOString(),
+      }),
+    ]);
+    await ok(open(driveId, alice, "Alice A."));
+    const named = await until(
+      members,
+      (all) => all[2]?.[0] === "Carol",
+      10_000,
+    );
+    expect(named[2]).toEqual(["Carol", "carol"]);
+    vi.unstubAllEnvs();
   }, 60_000);
 
   it("uses a workspace document somebody added by hand, and gives a second drive of the same name its own slug", async () => {

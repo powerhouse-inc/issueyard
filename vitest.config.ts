@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     globals: true,
+    // Nobody asks the real Renown for names; a test that does names its own.
+    env: { ISSUEYARD_RENOWN_URL: "" },
     // Vetra Code sources kept as reference for packages/plan-anchors.
     // `*.staging.*` reach the GitHub sandbox; only `bun run test:staging`
     // (the nightly job) runs them, so CI's other jobs never reach the network.

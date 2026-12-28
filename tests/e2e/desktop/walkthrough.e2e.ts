@@ -91,13 +91,7 @@ test(
       .blur();
     await pick(page, detail, t("issue.property.status"), "In Progress");
     await pick(page, detail, t("issue.property.priority"), t("priority.high"));
-    await pick(
-      page,
-      detail,
-      t("issue.property.assignees"),
-      t("issue.assignee.me"),
-      true,
-    );
+    await pick(page, detail, t("issue.property.assignees"), /\(you\)$/, true);
     await pick(page, detail, t("issue.property.labels"), "bug", true);
     await detail.getByRole("button", { name: t("issue.property.add") }).click();
     await page

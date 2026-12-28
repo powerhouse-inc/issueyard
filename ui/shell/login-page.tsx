@@ -16,7 +16,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Identicon } from "../components/identicon.js";
+import { PersonPicture } from "../components/person-picture.js";
 import { Button } from "../components/ui/button.js";
 import { Input } from "../components/ui/input.js";
 import { Label } from "../components/ui/label.js";
@@ -270,7 +270,7 @@ function AccountTile(props: { account: LastAccount; busy: boolean }) {
   if (!name) return null;
   return (
     <div className="flex items-center gap-3 rounded-xl bg-card p-3 elevation-tile">
-      <Identicon seed={address} size={32} className="shrink-0" />
+      <PersonPicture seed={address} size={32} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{name}</p>
         {workspace && (

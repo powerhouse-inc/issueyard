@@ -3,6 +3,7 @@
 // panel; "…" actions open a second list in place.
 import { Check, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PersonPicture } from "../components/person-picture.js";
 import { CommandGroup, CommandItem } from "../components/ui/command.js";
 import type { IssueRow } from "../lib/index-api.js";
 import { useIndexApi } from "../lib/use-index-api.js";
@@ -166,6 +167,11 @@ export function IssueActionPage(props: {
                 }
               >
                 <Check className={all ? "" : "invisible"} />
+                <PersonPicture
+                  seed={m.address}
+                  size={16}
+                  picture={m.avatarUrl}
+                />
                 {memberName(m, m.address)}
               </CommandItem>
             );

@@ -4,6 +4,7 @@
 import { Check, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
+import { PersonPicture } from "../../components/person-picture.js";
 import { Button } from "../../components/ui/button.js";
 import {
   DropdownMenu,
@@ -160,6 +161,11 @@ export function BulkBar(props: {
                   }
                 >
                   <Check className={cn(!all && "invisible")} />
+                  <PersonPicture
+                    seed={m.address}
+                    size={16}
+                    picture={m.avatarUrl}
+                  />
                   {memberName(m, m.address)}
                 </DropdownMenuItem>
               );

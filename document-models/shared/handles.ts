@@ -82,6 +82,26 @@ export function isAddressHandle(handle: string, address: string): boolean {
   return new RegExp(`^${standIn}(?:-(?:[2-9]|[1-9]\\d))?$`).test(handle);
 }
 
+/**
+ * `member` under `name`. A handle that is still the address stand-in becomes
+ * one derived from the name, unique among `members`; one they chose stays.
+ */
+export function namedMember<M extends { address: string; handle: string }>(
+  member: M,
+  name: string,
+  members: readonly M[],
+): M & { displayName: string } {
+  const derived = handleFromName(name);
+  const handle =
+    derived && isAddressHandle(member.handle, member.address)
+      ? uniqueHandle(
+          derived,
+          members.filter((other) => other !== member).map((m) => m.handle),
+        )
+      : member.handle;
+  return { ...member, displayName: name, handle };
+}
+
 /** An address as the UI abbreviates it: `0x7a7A…37f4`. */
 export const shortAddress = (address: string) =>
   `${address.slice(0, 6)}…${address.slice(-4)}`;

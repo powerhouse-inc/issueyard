@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { SessionsMark } from "../../components/agent-mark.js";
 import { GitHubMark } from "../../components/github-mark.js";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PriorityIcon, StatusIcon } from "./marks.js";
 import type { IssueRow } from "../../lib/index-api.js";
@@ -247,15 +247,11 @@ export function MemberAvatar(props: {
       className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-[10px] font-medium text-secondary-foreground ring-2 ring-kanban-card"
       style={{ width: size, height: size }}
     >
-      {member?.avatarUrl ? (
-        <img
-          src={member.avatarUrl}
-          alt={name}
-          className="size-full object-cover"
-        />
-      ) : (
-        <Identicon seed={props.address} size={size} />
-      )}
+      <PersonPicture
+        seed={props.address}
+        size={size}
+        picture={member?.avatarUrl}
+      />
     </span>
   );
 }

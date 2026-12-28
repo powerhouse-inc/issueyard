@@ -7,6 +7,10 @@ import { DEFAULT_RENOWN_URL } from "@renown/sdk/node";
 import { ph } from "document-model";
 import { GraphQLError } from "graphql";
 import path from "node:path";
+import {
+  displayNameOf,
+  isAddressName,
+} from "../../document-models/shared/display-name.js";
 import { installDir } from "./bootstrap-claim.js";
 import {
   CredentialKeep,
@@ -45,6 +49,8 @@ const MAX_PROFILES_PER_QUERY = 10;
 
 type Profile = {
   documentId: string;
+  /** What renown.id shows; an older Renown doesn't say it. */
+  name: string | null;
   username: string | null;
   ethAddress: string;
   userImage: string | null;
@@ -53,21 +59,31 @@ type Profile = {
 };
 
 /**
- * Renown's profile of `address`, from the URL this Switchboard was given
- * (`ISSUEYARD_RENOWN_URL`). Null when that URL is unset, Renown has no
- * profile, or Renown can't be reached.
+ * Renown's profile of `address`, from our own setting's URL, else the one the
+ * Switchboard signs people in with. Null when the setting is empty, Renown has
+ * no profile, or Renown can't be reached. The name is the one renown.id shows,
+ * null for somebody it shows by their address.
  */
 export async function lookupRenownProfile(address: string): Promise<{
-  username: string | null;
+  name: string | null;
   userImage: string | null;
 } | null> {
-  const renownUrl = process.env.ISSUEYARD_RENOWN_URL;
+  const renownUrl =
+    process.env.ISSUEYARD_RENOWN_URL ??
+    (process.env.RENOWN_URL || DEFAULT_RENOWN_URL);
   if (!renownUrl) return null;
   const profile = await fetchProfile(renownUrl, address);
   if (!profile) return null;
+  const { userImage } = profile;
   return {
-    username: profile.username?.trim() || null,
-    userImage: profile.userImage,
+    name:
+      [profile.name, profile.username]
+        .map((name) => (name ? displayNameOf(name) : null))
+        .find((name) => name && !isAddressName(name, address)) ?? null,
+    userImage:
+      userImage && /^https:\/\//i.test(userImage) && URL.canParse(userImage)
+        ? userImage
+        : null,
   };
 }
 
@@ -90,6 +106,7 @@ async function fetchProfile(
     if (!profile?.documentId) return null;
     return {
       documentId: profile.documentId,
+      name: profile.name ?? null,
       username: profile.username ?? null,
       ethAddress: profile.ethAddress ?? address,
       userImage: profile.userImage ?? null,

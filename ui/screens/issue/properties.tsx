@@ -12,6 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { PersonPicture } from "../../components/person-picture.js";
 import { PriorityIcon } from "../../components/priority-icon.js";
 import { StatusIcon } from "../../components/status-icon.js";
 import { Button } from "../../components/ui/button.js";
@@ -27,10 +28,7 @@ import { isClosed, orderedStatuses, shownStatus } from "../../lib/statuses.js";
 import { cn } from "../../lib/utils.js";
 import type { ProjectAction, IssueDocument } from "../../lib/workspace.js";
 import { shortAddress } from "../../lib/short-address.js";
-import {
-  isAddressHandle,
-  memberLabel,
-} from "../../../document-models/shared/handles.js";
+import { isAddressHandle } from "../../../document-models/shared/handles.js";
 import { webhookOf } from "../../../document-models/shared/webhook-label.js";
 import {
   formatDate,
@@ -39,7 +37,7 @@ import {
   type MessageKey,
 } from "../../strings/index.js";
 import { DATE_SHORTCUTS, dateShortcuts, dueState } from "./dates.js";
-import { Picker, issueItems, type PickerItem } from "./picker.js";
+import { Picker, issueItems, memberItems, type PickerItem } from "./picker.js";
 import type { Operation } from "./activity.js";
 import type { useIssueEdit } from "./scope.js";
 import { keyOf, permissions, type IssueScope } from "./scope.js";
@@ -326,23 +324,10 @@ export function AssigneesControl(props: {
     const role = scope.roleFor(m.address);
     return role !== null && role !== "guest";
   });
-  const items: PickerItem[] = [];
-  if (scope.me)
-    items.push({
-      value: scope.me,
-      label: t("issue.assignee.me"),
-      disabled: full && !selected.includes(scope.me),
-    });
-  for (const member of offered) {
-    const address = member.address.toLowerCase();
-    if (address === scope.me) continue;
-    items.push({
-      value: address,
-      label: memberLabel(member),
-      keywords: [member.handle],
-      disabled: full && !selected.includes(address),
-    });
-  }
+  const items: PickerItem[] = memberItems(offered, scope.me).map((item) => ({
+    ...item,
+    disabled: full && !selected.includes(item.value),
+  }));
   for (const address of selected) {
     if (!items.some((i) => i.value === address))
       items.push({ value: address, label: t("role.former") });
@@ -381,7 +366,20 @@ export function AssigneesControl(props: {
             readOnly={!can.edit}
             muted={assignees.length === 0}
           >
-            <UserRound aria-hidden className="size-3.5" />
+            {assignees.length ? (
+              <span className="flex shrink-0 -space-x-1">
+                {assignees.slice(0, 3).map(({ address, githubLogin }) => (
+                  <PersonPicture
+                    key={address ?? githubLogin}
+                    seed={address ?? `gh:${githubLogin}`}
+                    size={16}
+                    className="ring-1 ring-background"
+                  />
+                ))}
+              </span>
+            ) : (
+              <UserRound aria-hidden className="size-3.5" />
+            )}
             <span className="truncate">
               {names.length ? names.join(", ") : t("issue.assignee.none")}
             </span>

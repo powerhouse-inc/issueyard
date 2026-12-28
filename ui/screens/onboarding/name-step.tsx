@@ -8,7 +8,7 @@ import {
   handleFromName,
   handleOf,
 } from "../../../document-models/shared/handles.js";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
@@ -238,7 +238,7 @@ export function NamePreview(props: {
       <p className="text-xs font-medium text-muted-foreground">{props.title}</p>
       <div className={row}>
         <span className={key}>{t("onboarding.name.preview.sidebar")}</span>
-        <Identicon seed={props.address} size={20} />
+        <PersonPicture seed={props.address} size={20} />
         <span className={cn("truncate", placeholder)}>{shown}</span>
       </div>
       <div className={row}>

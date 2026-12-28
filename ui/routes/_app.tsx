@@ -1,6 +1,7 @@
 import { ContentOutlet } from "@powerhousedao/connect/layout";
 import { options } from "@powerhousedao/connect/routes/_app";
 import { createFileRoute } from "@tanstack/react-router";
+import { PicturesProvider } from "../components/person-picture.js";
 import { ContentSkeleton } from "../shell/content-skeleton.js";
 import { ModalFrame } from "../shell/modal-frame.js";
 import { OpenInApp } from "../shell/open-in-app.js";
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_app")({
   // The prerendered loading screen's content, and the layout's pending view.
   pendingComponent: ContentSkeleton,
   component: () => (
-    <>
+    <PicturesProvider>
       <SignInNoticeProvider>
         <SessionGate>
           <Shell>
@@ -28,6 +29,6 @@ export const Route = createFileRoute("/_app")({
         </SessionGate>
       </SignInNoticeProvider>
       <OpenInApp />
-    </>
+    </PicturesProvider>
   ),
 });

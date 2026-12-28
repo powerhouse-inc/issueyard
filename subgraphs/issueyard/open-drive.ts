@@ -7,7 +7,10 @@
  */
 import { initializeAuth, type Action, type PHDocument } from "document-model";
 import { Account } from "../../document-models/account/index.js";
-import { displayNameOf } from "../../document-models/shared/display-name.js";
+import {
+  displayNameOf,
+  isAddressName,
+} from "../../document-models/shared/display-name.js";
 import type { RosterIds } from "../../document-models/shared/policy.js";
 import { Workspace } from "../../document-models/workspace/index.js";
 import { workspacePolicy } from "../../document-models/workspace/policy.js";
@@ -38,6 +41,7 @@ import {
 import { DRIVE_ICON } from "./drive-icon.js";
 import { fail, forbidden } from "./errors.js";
 import { syncOwnedNow } from "./roster-sync.js";
+import { nameMembers } from "./member-names.js";
 import { serialized } from "./serialized.js";
 
 const WORKSPACE = "issueyard/workspace";
@@ -326,7 +330,10 @@ export async function openDrive(
   /** The name the caller goes by, for a server that can't ask Renown. */
   name?: string | null,
 ): Promise<OpenedDrive> {
-  const displayName = name ? displayNameOf(name) : null;
+  const given = name ? displayNameOf(name) : null;
+  // Connect calls somebody without a name at Renown by their short address.
+  const displayName =
+    given && !isAddressName(given, caller.caller) ? given : null;
   const context: AdminContext = {
     ...caller,
     clients: { ...caller.clients, read: caller.botRead },
@@ -367,6 +374,10 @@ export async function openDrive(
       ]).catch((error: unknown) =>
         console.warn(`Couldn't name a member: ${String(error)}`),
       );
+    // Nobody waits for Renown to open the drive.
+    void nameMembers(context, id).catch((error: unknown) =>
+      console.warn(`Couldn't ask for members' names: ${String(error)}`),
+    );
     return { workspaceId: id, driveId, slug: state.slug, role };
   });
 }

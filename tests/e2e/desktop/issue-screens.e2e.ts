@@ -328,12 +328,7 @@ test(
     await title.press("Enter");
     await pick(detail, t("issue.property.status"), "In Progress");
     await pick(detail, t("issue.property.priority"), t("priority.high"));
-    await pick(
-      detail,
-      t("issue.property.assignees"),
-      t("issue.assignee.me"),
-      true,
-    );
+    await pick(detail, t("issue.property.assignees"), /\(you\)$/, true);
     await pick(detail, t("issue.property.labels"), "bug", true);
     await detail
       .getByRole("textbox", { name: t("issue.description.label") })

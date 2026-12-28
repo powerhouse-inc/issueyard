@@ -15,6 +15,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import type { EditorProps } from "document-model";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { Failure } from "../../ui/components/failure.js";
+import { PicturesProvider } from "../../ui/components/person-picture.js";
 import { Button } from "../../ui/components/ui/button.js";
 import {
   isRefusal,
@@ -214,7 +215,9 @@ function App(props: DriveProps & { server?: string }) {
   // box the window for it, so it stays beside Connect's own sidebar.
   return (
     <div className="h-full w-full transform-[translateZ(0)] overflow-hidden">
-      <RouterProvider router={router} />
+      <PicturesProvider>
+        <RouterProvider router={router} />
+      </PicturesProvider>
     </div>
   );
 }

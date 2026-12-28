@@ -45,8 +45,7 @@ import { displayNameOf } from "../../document-models/shared/display-name.js";
 import {
   HANDLE,
   handleBase,
-  handleFromName,
-  isAddressHandle,
+  namedMember,
   uniqueHandle,
 } from "../../document-models/shared/handles.js";
 import { isHexColor, isTileIcon } from "../../document-models/shared/rules.js";
@@ -531,8 +530,8 @@ export async function rosterActions(context: AdminContext) {
 /**
  * The profile `UPSERT_MEMBER_PROFILE` writes for an address that joins. The
  * name is `displayName` when the caller passed the account's, else the
- * Renown username. The handle comes from that name, else from the Renown
- * username, else the address stand-in, suffixed `-2`, `-3` and so on while
+ * one at Renown. The handle comes from that name, else from the one at
+ * Renown, else the address stand-in, suffixed `-2`, `-3` and so on while
  * another member has it (P21).
  */
 export async function newMemberProfile(
@@ -542,9 +541,9 @@ export async function newMemberProfile(
   displayName?: string | null,
 ) {
   const renown = await context.lookupProfile?.(address);
-  const name = displayName ?? renown?.username ?? null;
+  const name = displayName ?? renown?.name ?? null;
   const handle = uniqueHandle(
-    handleBase(name, renown?.username, address),
+    handleBase(name, renown?.name, address),
     taken.map((member) => member.handle),
   );
   return {
@@ -1262,24 +1261,15 @@ export async function setMemberName(
     (member) => member.address.toLowerCase() === context.caller,
   );
   if (!own) return notFound("member");
-  const derived = handleFromName(displayName);
-  const handle =
-    derived && isAddressHandle(own.handle, own.address)
-      ? uniqueHandle(
-          derived,
-          state.members
-            .filter((member) => member !== own)
-            .map((member) => member.handle),
-        )
-      : own.handle;
-  if (own.displayName === displayName && own.handle === handle) return handle;
-  await run(context, args.workspaceId, [
-    Workspace.actions.upsertMemberProfile({
-      profile: { ...own, displayName, handle } as never,
-      at: at(context),
-    }),
-  ]);
-  return handle;
+  const named = namedMember(own, displayName, state.members);
+  if (own.displayName !== displayName || own.handle !== named.handle)
+    await run(context, args.workspaceId, [
+      Workspace.actions.upsertMemberProfile({
+        profile: named as never,
+        at: at(context),
+      }),
+    ]);
+  return named.handle;
 }
 
 const DELETABLE = new Set([

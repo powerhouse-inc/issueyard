@@ -16,7 +16,7 @@ import {
   type RefObject,
 } from "react";
 import { toast } from "sonner";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { PriorityIcon } from "../../components/priority-icon.js";
 import { StatusIcon } from "../../components/status-icon.js";
 import { Button } from "../../components/ui/button.js";
@@ -374,7 +374,7 @@ function PreviewContent(props: {
                 title={a.name}
                 className="inline-flex size-[18px] overflow-hidden rounded-full ring-2 ring-popover"
               >
-                <Identicon seed={a.seed} size={18} />
+                <PersonPicture seed={a.seed} size={18} />
               </span>
             ))}
           </span>

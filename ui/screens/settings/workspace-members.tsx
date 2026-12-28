@@ -12,7 +12,7 @@ import {
   memberLabel,
   shortAddress,
 } from "../../../document-models/shared/handles.js";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { Button } from "../../components/ui/button.js";
 import {
   DropdownMenu,
@@ -272,7 +272,7 @@ function MemberRow(props: RowControls & { member: MemberProfile }) {
   const name = memberLabel(member);
   return (
     <li className="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-accent">
-      <Identicon seed={member.address} size={24} />
+      <PersonPicture seed={member.address} size={24} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm">{name}</span>
@@ -383,7 +383,7 @@ function AddedRow(props: RowControls & { address: string }) {
   const name = shortAddress(props.address);
   return (
     <li className="-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-accent">
-      <Identicon seed={props.address} size={24} />
+      <PersonPicture seed={props.address} size={24} />
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <span title={props.address} className="truncate font-mono text-sm">
           {name}

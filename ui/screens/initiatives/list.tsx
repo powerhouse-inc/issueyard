@@ -2,13 +2,8 @@ import { useRouterState } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { useCallback, useMemo, useState, type DragEvent } from "react";
 import { toast } from "sonner";
-import { Identicon } from "../../components/identicon.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import { PriorityIcon } from "../../components/priority-icon.js";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "../../components/ui/avatar.js";
 import { Button } from "../../components/ui/button.js";
 import { throttled, useAccount, useSetPreference } from "../../lib/account.js";
 import { AppLink, paths, useGo } from "../../lib/links.js";
@@ -511,13 +506,10 @@ export function OwnerAvatar(props: {
   address: string;
 }) {
   return (
-    <Avatar size="sm">
-      {props.member?.avatarUrl && (
-        <AvatarImage src={props.member.avatarUrl} alt="" />
-      )}
-      <AvatarFallback className="bg-transparent">
-        <Identicon seed={props.address} size={24} />
-      </AvatarFallback>
-    </Avatar>
+    <PersonPicture
+      seed={props.address}
+      size={24}
+      picture={props.member?.avatarUrl}
+    />
   );
 }

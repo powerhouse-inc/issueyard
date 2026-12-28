@@ -1,5 +1,7 @@
 import { Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { memberLabel } from "../../../document-models/shared/handles.js";
+import { PersonPicture } from "../../components/person-picture.js";
 import {
   Command,
   CommandEmpty,
@@ -14,7 +16,7 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover.js";
 import { cn } from "../../lib/utils.js";
-import type { IssueDocument } from "../../lib/workspace.js";
+import type { IssueDocument, MemberProfile } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
 
 export type PickerItem = {
@@ -108,6 +110,24 @@ export function Picker(props: {
       </PopoverContent>
     </Popover>
   );
+}
+
+/** Items for a picker of members, by name and with their picture; `me` first. */
+export function memberItems(
+  members: readonly MemberProfile[],
+  me: string | null | undefined,
+): PickerItem[] {
+  const items = members.map((member) => {
+    const value = member.address.toLowerCase();
+    const name = memberLabel(member);
+    return {
+      value,
+      label: value === me ? t("issue.assignee.you", { name }) : name,
+      icon: <PersonPicture seed={value} size={18} picture={member.avatarUrl} />,
+      keywords: [member.handle],
+    };
+  });
+  return items.sort((a, b) => Number(b.value === me) - Number(a.value === me));
 }
 
 /** Items for an issue picker: key and title, searchable by both. */
