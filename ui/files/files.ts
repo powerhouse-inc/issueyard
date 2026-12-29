@@ -16,8 +16,13 @@ export function formatBytes(bytes: number): string {
 }
 
 /** The videos that a browser plays by itself. */
+// The types a browser shows by itself.
+export const isImage = (mime: string) =>
+  /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(mime);
 export const isVideo = (mime: string) =>
   /^video\/(mp4|webm|ogg|quicktime)$/.test(mime);
+export const isAudio = (mime: string) =>
+  /^audio\/(mpeg|mp4|ogg|wav|webm|aac|flac|x-wav)$/.test(mime);
 
 /** Letters that nobody sees and that turn others around: `exe.fdp` reads as `pdf.exe`. */
 const TURNING = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
