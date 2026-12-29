@@ -724,6 +724,8 @@ say '{"id": "run-42", "comment": "Tests pass, 3 files changed"}'
 say '{"id": "run-42", "state": "solved"}'
 ```
 
+`status` counts, too, if there is no `state` and it is one of the words that `state` takes. Other words in it are left alone.
+
 An agent that should read issues and work on them connects over MCP instead ([10](10-agent-api.md)).
 
 **With a secret**, `X-Hub-Signature-256` is the HMAC-SHA256 of the body in hex, with or without `sha256=` before it:

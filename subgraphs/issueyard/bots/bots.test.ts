@@ -427,7 +427,11 @@ describe("looking into the workspace", () => {
             )
           : here.ask(subgraph, query, variables),
     };
-    const ids = [slow, workspace.workspaceId, secretIssue, workspace.driveId];
+    // The last two have no document, as an issue that is about to be made.
+    const ids = [
+      ...[slow, workspace.workspaceId, secretIssue, workspace.driveId],
+      ...[generateId(), generateId()],
+    ];
     expect(await lyingHere(without, ids)).toEqual(
       new Set([slow, workspace.workspaceId]),
     );

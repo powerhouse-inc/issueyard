@@ -165,19 +165,35 @@ type Edge = { sourceId: string; relationshipType: string };
 /** How a drive holds a file, by who wrote it down. */
 const FILED = ["child", "drive/child"];
 
-/** The same by the documents above each: a drive is its files' parent. */
+/** What a Switchboard says of an id that has no document, instead of nothing. */
+const NO_DOCUMENT = /Document not found: ([\w-]+)/g;
+
+/**
+ * The same by the documents above each: a drive is its files' parent. An id
+ * without a document, such as that of an issue about to be made, is left out
+ * and the others are asked for again.
+ */
 async function childrenOf(
   ctx: BotContext,
   ids: readonly string[],
 ): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
   const { given, values } = manyIds(ids);
-  const parents = (await ctx.ask(
-    null,
-    `query IssueyardParents(${given.replaceAll("ID!", "String!")}) {
-      ${ids.map((_, at) => `n${at}: documentIncomingRelationshipEdges(targetIdOrSlug: $id${at}) { items { sourceId relationshipType } }`).join("\n")}
-    }`,
-    values,
-  )) as Record<string, { items: Edge[] } | null>;
+  let parents: Record<string, { items: Edge[] } | null>;
+  try {
+    parents = (await ctx.ask(
+      null,
+      `query IssueyardParents(${given.replaceAll("ID!", "String!")}) {
+        ${ids.map((_, at) => `n${at}: documentIncomingRelationshipEdges(targetIdOrSlug: $id${at}) { items { sourceId relationshipType } }`).join("\n")}
+      }`,
+      values,
+    )) as typeof parents;
+  } catch (error) {
+    const gone = [...String(error).matchAll(NO_DOCUMENT)].map(([, id]) => id);
+    const left = ids.filter((id) => !gone.includes(id));
+    if (left.length === ids.length) throw error;
+    return childrenOf(ctx, left);
+  }
   return new Set(
     ids.filter((_, at) =>
       parents[`n${at}`]?.items.some(

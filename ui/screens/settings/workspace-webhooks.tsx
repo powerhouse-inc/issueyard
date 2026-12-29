@@ -21,6 +21,7 @@ import {
   type Role,
   type WorkspaceDocument,
 } from "../../lib/workspace.js";
+import { useOnReturn } from "../../lib/use-on-return.js";
 import { useWorkspace } from "../../lib/workspace-context.js";
 import { CompactEmpty } from "../../shell/empty-state.js";
 import { formatRelative, t } from "../../strings/index.js";
@@ -67,6 +68,7 @@ export function WorkspaceWebhooks(props: {
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((n) => n + 1), []);
+  useOnReturn(reload);
   const [open, setOpen] = useState<
     | { is: "add" }
     | { is: "edit" | "deliveries" | "remove"; webhook: Webhook }

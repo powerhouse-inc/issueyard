@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "../../strings/index.js";
@@ -126,6 +132,16 @@ describe("Webhooks → Coming in", () => {
     await userEvent.click(await button(t("incoming.address.done")));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(document.body.textContent).not.toContain(ADDRESS);
+  });
+
+  it("looks again when somebody comes back from trying it out", async () => {
+    const api = setup([hook({ lastAt: null, lastResult: null })]);
+    expect(await screen.findByText(t("incoming.last.none"))).toBeTruthy();
+    api.list.mockResolvedValue([hook()]);
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(screen.queryByText(t("incoming.last.none"))).toBeNull(),
+    );
   });
 
   it("makes a new address only after a question", async () => {

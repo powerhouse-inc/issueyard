@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
+import { useOnReturn } from "../../lib/use-on-return.js";
 import type {
   ProjectDocument,
   WorkspaceDocument,
@@ -69,6 +70,7 @@ export function IncomingWebhooks(props: {
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((n) => n + 1), []);
+  useOnReturn(reload);
   const [open, setOpen] = useState<
     | { is: "add" }
     | { is: OnRow; webhook: IncomingWebhook }
@@ -177,7 +179,8 @@ export function IncomingWebhooks(props: {
           name={open.name}
           address={open.address}
           hasSecret={open.hasSecret}
-          onClose={close}
+          // Whoever tried it out meanwhile sees that something came.
+          onClose={saved}
         />
       )}
       {open?.is === "guide" && (

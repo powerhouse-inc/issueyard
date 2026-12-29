@@ -59,6 +59,16 @@ describe("Issueyard's own form", () => {
     ]);
   });
 
+  it("takes a status, too, if it says whether it is solved", () => {
+    const stateOf = (more: object) => json({ id: "a", title: "x", ...more })[0];
+    expect(stateOf({ status: "Resolved" })).toMatchObject({ state: "solved" });
+    expect(stateOf({ status: 500 })).toMatchObject({ state: null });
+    expect(stateOf({ status: "constructor" })).toMatchObject({ state: null });
+    expect(stateOf({ state: "open", status: "ok" })).toMatchObject({
+      state: "open",
+    });
+  });
+
   it("says what it can't read", () => {
     expect(problemOf(() => json({ title: "x", state: "maybe" }))?.[0]).toBe(
       422,

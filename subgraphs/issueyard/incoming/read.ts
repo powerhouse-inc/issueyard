@@ -88,6 +88,13 @@ function stateIn(value: unknown): Item["state"] {
   throw new Unreadable(422, 'A "state" is "open" or "solved".');
 }
 
+/** Many services write `status`, and other words than these in it, too. */
+function stateOf({ state, status }: Values): Item["state"] {
+  if (str(state)) return stateIn(state);
+  const name = str(status).toLowerCase();
+  return Object.hasOwn(STATES, name) ? STATES[name] : null;
+}
+
 /** An address on the web, as a line under the description. Nobody fetches it. */
 function linkLine(value: unknown): string {
   const link = str(value);
@@ -121,7 +128,7 @@ function ownForm(body: Values): Item {
   const title = outsideLine(str(body.title), TITLE_MAX);
   const comment = outsideText(str(body.comment), MOST_COMMENT);
   const id = idIn(body.id);
-  const state = stateIn(body.state);
+  const state = stateOf(body);
   if (!title && (id === null || (!comment && state === null)))
     throw new Unreadable(422, 'It needs a "title".');
   return {
@@ -251,7 +258,7 @@ function jsonForm(body: unknown): Item[] {
           ? described(item.description, link)
           : item.description,
         id: idIn(body.id),
-        state: stateIn(body.state),
+        state: stateOf(body),
         comment: comment || null,
         priority: priorityIn(body.priority),
         labels: labelsIn(body.labels),
