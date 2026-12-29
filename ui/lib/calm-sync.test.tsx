@@ -52,13 +52,39 @@ it("asks for its own drive on a phone, when the index has news", () => {
   vi.advanceTimersByTime(1000);
   expect(pulled).toHaveLength(1);
   tell({ reset: true });
+  // The queue of the sync isn't ready yet.
+  vi.advanceTimersByTime(300);
+  expect(pulled).toHaveLength(1);
+  vi.advanceTimersByTime(100);
   expect(pulled).toHaveLength(2);
-  vi.advanceTimersByTime(1000);
   unmount();
   expect(asking()).toEqual([]);
   expect(listeners.size).toBe(0);
   // The pace is looked at once more, now that Connect must ask again.
   expect(pulled).toHaveLength(3);
+  vi.advanceTimersByTime(60_000);
+  expect(pulled).toHaveLength(3);
+});
+
+it("asks again for a while, as the Switchboard may be slow", () => {
+  finger(true);
+  open();
+  pulled.length = 0;
+  tell({ reset: true });
+  vi.advanceTimersByTime(60_000);
+  expect(pulled).toHaveLength(4);
+});
+
+it("asks no more often than Connect would while changes keep coming", () => {
+  finger(true);
+  open();
+  pulled.length = 0;
+  for (let n = 0; n < 600; n++) {
+    tell({ reset: true });
+    vi.advanceTimersByTime(100);
+  }
+  expect(pulled.length).toBeGreaterThan(25);
+  expect(pulled.length).toBeLessThanOrEqual(31);
 });
 
 it("leaves a computer at Connect's own pace", () => {
