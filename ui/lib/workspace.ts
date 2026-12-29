@@ -223,14 +223,37 @@ export type WorkspaceData = {
 const NO_DOCUMENTS: PHDocument[] = [];
 
 /**
- * The documents `ids` name. useDocumentsByIds returns a new empty array on
- * every render when there are none, which would make every memo and effect
- * that depends on the list run on every render (a new workspace has no
- * issues), so an empty list is always this one.
+ * Whether the document's own state has arrived. A sync brings a document in
+ * parts: first that it exists, then what it holds. Until the second part is
+ * here `state.global` is undefined, whatever the document's type says.
+ */
+export const hasArrived = (document: PHDocument): boolean =>
+  !!(document.state as { global?: unknown } | undefined)?.global;
+
+/**
+ * The documents `ids` name, without those that are only half here: no screen
+ * can show an issue that has no state yet, and it joins the list as soon as
+ * the rest arrives. useDocumentsByIds returns a new empty array on every
+ * render when there are none, which would make every memo and effect that
+ * depends on the list run on every render (a new workspace has no issues),
+ * so an empty list is always this one.
  */
 export function useDocuments(ids: string[] | null): PHDocument[] {
   const found = useDocumentsByIds(ids);
-  return found.length > 0 ? found : NO_DOCUMENTS;
+  return useMemo(() => {
+    const here = found.every(hasArrived) ? found : found.filter(hasArrived);
+    return here.length > 0 ? here : NO_DOCUMENTS;
+  }, [found]);
+}
+
+/** The drive's workspace document, undefined until all of it is here. */
+function useWorkspaceDocument(
+  id: string | undefined,
+): WorkspaceDocument | undefined {
+  const [document] = useDocumentById(id);
+  return document && hasArrived(document)
+    ? (document as WorkspaceDocument)
+    : undefined;
 }
 
 export function useWorkspaceData(
@@ -239,8 +262,7 @@ export function useWorkspaceData(
 ): Omit<WorkspaceData, "slug"> | null | undefined {
   const ids = (type: string) => filesOfType(files ?? [], type).map((n) => n.id);
   const workspaceId = ids(WORKSPACE_TYPE)[0];
-  const [workspaceDocument] = useDocumentById(workspaceId);
-  const workspace = workspaceDocument as WorkspaceDocument | undefined;
+  const workspace = useWorkspaceDocument(workspaceId);
   const projects = useDocuments(ids(PROJECT_TYPE)) as ProjectDocument[];
   const issues = useDocuments(ids(ISSUE_TYPE)) as IssueDocument[];
   const plans = useDocuments(ids(PLAN_TYPE)) as PlanDocument[];
@@ -298,9 +320,8 @@ export function useWorkspaceSummary(
   const files = useDriveFiles(driveId);
   const ids = (type: string) => filesOfType(files ?? [], type).map((n) => n.id);
   const workspaceId = ids(WORKSPACE_TYPE)[0];
-  const [workspaceDocument] = useDocumentById(workspaceId);
-  const workspace = workspaceDocument as WorkspaceDocument | undefined;
-  const projects = useDocumentsByIds(ids(PROJECT_TYPE)) as ProjectDocument[];
+  const workspace = useWorkspaceDocument(workspaceId);
+  const projects = useDocuments(ids(PROJECT_TYPE)) as ProjectDocument[];
   const rosterMembers = useRosterMembers(
     workspace?.state.global.rosters,
     ids(ROSTER_TYPE),

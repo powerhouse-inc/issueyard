@@ -37,6 +37,7 @@ import {
   useDriveFiles,
   WORKSPACE_TYPE,
 } from "../../ui/lib/workspace.js";
+import { completeDrive } from "../../ui/lib/missed-changes.js";
 import { ContentSkeleton } from "../../ui/shell/content-skeleton.js";
 import { EmptyState } from "../../ui/shell/empty-state.js";
 import { t } from "../../ui/strings/index.js";
@@ -74,6 +75,7 @@ type DriveProps = { driveId: string; slug: string };
 function OnServer(props: DriveProps & { server: string }) {
   const { server } = props;
   useRememberDriveSwitchboard(props.driveId, server);
+  useEffect(() => completeDrive(props.driveId), [props.driveId]);
   const api = useMemo(
     () =>
       graphqlIndexApi({ origin: server, token: ambientRenownTokenProvider }),

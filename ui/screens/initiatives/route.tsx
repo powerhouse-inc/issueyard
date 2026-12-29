@@ -1,7 +1,7 @@
 import { useDispatch, useDocumentById } from "../../lib/reactor.js";
 import { Suspense } from "react";
 import { useWorkspaceFiles } from "../../lib/workspace-shell.js";
-import { filesOfType } from "../../lib/workspace.js";
+import { filesOfType, hasArrived } from "../../lib/workspace.js";
 import { ContentSkeleton } from "../../shell/content-skeleton.js";
 import { EmptyState } from "../../shell/empty-state.js";
 import { NotFound } from "../../shell/not-found.js";
@@ -53,7 +53,7 @@ export function InitiativeRoute(props: { initiativeId: string }) {
 function Live(props: { id: string }) {
   const [document] = useDocumentById(props.id);
   const [live, dispatch] = useDispatch(document);
-  if (!document) return <ContentSkeleton />;
+  if (!document || !hasArrived(document)) return <ContentSkeleton />;
   const current: unknown = live ?? document;
   return (
     <InitiativeDetail
