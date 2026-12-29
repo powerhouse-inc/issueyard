@@ -30,11 +30,11 @@ import { PlanBodyEditor } from "../plan/editor.js";
 import { PlanMarkdown } from "../plan/markdown.js";
 import { plan } from "../testing/plan-harness.js";
 import {
-  AttachmentsSection,
   attachFiles,
   attachmentMarkdown,
   type AttachmentService,
-} from "./attachments.js";
+} from "./attach.js";
+import { AttachmentsSection } from "./attachments.js";
 import { clearAttachmentTextCache } from "./attachment-text.js";
 import { HTML_PREVIEW_MAX } from "./html-preview.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";

@@ -10,7 +10,7 @@ import { cn } from "../../lib/utils.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
 import { AttachmentThumb, type ShownAttachment } from "./attachment-viewer.js";
-import { attachmentMarkdown } from "./attachments.js";
+import { attachmentMarkdown } from "./attach.js";
 
 export type MentionCandidate = {
   /** The link written into the text. */

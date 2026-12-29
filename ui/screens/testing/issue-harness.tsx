@@ -15,7 +15,7 @@ import type { Operation } from "../issue/activity.js";
 import {
   AttachmentServiceProvider,
   type AttachmentService,
-} from "../issue/attachments.js";
+} from "../issue/attach.js";
 import { GitHubStateAskProvider } from "../issue/github-state.js";
 import { GitHubApiProvider, type GitHubApi } from "../../lib/github-api.js";
 import type { IssueScope } from "../issue/scope.js";

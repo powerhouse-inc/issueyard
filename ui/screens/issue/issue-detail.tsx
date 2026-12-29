@@ -54,11 +54,8 @@ import {
 } from "../../strings/index.js";
 import { ActivityView, useFailureMatching } from "./activity-view.js";
 import type { Operation } from "./activity.js";
-import {
-  AttachmentsSection,
-  attachFiles,
-  useAttachmentService,
-} from "./attachments.js";
+import { attachFiles, useAttachmentService } from "./attach.js";
+import { AttachmentsSection } from "./attachments.js";
 import { agentPrompt } from "./copy-text.js";
 import { plansOfIssue } from "../plan/documents.js";
 import { planRef } from "../plan/model.js";

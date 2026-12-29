@@ -47,7 +47,7 @@ import { atLeast, type PlanDocument } from "../../lib/workspace.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { actorLabel, useFailureMatching } from "../issue/activity-view.js";
 import type { Operation } from "../issue/activity.js";
-import { attachFiles, useAttachmentService } from "../issue/attachments.js";
+import { attachFiles, useAttachmentService } from "../issue/attach.js";
 import { journal } from "../issue/journal.js";
 import type { MarkdownContext } from "../issue/markdown.js";
 import { keyOf, type IssueScope } from "../issue/scope.js";

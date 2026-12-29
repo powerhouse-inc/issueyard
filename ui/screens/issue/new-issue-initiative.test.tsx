@@ -19,7 +19,7 @@ import {
   FakeInitiativesApi,
   initiativeRow,
 } from "../initiatives/testing/fake-initiatives-api.js";
-import type { AttachmentService } from "./attachments.js";
+import type { AttachmentService } from "./attach.js";
 import { NewIssueDialog, type NewIssuePrefill } from "./new-issue-dialog.js";
 import { IssueWriterProvider, type IssueWriter } from "./writer.js";
 

@@ -5,7 +5,7 @@ import type * as ReactorBrowser from "@powerhousedao/reactor-browser";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountMembership } from "../../lib/account.js";
-import { useAttachmentService } from "./attachments.js";
+import { useAttachmentService } from "./attach.js";
 
 const OWNER = "https://home.example.com";
 const LOCAL = "http://127.0.0.1:7879";

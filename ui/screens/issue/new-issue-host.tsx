@@ -13,7 +13,7 @@ import {
   useWorkspace,
 } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
-import { useAttachmentService } from "./attachments.js";
+import { useAttachmentService } from "./attach.js";
 import { NewIssueDialog, type NewIssuePrefill } from "./new-issue-dialog.js";
 import { defined, viewPrefill } from "./prefill-source.js";
 import { keyOf } from "./scope.js";

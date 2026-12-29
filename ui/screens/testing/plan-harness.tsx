@@ -12,7 +12,7 @@ import type {
 } from "../../lib/workspace.js";
 import type { PlanAction } from "../plan/editor.js";
 import { PlanScreen } from "../plan/page.js";
-import { AttachmentServiceProvider } from "../issue/attachments.js";
+import { AttachmentServiceProvider } from "../issue/attach.js";
 import type { IssueScope } from "../issue/scope.js";
 import { ALICE, AT, signed } from "./documents.js";
 import { renderInRouter } from "./render.js";

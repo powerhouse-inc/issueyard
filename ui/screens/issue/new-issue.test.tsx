@@ -34,7 +34,7 @@ import { FakeIndexApi } from "../testing/fake-index-api.js";
 import { t } from "../../strings/index.js";
 import { ALICE, BOT, project, issue, workspace } from "../testing/documents.js";
 import { renderIssue } from "../testing/issue-harness.js";
-import type { AttachmentService } from "./attachments.js";
+import type { AttachmentService } from "./attach.js";
 import { NewIssueDialog } from "./new-issue-dialog.js";
 import { CreatedToast } from "./new-issue-host.js";
 import type { IssueWriter } from "./writer.js";

@@ -11,7 +11,7 @@ import { ALICE, project, issue, workspace } from "../testing/documents.js";
 import { renderInRouter } from "../testing/render.js";
 import { noAttachments } from "../testing/issue-harness.js";
 import { journal } from "../issue/journal.js";
-import { AttachmentServiceProvider } from "../issue/attachments.js";
+import { AttachmentServiceProvider } from "../issue/attach.js";
 import { GitHubStateAskProvider } from "../issue/github-state.js";
 import type { IssueScope } from "../issue/scope.js";
 import { InboxDetail } from "./detail.js";

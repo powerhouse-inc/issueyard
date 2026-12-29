@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import type { IssueAction } from "../../ui/lib/workspace.js";
 import { noAttachments } from "../../ui/screens/testing/issue-harness.js";
 import { FakeIndexApi } from "../../ui/screens/testing/fake-index-api.js";
-import { AttachmentServiceProvider } from "../../ui/screens/issue/attachments.js";
+import { AttachmentServiceProvider } from "../../ui/screens/issue/attach.js";
 import { NewIssueHost } from "../../ui/screens/issue/new-issue-host.js";
 import {
   IssueWriterProvider,

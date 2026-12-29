@@ -52,7 +52,7 @@ import {
   sizeProblem,
   type AttachmentService,
   type Prepared,
-} from "./attachments.js";
+} from "./attach.js";
 import { LabelPicker } from "./label-picker.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
 import { EstimatePicker, PRIORITIES, PRIORITY_LABEL } from "./properties.js";
