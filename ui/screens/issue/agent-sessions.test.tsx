@@ -595,6 +595,8 @@ describe("the Agents section", () => {
   });
 
   it("shows the short session id and the note on the activity's agent lines", async () => {
+    // Made at one moment: a millisecond later, the creation falls between them.
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
     setup([start("w1"), finish({ note: "Fixed the redirect", at: ago(1) })]);
     const activity = await screen.findByRole("region", {
       name: t("issue.activity.title"),
