@@ -10,6 +10,7 @@ export {
   deleteNotificationsOf,
   deleteWhere,
   inboxCount,
+  inboxGroupRows,
   inboxPage,
   inboxRow,
   markAllRead,

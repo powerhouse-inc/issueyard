@@ -29,8 +29,15 @@ import {
   type NotifierStatus,
 } from "./api.js";
 import { recordCount, useKnownCounts } from "./counts.js";
-import { InboxDetail } from "./detail.js";
 import { actorName, field, lineOf } from "./format.js";
+import { GroupDetail } from "./group-detail.js";
+import {
+  groupsOf,
+  idsOf,
+  unreadOf,
+  wakesAt,
+  type InboxGroup,
+} from "./groups.js";
 import { isDefaultFilter, loadInbox, saveInbox } from "./offline-cache.js";
 import { NOTIFICATION_TYPE_KEYS } from "./types.js";
 import { PromptBanner } from "./prompt-banner.js";
@@ -57,7 +64,7 @@ const isTyping = (target: EventTarget | null) =>
     "input, textarea, [contenteditable], [role=dialog]",
   );
 
-/** The inbox page (11 "Inbox", 12 §5.7): the list, and the detail of the selected item. */
+/** The inbox page (11 "Inbox", 12 §5.7): one row per issue, and what happened to the selected one. */
 export function InboxPage(props: {
   /** `?item=` of the URL. */
   selected: string | undefined;
@@ -81,7 +88,7 @@ export function InboxPage(props: {
     "loading" | "ready" | ReturnType<typeof explained>
   >("loading");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [fetched, setFetched] = useState<InboxItem | null>(null);
+  const [fetched, setFetched] = useState<InboxItem[]>([]);
   const [paused, setPaused] = useState<NotifierStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
@@ -100,7 +107,13 @@ export function InboxPage(props: {
     async (after: string | null) => {
       if (!api) return;
       try {
-        const page = await api.inbox({ workspaceId, filter, first: 50, after });
+        const page = await api.inbox({
+          workspaceId,
+          filter,
+          first: 50,
+          after,
+          grouped: true,
+        });
         setRows((held) => (after ? [...held, ...page.rows] : page.rows));
         setCursor({ after: page.endCursor, more: page.hasMore });
         setOffline(false);
@@ -159,96 +172,122 @@ export function InboxPage(props: {
     [load, refreshCount],
   );
 
-  const inRows = rows.some((row) => row.id === props.selected);
+  const groups = useMemo(() => groupsOf(rows), [rows]);
+  const holds = (group: InboxGroup) =>
+    group.items.some((item) => item.id === props.selected);
+  const listed = groups.find(holds);
   useEffect(() => {
-    if (!api || !props.selected || status !== "ready" || inRows) return;
+    if (!api || !props.selected || status !== "ready") return;
+    if (listed) {
+      // Kept for when the filter drops what was just read.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setFetched(listed.items);
+      return;
+    }
     let current = true;
-    api.item(workspaceId, props.selected).then(
+    api.group(workspaceId, props.selected).then(
       (found) => current && setFetched(found),
       () => undefined,
     );
     return () => {
       current = false;
     };
-  }, [api, workspaceId, props.selected, status, inRows]);
-  const selected =
-    rows.find((row) => row.id === props.selected) ??
-    (fetched && fetched.id === props.selected ? fetched : undefined);
-  const markedFor = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (
-      !writer ||
-      !selected ||
-      selected.readAt ||
-      markedFor.current === selected.id
-    )
-      return;
-    markedFor.current = selected.id;
-    void act(() => writer.setRead(workspaceId, [selected.id], true));
-  }, [writer, selected, workspaceId, act]);
+    // `rows` changes with each load, which may have changed this group too.
+  }, [api, workspaceId, props.selected, status, listed, rows]);
+  const fetchedGroups = useMemo(() => groupsOf(fetched), [fetched]);
+  const selected = listed ?? fetchedGroups.find(holds);
+  const item = selected?.items.find((x) => x.id === props.selected);
 
-  const ids = (item?: InboxItem) =>
-    item && !picked.has(item.id) ? [item.id] : [...picked];
-  const setRead = (list: string[], read: boolean) =>
-    writer && act(() => writer.setRead(workspaceId, list, read));
-  const remove = (list: string[]) =>
-    writer && act(() => writer.remove(workspaceId, list));
-  const snooze = (list: string[], until: Date | null) =>
+  const setRead = useCallback(
+    (list: string[], read: boolean) => {
+      if (writer && list.length > 0)
+        void act(() => writer.setRead(workspaceId, list, read));
+    },
+    [writer, act, workspaceId],
+  );
+  const onRead = useMemo(
+    () => (writer ? (list: string[]) => setRead(list, true) : undefined),
+    [writer, setRead],
+  );
+
+  const chosen = groups.filter((x) => picked.has(x.key));
+  /** What an action on `group` covers: the picked rows when it is one of them. */
+  const targets = (group: InboxGroup) =>
+    picked.has(group.key) ? chosen : [group];
+  const markRead = (list: InboxGroup[]) =>
+    setRead(list.flatMap(unreadOf), true);
+  /** The newest item is enough to call the issue unread again. */
+  const markUnread = (list: InboxGroup[]) =>
+    setRead(
+      list.filter((x) => unreadOf(x).length === 0).map((x) => x.items[0].id),
+      false,
+    );
+  const toggleRead = (group: InboxGroup) =>
+    (unreadOf(group).length > 0 ? markRead : markUnread)(targets(group));
+  const remove = (list: InboxGroup[]) => {
+    if (!writer) return;
+    // An issue keeps its key, so it would come back picked.
+    setPicked(new Set());
+    void act(() => writer.remove(workspaceId, list.flatMap(idsOf)));
+  };
+  const snooze = (list: InboxGroup[], until: Date | null) =>
     writer &&
     act(() =>
-      writer.snooze(workspaceId, list, until ? until.toISOString() : null),
+      writer.snooze(
+        workspaceId,
+        list.flatMap(idsOf),
+        until ? until.toISOString() : null,
+      ),
     );
 
-  const click = (item: InboxItem, event: React.MouseEvent) => {
+  const click = (group: InboxGroup, event: React.MouseEvent) => {
     if (event.metaKey || event.ctrlKey) {
       const next = new Set(picked);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
+      if (next.has(group.key)) next.delete(group.key);
+      else next.add(group.key);
       setPicked(next);
-      anchor.current = item.id;
+      anchor.current = group.key;
     } else if (event.shiftKey && anchor.current) {
-      const a = rows.findIndex((r) => r.id === anchor.current);
-      const b = rows.findIndex((r) => r.id === item.id);
+      const a = groups.findIndex((x) => x.key === anchor.current);
+      const b = groups.indexOf(group);
       setPicked(
         new Set(
-          rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.id),
+          groups.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.key),
         ),
       );
     } else {
       setPicked(new Set());
-      anchor.current = item.id;
-      props.onSelect(item.id);
+      anchor.current = group.key;
+      props.onSelect(group.items[0].id);
     }
   };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event.target) || event.altKey) return;
-      const at = rows.findIndex((r) => r.id === props.selected);
+      const at = groups.findIndex(holds);
       const move = (to: number) => {
-        const row = rows[Math.min(Math.max(to, 0), rows.length - 1)];
-        if (row) props.onSelect(row.id);
+        const group = groups[Math.min(Math.max(to, 0), groups.length - 1)];
+        if (group && !holds(group)) props.onSelect(group.items[0].id);
         event.preventDefault();
       };
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
-        setPicked(new Set(rows.map((r) => r.id)));
+        setPicked(new Set(groups.map((x) => x.key)));
         event.preventDefault();
       } else if (event.metaKey || event.ctrlKey) return;
       else if (event.key === "j" || event.key === "ArrowDown") move(at + 1);
       else if (event.key === "k" || event.key === "ArrowUp") move(at - 1);
-      else if (selected && event.key === "u")
-        void setRead(ids(selected), !selected.readAt);
-      else if (selected && event.key === "Backspace")
-        void remove(ids(selected));
+      else if (selected && event.key === "u") toggleRead(selected);
+      else if (selected && event.key === "Backspace") remove(targets(selected));
       else if (selected && !offline && event.key === "h") {
         setSnoozing(true);
         event.preventDefault();
       } else if (
-        selected &&
+        item &&
         event.key === "Enter" &&
         !(event.target as HTMLElement | null)?.closest?.("button, a")
       ) {
-        const page = pageOf(selected, data.slug);
+        const page = pageOf(item, data.slug);
         if (page) go(page);
       }
     };
@@ -264,7 +303,8 @@ export function InboxPage(props: {
     setFilter({ ...filter, types: next.length ? next : undefined });
   };
   const multi = data.projects.length > 1;
-  const unread = counts?.unread ?? rows.filter((r) => !r.readAt).length;
+  const unread =
+    counts?.unread ?? groups.filter((x) => unreadOf(x).length > 0).length;
 
   return (
     <div data-slot="inbox-page" className="flex h-full min-h-0 flex-col">
@@ -416,44 +456,37 @@ export function InboxPage(props: {
               </DropdownMenuContent>
             </DropdownMenu>
           </header>
-          {picked.size > 0 && !offline && (
+          {chosen.length > 0 && !offline && (
             <div
               role="toolbar"
               className="flex items-center gap-1 border-b px-3 py-1 text-sm"
             >
               <span className="flex-1">
-                {t("inbox.bulk.selected", { count: picked.size })}
+                {t("inbox.bulk.selected", { count: chosen.length })}
               </span>
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => void setRead([...picked], true)}
+                onClick={() => markRead(chosen)}
               >
                 {t("inbox.action.markRead")}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => void setRead([...picked], false)}
+                onClick={() => markUnread(chosen)}
               >
                 {t("inbox.action.markUnread")}
               </Button>
               <SnoozeMenu
                 now={now}
-                onSnooze={(until) => void snooze([...picked], until)}
+                onSnooze={(until) => void snooze(chosen, until)}
               >
                 <Button size="sm" variant="ghost">
                   {t("inbox.action.snooze")}
                 </Button>
               </SnoozeMenu>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  void remove([...picked]);
-                  setPicked(new Set());
-                }}
-              >
+              <Button size="sm" variant="ghost" onClick={() => remove(chosen)}>
                 {t("inbox.action.delete")}
               </Button>
             </div>
@@ -488,20 +521,20 @@ export function InboxPage(props: {
                 description={offline ? "" : t("inbox.empty.body")}
               />
             )}
-            {rows.map((item) => (
+            {groups.map((group) => (
               <Row
-                key={item.id}
-                item={item}
-                selected={item.id === props.selected}
-                picked={picked.has(item.id)}
+                key={group.key}
+                group={group}
+                selected={holds(group)}
+                picked={picked.has(group.key)}
                 source={source}
-                project={multi ? item.projectKey : null}
+                project={multi ? group.items[0].projectKey : null}
                 readOnly={offline}
                 now={now()}
-                onClick={(e) => click(item, e)}
-                onRead={() => void setRead(ids(item), !item.readAt)}
-                onSnooze={(until) => void snooze(ids(item), until)}
-                onDelete={() => void remove(ids(item))}
+                onClick={(e) => click(group, e)}
+                onRead={() => toggleRead(group)}
+                onSnooze={(until) => void snooze(targets(group), until)}
+                onDelete={() => remove(targets(group))}
                 clock={now}
               />
             ))}
@@ -523,9 +556,9 @@ export function InboxPage(props: {
             !selected && "max-md:hidden @max-2xl/inbox:hidden",
           )}
         >
-          {selected ? (
+          {selected && item ? (
             <div className="flex h-full flex-col">
-              <div className="flex items-center justify-between border-b px-3 py-1">
+              <div className="flex shrink-0 items-center justify-between border-b px-3 py-1">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -538,16 +571,22 @@ export function InboxPage(props: {
                   now={now}
                   open={snoozing}
                   onOpenChange={setSnoozing}
-                  onSnooze={(until) => void snooze(ids(selected), until)}
+                  onSnooze={(until) => void snooze(targets(selected), until)}
                 >
                   <Button variant="ghost" size="sm" disabled={offline}>
                     <Clock aria-hidden /> {t("inbox.action.snooze")}
                   </Button>
                 </SnoozeMenu>
               </div>
-              <div className="min-h-0 flex-1">
-                <InboxDetail item={selected} />
-              </div>
+              <GroupDetail
+                key={selected.key}
+                group={selected}
+                item={item}
+                source={source}
+                now={now()}
+                onSelect={props.onSelect}
+                onRead={onRead}
+              />
             </div>
           ) : rows.length > 0 ? (
             <EmptyState
@@ -567,8 +606,9 @@ export function InboxPage(props: {
   );
 }
 
+/** An issue: its newest change, and how many are new, or how many there are. */
 function Row(props: {
-  item: InboxItem;
+  group: InboxGroup;
   selected: boolean;
   picked: boolean;
   source: Parameters<typeof lineOf>[1];
@@ -581,9 +621,11 @@ function Row(props: {
   onDelete: () => void;
   readOnly: boolean;
 }) {
-  const { item } = props;
-  const unread = !item.readAt;
-  const snoozed = item.snoozedUntil && new Date(item.snoozedUntil) > props.now;
+  const { group } = props;
+  const item = group.items[0];
+  const fresh = unreadOf(group).length;
+  const unread = fresh > 0;
+  const wakes = wakesAt(group, props.now);
   const actor = actorName(item, props.source).actor;
   return (
     <div
@@ -633,15 +675,22 @@ function Row(props: {
           {props.project && (
             <span className="rounded bg-muted px-1">{props.project}</span>
           )}
-          {snoozed ? (
+          {wakes ? (
             <span>
               <Clock aria-hidden className="inline size-3" />{" "}
               {t("inbox.row.snoozedUntil", {
-                time: formatRelative(new Date(item.snoozedUntil!), props.now),
+                time: formatRelative(wakes, props.now),
               })}
             </span>
           ) : (
             <span>{formatRelative(new Date(item.createdAt), props.now)}</span>
+          )}
+          {group.items.length > 1 && (
+            <span data-slot="inbox-row-changes" className="tabular-nums">
+              {unread
+                ? t("inbox.row.new", { count: fresh })
+                : t("inbox.row.changes", { count: group.items.length })}
+            </span>
           )}
         </p>
       </div>
@@ -677,7 +726,7 @@ function Row(props: {
             <Clock />
           </Button>
         </SnoozeMenu>
-        {snoozed && (
+        {wakes && (
           <Button
             variant="ghost"
             size="sm"

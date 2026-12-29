@@ -66,7 +66,16 @@ function IssueItem(props: { item: InboxItem }) {
     ? issues.find((x) => x.header.id === props.item.issueId)
     : undefined;
   if (!issue) return <Gone />;
-  return <Issue key={props.item.id} issue={issue} item={props.item} />;
+  // Another change of the same issue keeps the page, and a half-written comment
+  // on it; "Changes that didn't apply" opens only as the page mounts.
+  const lost = props.item.type === "EDIT_NOT_APPLIED";
+  return (
+    <Issue
+      key={lost ? props.item.id : issue.header.id}
+      issue={issue}
+      item={props.item}
+    />
+  );
 }
 
 function Issue(props: {

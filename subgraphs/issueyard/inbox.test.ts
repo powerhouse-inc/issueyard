@@ -159,6 +159,159 @@ describe("the inbox queries", () => {
     expect([first.hasMore, second.hasMore]).toEqual([true, false]);
   });
 
+  // AC 11-32
+  it("keeps everything about one issue together, pages by issue and counts issues", async () => {
+    const world = await seeded();
+    await world.deliver(
+      world.docs.initIssue("t2", "p1"),
+      world.docs.assignNumber("t2", 2),
+      world.docs.initIssue("t3", "p1"),
+      world.docs.assignNumber("t3", 3),
+    );
+    // t1 has the oldest and the newest change; t2 and t3 lie between them.
+    for (const [issue, id] of [
+      ["t1", "a1"],
+      ["t2", "b1"],
+      ["t1", "a2"],
+      ["t3", "c1"],
+      ["t2", "b2"],
+      ["t1", "a3"],
+    ]) {
+      world.clock.advance(1000);
+      await world.deliver(comment(world, issue, id, `about ${id}`));
+    }
+    const sub = subgraphOf(world);
+    const page = (after?: string | null) =>
+      inbox.inbox(sub, as(ALICE), {
+        workspaceId: "w1",
+        first: 2,
+        after,
+        grouped: true,
+      });
+    const first = await page();
+    expect(first.rows.map((r) => r.commentId)).toEqual([
+      "a3",
+      "a2",
+      "a1",
+      "b2",
+      "b1",
+    ]);
+    expect(first.hasMore).toBe(true);
+    const second = await page(first.endCursor);
+    expect(second.rows.map((r) => r.commentId)).toEqual(["c1"]);
+    expect(second.hasMore).toBe(false);
+    expect(await inbox.count(sub, as(ALICE), "w1")).toMatchObject({
+      unread: 3,
+    });
+
+    await inbox.setNotificationsRead(sub, as(ALICE), {
+      workspaceId: "w1",
+      ids: first.rows.slice(0, 2).map((r) => r.id),
+      read: true,
+    });
+    expect(await inbox.count(sub, as(ALICE), "w1")).toMatchObject({
+      unread: 3,
+    });
+    await inbox.setNotificationsRead(sub, as(ALICE), {
+      workspaceId: "w1",
+      ids: [first.rows[2].id],
+      read: true,
+    });
+    expect(await inbox.count(sub, as(ALICE), "w1")).toMatchObject({
+      unread: 2,
+    });
+  });
+
+  // AC 11-32
+  it("keeps the failures of one repository together, and one stuck document's days", async () => {
+    const world = await seeded();
+    await world.deliver(assign(world, "t1", ALICE));
+    const [row] = await world.rows();
+    const about = async (
+      id: string,
+      type: string,
+      payload: Record<string, unknown>,
+    ) => {
+      world.clock.advance(1000);
+      await world.store
+        .insertInto("notifications")
+        .values({
+          ...row,
+          id,
+          type,
+          payload: JSON.stringify(payload) as never,
+          issue_id: null,
+          project_id: null,
+          source_operation_id: id,
+          created_at: world.clock.now(),
+        })
+        .execute();
+    };
+    await about("r1", "sync_error", { repositoryId: "repo-1" });
+    await about("d1", "sync_stuck", { documentId: "doc-1" });
+    await about("r2", "sync_error", { repositoryId: "repo-1" });
+    await about("o1", "sync_error", { repositoryId: "repo-2" });
+    await about("d2", "sync_stuck", { documentId: "doc-1" });
+    const sub = subgraphOf(world);
+    const page = await inbox.inbox(sub, as(ALICE), {
+      workspaceId: "w1",
+      first: 10,
+      grouped: true,
+    });
+    expect(page.rows.map((r) => r.id)).toEqual([
+      "d2",
+      "d1",
+      "o1",
+      "r2",
+      "r1",
+      row.id,
+    ]);
+    expect(await inbox.count(sub, as(ALICE), "w1")).toMatchObject({
+      unread: 4,
+    });
+  });
+
+  // AC 11-32
+  it("brings a snoozed issue back at the top as one, and filters inside an issue", async () => {
+    const world = await seeded();
+    await world.deliver(
+      world.docs.initIssue("t2", "p1"),
+      world.docs.assignNumber("t2", 2),
+      assign(world, "t1", ALICE),
+    );
+    world.clock.advance(1000);
+    await world.deliver(comment(world, "t1", "c1", "x"));
+    const sub = subgraphOf(world);
+    const list = async (filter?: object) =>
+      (
+        await inbox.inbox(sub, as(ALICE), {
+          workspaceId: "w1",
+          first: 10,
+          grouped: true,
+          filter: { includeRead: true, includeSnoozed: false, ...filter },
+        })
+      ).rows.map((r) => `${r.issueId} ${r.type}`);
+    const hour = 60 * 60 * 1000;
+    await inbox.snoozeNotifications(sub, as(ALICE), {
+      workspaceId: "w1",
+      ids: (await world.rows()).map((r) => r.id),
+      until: new Date(world.clock.nowMs() + hour),
+    });
+    world.clock.advance(1000);
+    await world.deliver(assign(world, "t2", ALICE));
+    expect(await list()).toEqual(["t2 ASSIGNED"]);
+    world.clock.advance(hour);
+    expect(await list()).toEqual([
+      "t1 COMMENTED",
+      "t1 ASSIGNED",
+      "t2 ASSIGNED",
+    ]);
+    expect(await list({ types: ["ASSIGNED"] })).toEqual([
+      "t1 ASSIGNED",
+      "t2 ASSIGNED",
+    ]);
+  });
+
   it("hides the items of a deleted issue", async () => {
     const world = await seeded();
     await world.deliver(assign(world, "t1", ALICE));
@@ -468,7 +621,7 @@ describe("the inbox mutations", () => {
     expect(woken.rows.map((r) => r.type)).toEqual(["ASSIGNED", "COMMENTED"]);
     expect(woken.rows[0].readAt).toBeNull();
     expect(await inbox.count(sub, as(ALICE), "w1")).toMatchObject({
-      unread: 2,
+      unread: 1,
     });
     await inbox.snoozeNotifications(sub, as(ALICE), {
       workspaceId: "w1",
@@ -823,6 +976,35 @@ describe("inboxItem", () => {
     expect(await get(ALICE, "nope")).toBeNull();
     await world.deliver(world.docs.deleteIssue("t1"));
     expect(await get(ALICE, id)).toBeNull();
+  });
+});
+
+describe("inboxGroup", () => {
+  // AC 11-32
+  it("returns every change of one of the caller's own issues, and nothing of anyone else's or an unknown id", async () => {
+    const world = await seeded();
+    await world.deliver(
+      world.docs.initIssue("t2", "p1"),
+      world.docs.assignNumber("t2", 2),
+      assign(world, "t1", ALICE),
+      assign(world, "t2", ALICE),
+    );
+    world.clock.advance(1000);
+    await world.deliver(comment(world, "t1", "c1", "x"));
+    const sub = subgraphOf(world);
+    const oldest = (await world.rows()).find(
+      (r) => r.address === ALICE && r.issue_id === "t1",
+    )!;
+    const group = async (address: string, id: string) =>
+      (await inbox.inboxGroup(sub, as(address), { workspaceId: "w1", id })).map(
+        (r) => `${r.issueId} ${r.type}`,
+      );
+    expect(await group(ALICE, oldest.id)).toEqual([
+      "t1 COMMENTED",
+      "t1 ASSIGNED",
+    ]);
+    expect(await group(BOB, oldest.id)).toEqual([]);
+    expect(await group(ALICE, "nope")).toEqual([]);
   });
 });
 

@@ -29,6 +29,8 @@ export type InboxPageArgs = {
   filter?: InboxFilterArgs | null;
   first: number;
   after?: string | null;
+  /** `first` counts groups, and a page holds every row of its groups. */
+  grouped?: boolean;
 };
 
 export type InboxRows = {
@@ -114,6 +116,12 @@ function visible(db: Db, scope: InboxScope) {
 /** `created_at`, or `snoozed_until` when later: a woken item returns at the top. */
 const sortAt = sql<Date>`greatest(created_at, coalesce(snoozed_until, created_at))`;
 
+/**
+ * What a row is about: its issue, else the repository or document it names,
+ * else itself. Connect groups by the same rule (ui/screens/inbox/groups.ts).
+ */
+const groupKey = sql<string>`coalesce(issue_id, payload->>'repositoryId', payload->>'documentId', id)`;
+
 const encode = (at: Date, id: string) =>
   Buffer.from(`${new Date(at).toISOString()}|${id}`).toString("base64url");
 
@@ -126,31 +134,34 @@ function decode(cursor: string): { at: string; id: string } | undefined {
   }
 }
 
+function filtered(db: Db, scope: InboxScope, filter?: InboxFilterArgs | null) {
+  let query = visible(db, scope);
+  if (filter?.types?.length)
+    query = query.where("type", "in", [...filter.types]);
+  if (filter?.projectIds?.length)
+    query = query.where("project_id", "in", [...filter.projectIds]);
+  if (filter && !filter.includeRead) query = query.where("read_at", "is", null);
+  if (!filter?.includeSnoozed) query = query.where(notSnoozed(clockNow()));
+  return query;
+}
+
 /** Newest first by `created_at` or `snoozed_until`, whichever is later; keyset-paged. */
 export async function inboxPage(
   db: Db,
   scope: InboxScope,
   args: InboxPageArgs,
 ): Promise<InboxRows> {
-  const now = clockNow();
-  const filter = args.filter;
-  let query = visible(db, scope).selectAll().select(sortAt.as("sort_at"));
-  if (filter?.types?.length)
-    query = query.where("type", "in", [...filter.types]);
-  if (filter?.projectIds?.length)
-    query = query.where("project_id", "in", [...filter.projectIds]);
-  if (filter && !filter.includeRead) query = query.where("read_at", "is", null);
-  if (!filter || !filter.includeSnoozed) query = query.where(notSnoozed(now));
+  if (args.grouped) return groupedPage(db, scope, args);
+  let query = filtered(db, scope, args.filter)
+    .selectAll()
+    .select(sortAt.as("sort_at"));
   const cursor = args.after ? decode(args.after) : undefined;
   if (cursor)
     query = query.where(
-      sql<boolean>`(greatest(created_at, coalesce(snoozed_until, created_at)), id) < (${cursor.at}::timestamptz, ${cursor.id})`,
+      sql<boolean>`(${sortAt}, id) < (${cursor.at}::timestamptz, ${cursor.id})`,
     );
   const rows = await query
-    .orderBy(
-      sql`greatest(created_at, coalesce(snoozed_until, created_at))`,
-      "desc",
-    )
+    .orderBy(sortAt, "desc")
     .orderBy("id", "desc")
     .limit(args.first + 1)
     .execute();
@@ -163,14 +174,55 @@ export async function inboxPage(
   };
 }
 
-/** The unread count (unread, not snoozed, not deleted, still visible) and the newest `created_at`. */
+/** A page of groups, the one with the newest row first; inside a group, newest first. */
+async function groupedPage(
+  db: Db,
+  scope: InboxScope,
+  args: InboxPageArgs,
+): Promise<InboxRows> {
+  const newest = sql<Date>`max(${sortAt})`;
+  let query = filtered(db, scope, args.filter)
+    .select([groupKey.as("key"), newest.as("sort_at")])
+    .groupBy(groupKey);
+  const cursor = args.after ? decode(args.after) : undefined;
+  if (cursor)
+    query = query.having(
+      sql<boolean>`(${newest}, ${groupKey}) < (${cursor.at}::timestamptz, ${cursor.id})`,
+    );
+  const groups = await query
+    .orderBy(newest, "desc")
+    .orderBy(groupKey, "desc")
+    .limit(args.first + 1)
+    .execute();
+  const page = groups.slice(0, args.first);
+  const last = page.at(-1);
+  if (!last) return { rows: [], endCursor: null, hasMore: false };
+  const held = new Map<string, Selectable<NotificationsTable>[]>(
+    page.map((group) => [group.key, []]),
+  );
+  const rows = await filtered(db, scope, args.filter)
+    .selectAll()
+    .select(groupKey.as("key"))
+    .where(groupKey, "in", [...held.keys()])
+    .orderBy("created_at", "desc")
+    .orderBy("id", "desc")
+    .execute();
+  for (const { key, ...row } of rows) held.get(key)?.push(row);
+  return {
+    rows: [...held.values()].flat(),
+    endCursor: encode(last.sort_at, last.key),
+    hasMore: groups.length > args.first,
+  };
+}
+
+/** The groups with an unread row (not snoozed, not deleted, still visible) and the newest `created_at`. */
 export async function inboxCount(
   db: Db,
   scope: InboxScope,
 ): Promise<InboxTotals> {
   const now = clockNow();
   const unread = await visible(db, scope)
-    .select((eb) => eb.fn.countAll<string>().as("count"))
+    .select(sql<string>`count(distinct ${groupKey})`.as("count"))
     .where("read_at", "is", null)
     .where(notSnoozed(now))
     .executeTakeFirstOrThrow();
@@ -376,6 +428,24 @@ export async function inboxRow(
   id: string,
 ): Promise<Selectable<NotificationsTable> | undefined> {
   return visible(db, scope).selectAll().where("id", "=", id).executeTakeFirst();
+}
+
+/** Every row of the group that holds the caller's row `id`, newest first, snoozed ones too. */
+export async function inboxGroupRows(
+  db: Db,
+  scope: InboxScope,
+  id: string,
+): Promise<Selectable<NotificationsTable>[]> {
+  return visible(db, scope)
+    .selectAll()
+    .where(
+      groupKey,
+      "in",
+      visible(db, scope).select(groupKey.as("key")).where("id", "=", id),
+    )
+    .orderBy("created_at", "desc")
+    .orderBy("id", "desc")
+    .execute();
 }
 
 /** The notifier's write handle, for the move's export and import; undefined when the notifier isn't started. */

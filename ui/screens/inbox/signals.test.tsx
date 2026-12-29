@@ -40,7 +40,11 @@ const effects = (api: FakeInboxApi, go = vi.fn(), path = "/acme") => (
 describe("the count", () => {
   // AC 11-15
   it("matches the sidebar and the title to inboxCount through the subscription", async () => {
-    const api = new FakeInboxApi([item({ id: "a" }), item({ id: "b" })]);
+    const api = new FakeInboxApi([
+      item({ id: "a" }),
+      item({ id: "a2" }),
+      item({ id: "b", issueId: "t2" }),
+    ]);
     render(effects(api));
     await act(async () => api.push("ws1"));
     expect(document.title).toBe("(2) Issueyard");

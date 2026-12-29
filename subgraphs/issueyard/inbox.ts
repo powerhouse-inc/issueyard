@@ -16,6 +16,7 @@ import {
   deleteByIds,
   deleteWhere,
   inboxCount,
+  inboxGroupRows,
   inboxPage,
   inboxRow,
   markAllRead,
@@ -196,6 +197,7 @@ export async function inbox(
     filter?: FilterInput | null;
     first: number;
     after?: string | null;
+    grouped?: boolean;
   },
 ) {
   limit("first", args.first, MAX_PAGE);
@@ -204,7 +206,12 @@ export async function inbox(
   const page = await inboxPage(
     Notifier.query("", subgraph.relationalDb),
     inboxScope(scope),
-    { filter: filterOf(args.filter), first: args.first, after: args.after },
+    {
+      filter: filterOf(args.filter),
+      first: args.first,
+      after: args.after,
+      grouped: args.grouped,
+    },
   );
   return {
     rows: await itemsOf(subgraph, scope, page.rows),
@@ -226,6 +233,21 @@ export async function inboxItem(
     args.id,
   );
   return row ? ((await itemsOf(subgraph, scope, [row]))[0] ?? null) : null;
+}
+
+/** Everything about the subject of one of the caller's own items, newest first; empty when the item isn't theirs, is deleted or hidden. */
+export async function inboxGroup(
+  subgraph: IssueyardSubgraph,
+  request: unknown,
+  args: { workspaceId: string; id: string },
+) {
+  const scope = await subgraph.scope(request, args.workspaceId);
+  const rows = await inboxGroupRows(
+    Notifier.query("", subgraph.relationalDb),
+    inboxScope(scope),
+    args.id,
+  );
+  return itemsOf(subgraph, scope, rows);
 }
 
 export async function count(
@@ -586,6 +608,7 @@ export function inboxEntries(
         filter: ph.ref(InboxFilter),
         first: ph.Int({ required: true, defaultValue: 50 }),
         after: ph.String(),
+        grouped: ph.Boolean({ required: true, defaultValue: false }),
       },
       type: ph.ref(InboxPage, required),
       resolve: ({ args, request, subgraph }) =>
@@ -596,6 +619,12 @@ export function inboxEntries(
       type: ph.ref(InboxItem),
       resolve: ({ args, request, subgraph }) =>
         inboxItem(subgraph, request, args) as never,
+    }),
+    schema.query("inboxGroup", {
+      args: { workspaceId, id: ph.ID(required) },
+      type: ph.list(ph.ref(InboxItem, required), required),
+      resolve: ({ args, request, subgraph }) =>
+        inboxGroup(subgraph, request, args) as never,
     }),
     schema.query("notifierStatus", {
       args: { workspaceId },

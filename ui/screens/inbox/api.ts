@@ -10,6 +10,7 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
+import { IndexApiError } from "../../lib/index-api.js";
 import { useIndexGraphql, type IndexGraphql } from "../../lib/index-graphql.js";
 import { switchboardOrigin } from "../../lib/use-index-api.js";
 import { INBOX_OPERATIONS } from "./operations.js";
@@ -86,9 +87,11 @@ export interface InboxApi {
     filter?: InboxFilter;
     first?: number;
     after?: string | null;
+    /** `first` counts issues, and a page holds every item of its issues, together. */
+    grouped?: boolean;
   }): Promise<InboxPage>;
-  /** One of the caller's own items by id, or null when it is deleted, hidden or not theirs. */
-  item(workspaceId: string, id: string): Promise<InboxItem | null>;
+  /** Everything about the issue of one of the caller's own items; empty when the item is deleted, hidden or not theirs. */
+  group(workspaceId: string, id: string): Promise<InboxItem[]>;
   count(workspaceId: string): Promise<InboxTotals>;
   /** Null for anyone but an owner or admin. */
   status(workspaceId: string): Promise<NotifierStatus | null>;
@@ -216,6 +219,26 @@ function watchCount(
   };
 }
 
+/** An owner from before 1.0.31 has neither `grouped` nor `inboxGroup`. */
+const olderOwner = (error: unknown) =>
+  error instanceof IndexApiError &&
+  /Unknown argument "grouped"|Cannot query field "inboxGroup"/.test(
+    error.message,
+  );
+
+/** The ids one mutation takes (18 "Limits"). */
+const MAX_IDS = 500;
+
+async function inParts(
+  ids: string[],
+  run: (part: string[]) => Promise<number>,
+): Promise<number> {
+  let changed = 0;
+  for (let at = 0; at < ids.length; at += MAX_IDS)
+    changed += await run(ids.slice(at, at + MAX_IDS));
+  return changed;
+}
+
 export function graphqlInboxApi(send: IndexGraphql, socket: Socket): InboxApi {
   const run = async <T>(
     name: keyof typeof INBOX_OPERATIONS,
@@ -224,10 +247,34 @@ export function graphqlInboxApi(send: IndexGraphql, socket: Socket): InboxApi {
   ) =>
     (await send<Record<string, T>>(INBOX_OPERATIONS[name], variables))[field];
   return {
-    inbox: ({ workspaceId, filter, first = 50, after }) =>
-      run<InboxPage>("inbox", { workspaceId, filter, first, after }, "inbox"),
-    item: (workspaceId, id) =>
-      run<InboxItem | null>("inboxItem", { workspaceId, id }, "inboxItem"),
+    inbox: async ({ workspaceId, filter, first = 50, after, grouped }) => {
+      const page = (name: "inbox" | "inboxGrouped") =>
+        run<InboxPage>(name, { workspaceId, filter, first, after }, "inbox");
+      if (!grouped) return page("inbox");
+      try {
+        return await page("inboxGrouped");
+      } catch (error) {
+        if (!olderOwner(error)) throw error;
+        return page("inbox");
+      }
+    },
+    group: async (workspaceId, id) => {
+      try {
+        return await run<InboxItem[]>(
+          "inboxGroup",
+          { workspaceId, id },
+          "inboxGroup",
+        );
+      } catch (error) {
+        if (!olderOwner(error)) throw error;
+        const item = await run<InboxItem | null>(
+          "inboxItem",
+          { workspaceId, id },
+          "inboxItem",
+        );
+        return item ? [item] : [];
+      }
+    },
     count: (workspaceId) =>
       run<InboxTotals>("inboxCount", { workspaceId }, "inboxCount"),
     status: (workspaceId) =>
@@ -239,10 +286,12 @@ export function graphqlInboxApi(send: IndexGraphql, socket: Socket): InboxApi {
     retry: (workspaceId) =>
       run<number>("retryNotifier", { workspaceId }, "retryNotifier"),
     setRead: (workspaceId, ids, read) =>
-      run<number>(
-        "setNotificationsRead",
-        { workspaceId, ids, read },
-        "setNotificationsRead",
+      inParts(ids, (part) =>
+        run<number>(
+          "setNotificationsRead",
+          { workspaceId, ids: part, read },
+          "setNotificationsRead",
+        ),
       ),
     markAllRead: (workspaceId, filter) =>
       run<number>(
@@ -251,16 +300,20 @@ export function graphqlInboxApi(send: IndexGraphql, socket: Socket): InboxApi {
         "markAllNotificationsRead",
       ),
     snooze: (workspaceId, ids, until) =>
-      run<number>(
-        "snoozeNotifications",
-        { workspaceId, ids, until },
-        "snoozeNotifications",
+      inParts(ids, (part) =>
+        run<number>(
+          "snoozeNotifications",
+          { workspaceId, ids: part, until },
+          "snoozeNotifications",
+        ),
       ),
     remove: (workspaceId, ids) =>
-      run<number>(
-        "deleteNotifications",
-        { workspaceId, ids },
-        "deleteNotifications",
+      inParts(ids, (part) =>
+        run<number>(
+          "deleteNotifications",
+          { workspaceId, ids: part },
+          "deleteNotifications",
+        ),
       ),
     removeWhere: (workspaceId, kind) =>
       run<number>(

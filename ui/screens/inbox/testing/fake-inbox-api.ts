@@ -6,6 +6,7 @@ import type {
   InboxTotals,
   NotifierStatus,
 } from "../api.js";
+import { groupsOf, unreadOf } from "../groups.js";
 
 const down = () => Promise.reject(new IndexApiError("NETWORK", "unreachable"));
 
@@ -40,7 +41,7 @@ export class FakeInboxApi implements InboxApi {
   rows: InboxItem[];
   totals: Record<string, InboxTotals> = {};
   calls: string[] = [];
-  /** The rows a page returns, as the server's page size would cut them. */
+  /** The issues a page returns, as the server's page size would cut them. */
   pageSize = 50;
   paused: NotifierStatus | null = null;
   /** Every call fails as a request to an unreachable owner does. */
@@ -52,7 +53,7 @@ export class FakeInboxApi implements InboxApi {
   }
 
   private unread() {
-    return this.rows.filter((r) => !r.readAt).length;
+    return groupsOf(this.rows).filter((g) => unreadOf(g).length > 0).length;
   }
 
   push(
@@ -69,16 +70,20 @@ export class FakeInboxApi implements InboxApi {
     const rows = this.rows.filter(
       (r) => input.filter?.includeRead !== false || !r.readAt,
     );
+    const groups = groupsOf(rows);
     return Promise.resolve({
-      rows: rows.slice(0, this.pageSize),
+      rows: groups.slice(0, this.pageSize).flatMap((g) => g.items),
       endCursor: null,
-      hasMore: rows.length > this.pageSize,
+      hasMore: groups.length > this.pageSize,
     });
   }
-  item(_ws: string, id: string) {
+  group(_ws: string, id: string) {
     if (this.unreachable) return down();
-    this.calls.push(`item:${id}`);
-    return Promise.resolve(this.rows.find((r) => r.id === id) ?? null);
+    this.calls.push(`group:${id}`);
+    const group = groupsOf(this.rows).find((g) =>
+      g.items.some((r) => r.id === id),
+    );
+    return Promise.resolve(group ? [...group.items] : []);
   }
   status() {
     if (this.unreachable) return down();

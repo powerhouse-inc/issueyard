@@ -14,6 +14,7 @@ This spec covers the inbox, watchers, mentions and desktop notifications; dashbo
 | N6 | Dashboards query the index at read time; nothing is pre-aggregated. | Same as It's a Plan. `status_history`, `issue_cycles` and `activity` already hold the history. |
 | N7 | Widgets are placed with `x, y, w, h` on a 12-column grid. | A single `width` and `position` can't express a resizable grid ([03](03-domain-model.md#view-issueyardview-and-dashboard-issueyarddashboard)). |
 | N8 | Personal auto-watch is stored per workspace, in `MemberProfile.autoWatch` (P37). | The notifier runs on the workspace's owner, which can't read an account document. An exception to "per-person state lives in the account" (P28). |
+| N9 | The inbox shows one row per issue, with every change about it inside, like a mail conversation. The notifications stay one row per change in the database. | Seven changes to one issue are one thing to look at. Rows per change keep deduplication, per-change read state and the desktop notifications as they are. |
 
 ## Notifications
 
@@ -149,21 +150,23 @@ Every type is unique on `(address, source_operation_id)` (N3). Unless the table 
 
 A workspace page with two panes: the list (at most 384 px) and the detail. Below 768 px the list fills the page and a selected item opens full width with a Back button. Sizes and routes are in the [design system](12-design-system.md).
 
-**Toolbar:** "Inbox" with the unread count; a Filter menu with Type (multi-select), Project (multi-select), **Show read** (on by default) and **Show snoozed** (off); and a "…" menu with **Mark all as read**, **Delete all read** and **Delete all for completed issues** (read and unread items of issues in a completed or canceled status).
+**One row per issue.** Everything about one issue, its plans included, is one row: a group. Items without an issue group by the repository (`sync_error`) or the document (`forged_operation`, `sync_stuck`) that their `payload` names; anything else is a group of its own. A group holds the items that pass the filter, and every action on a row covers all of them.
 
-**Row:** actor avatar (an agent shows its icon with its human's avatar; GitHub and system events show their marks), issue key and title (repository for `sync_error`), the inbox line, a project chip when the workspace has more than one project, relative time, and an unread dot. Read rows are dimmed. Snoozed rows, when shown, carry a clock and the wake time.
+**Toolbar:** "Inbox" with the unread count, in issues; a Filter menu with Type (multi-select), Project (multi-select), **Show read** (on by default) and **Show snoozed** (off); and a "…" menu with **Mark all as read**, **Delete all read** and **Delete all for completed issues** (read and unread items of issues in a completed or canceled status).
 
-**Order:** newest first by the later of `created_at` and `snoozed_until`, so a snoozed item comes back at the top. Pages of 50, keyset-paged.
+**Row:** the group's newest item: actor avatar (an agent shows its icon with its human's avatar; GitHub and system events show their marks), issue key and title (repository for `sync_error`), the inbox line, a project chip when the workspace has more than one project, relative time, and an unread dot. With more than one item it also says how many are unread ("3 new") or, once all are read, how many there are ("7 changes"). Read rows are dimmed. A row whose items are all snoozed, when shown, carries a clock and the first wake time.
 
-**Detail:** selecting a row marks it read, puts `?item=<id>` in the URL and shows the detail pane of its type ([What each type stores and opens](#what-each-type-stores-and-opens)). Opening `/$workspace/inbox?item=<id>` selects that item; an id that is deleted, hidden or not the caller's opens the inbox with nothing selected.
+**Order:** newest first by the later of `created_at` and `snoozed_until`, so a snoozed item comes back at the top. A group stands where its newest item does, so a new change moves the issue to the top. Pages of 50 groups, keyset-paged; a group is never split over two pages.
 
-**Row actions** (hover buttons, the "…" button and right-click): Mark as read or unread; Snooze with **Tomorrow** (09:00 local), **Next week** (Monday 09:00 local) and **Pick date and time…**, or **Unsnooze** when snoozed; Delete. Snoozing hides the item until the chosen time and marks it unread, so it returns as new. Delete is soft (`deleted_at`) so a redelivered operation can't bring the row back.
+**Detail:** selecting a row marks all its items read, puts `?item=<id>` of the newest in the URL and shows the detail pane of its type ([What each type stores and opens](#what-each-type-stores-and-opens)). When the group has more than one item, a list of its changes stands above the pane and stays there while the pane scrolls: each item's inbox line and time, newest first, with a dot on those that were unread when the row was opened. Clicking one selects that item. A change that arrives for the open issue joins the list; it is marked read at once when the window has the focus, else when the focus returns. An item the user marks unread again stays unread while its row is open. Opening `/$workspace/inbox?item=<id>` selects that item; an id that is deleted, hidden or not the caller's opens the inbox with nothing selected.
+
+**Row actions** (hover buttons, the "…" button and right-click): Mark as read or unread (unread marks the newest item only); Snooze with **Tomorrow** (09:00 local), **Next week** (Monday 09:00 local) and **Pick date and time…**, or **Unsnooze** when snoozed; Delete. Snoozing hides the item until the chosen time and marks it unread, so it returns as new. Delete is soft (`deleted_at`) so a redelivered operation can't bring the row back.
 
 **Selection:** Cmd/Ctrl-click toggles a row, Shift-click selects a range, Mod+A selects all loaded rows. The bulk bar offers Mark read, Mark unread, Snooze and Delete.
 
 **Shortcuts** on the inbox page only: `J`/`K` or arrows move, `Enter` opens the full page, `U` toggles read, `H` opens Snooze, `Backspace` deletes. The global set is in [views](06-views-and-navigation.md).
 
-**Badges:** the sidebar's Inbox item shows the unread count (unread, not snoozed, not deleted, still visible), capped at "99+". The workspace switcher marks other workspaces that have unread items. The document title becomes "(3) Issueyard". The app icon badge shows the total across the workspaces this Connect is attached to; a workspace whose Switchboard can't be reached contributes its last known count. Whether a platform has an icon badge is [Q13](13-open-questions.md#powerhouse-behavior-to-verify); where it doesn't, there is none.
+**Badges:** the sidebar's Inbox item shows the unread count: the groups with an item that is unread, not snoozed, not deleted and still visible, capped at "99+". The workspace switcher marks other workspaces that have unread items. The document title becomes "(3) Issueyard". The app icon badge shows the total across the workspaces this Connect is attached to; a workspace whose Switchboard can't be reached contributes its last known count. Whether a platform has an icon badge is [Q13](13-open-questions.md#powerhouse-behavior-to-verify); where it doesn't, there is none.
 
 Items are hidden when their issue or plan was deleted, or when the user can no longer read it. Items for archived issues stay, with an Archived tag.
 
@@ -171,12 +174,13 @@ Items are hidden when their issue or plan was deleted, or when the user can no l
 
 ### Index subgraph API
 
-The inbox fields are `inbox`, `inboxItem`, `inboxCount`, `notifierStatus`, the subscription `inboxChanged`, and the mutations `setNotificationsRead`, `markAllNotificationsRead`, `snoozeNotifications`, `deleteNotifications`, `deleteNotificationsWhere` and `retryNotifier`. Their arguments, result types and limits are in [18](18-index-api.md#schema) and [18](18-index-api.md#administrative-mutations). They are served by the workspace's owner ([18](18-index-api.md#endpoint-routing)).
+The inbox fields are `inbox`, `inboxGroup`, `inboxItem`, `inboxCount`, `notifierStatus`, the subscription `inboxChanged`, and the mutations `setNotificationsRead`, `markAllNotificationsRead`, `snoozeNotifications`, `deleteNotifications`, `deleteNotificationsWhere` and `retryNotifier`. Their arguments, result types and limits are in [18](18-index-api.md#schema) and [18](18-index-api.md#administrative-mutations). They are served by the workspace's owner ([18](18-index-api.md#endpoint-routing)).
 
 - Every field takes `workspaceId`. The caller's address comes from the verified request identity, never from an argument, and the mutations touch only the caller's rows.
 - `inbox` returns a page of items with the issue's key, title, status and project key, the plan reference, the actor, the payload and the excerpt.
-- `inboxItem` returns one of the caller's own items by id, wherever it sits in the list: it serves `?item=<id>` beyond the first page. It returns null for an id that isn't the caller's or is deleted.
-- `inboxCount` returns the unread count and the newest `created_at`.
+- `inbox` with `grouped: true` pages by group: `first` counts groups, and a page holds every item of each of its groups, together and newest first. Without it a page is a flat list of items, which the desktop notifications read.
+- `inboxGroup` returns every item of the group that holds one of the caller's own items, wherever it sits in the list, snoozed ones too: it serves `?item=<id>` beyond the first page. It returns nothing for an id that isn't the caller's or is deleted. `inboxItem` returns that one item, or null; Connect uses it, and `inbox` without `grouped`, at an owner from before 1.0.31.
+- `inboxCount` returns the unread count, in groups, and the newest `created_at`.
 - `notifierStatus` gives owners and admins the failed-job count, the newest error and its time, which is "Notifications are paused"; for anyone else it returns null. `retryNotifier` is the Retry button and returns how many failed jobs went through.
 - `snoozeNotifications` with `until: null` unsnoozes. Delete is soft. `deleteNotificationsWhere` takes `READ` or `COMPLETED_ISSUES`, the two bulk deletes of the toolbar.
 - `inboxChanged` pushes the count and the newest `created_at` when the caller's rows in that workspace change. Connect then loads the new items with `inbox`. If the subscription drops, Connect polls `inboxCount` every 30 s.
@@ -459,6 +463,7 @@ Each criterion starts with the milestone that delivers it ([build order](README.
 29. [M6] Open as view on an `issue_count` widget opens the fixed tab showing exactly the issues the widget counted, offers "Save as new view", and changes no view document.
 30. [M6] A widget whose stored `config` has an unknown key renders with its known keys, and saving the layout keeps the unknown key; a config with a higher `version` renders as "Unsupported widget".
 31. [M6] An `activity_feed` widget with `types: ["COMMENT"]` lists only comments.
+32. [M6] Three comments on one issue and one on another give the recipient two inbox rows and an unread count of 2. The first reads "3 new"; opening it marks the three read and lists them, marked New, above the issue. A page never splits an issue, deleting or snoozing the row covers all of its items, and repeated failures of one repository are one row.
 
 ## Later
 

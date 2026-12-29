@@ -221,6 +221,7 @@ type InboxItem {
   excerpt: String                       # from activity.summary, joined on the operation id
 }
 type InboxPage { rows: [InboxItem!]! endCursor: String hasMore: Boolean! }
+# unread: the issues with an unread item
 type InboxCount { unread: Int! newestCreatedAt: DateTime }
 # count: failed jobs; error and at: the newest of them
 type NotifierStatus { paused: Boolean! count: Int! error: String at: DateTime }
@@ -344,7 +345,8 @@ type Query {
   initiative(workspaceId: PHID!, id: PHID!): InitiativeDetail
 
   # Inbox and dashboards
-  inbox(workspaceId: PHID!, filter: InboxFilter, first: Int! = 50, after: String): InboxPage!   # first 1–100
+  inbox(workspaceId: PHID!, filter: InboxFilter, first: Int! = 50, after: String, grouped: Boolean! = false): InboxPage!   # first 1–100; grouped: first counts issues, and a page holds every item of each
+  inboxGroup(workspaceId: PHID!, id: ID!): [InboxItem!]!             # every item about the issue of one of the caller's own items, newest first; empty when it isn't theirs or is deleted
   inboxItem(workspaceId: PHID!, id: ID!): InboxItem                  # one of the caller's own items, wherever it sits in the list; null when it isn't theirs or is deleted
   inboxCount(workspaceId: PHID!): InboxCount!
   notifierStatus(workspaceId: PHID!): NotifierStatus                 # null unless the caller is an owner or admin
@@ -420,7 +422,7 @@ Every other field reads only the tables of [03](03-domain-model.md#index-tables)
 | `invites`, `invite` | The owner's invites table, and the workspace document for the preview | The invitations module |
 | `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries` | The webhooks' own tables, and the rosters the notifier follows for `stopped` and for the projects the caller can open | The webhooks module |
 | `pendingUpgrades` | One read of the `document` scope of the workspace's documents for every model in `MODEL_RELEASES`, after any pass in flight for the workspace; nothing once the owner found the workspace up to date | The upgrade gate (`subgraphs/issueyard/upgrade-gate.ts`), with the rosters, the owner's `devices` table and the documents whose last upgrade failed |
-| `inbox`, `inboxItem`, `inboxCount`, `inboxChanged` | The notifier's `notifications` rows, which the notifier's processor module owns ([03](03-domain-model.md#index-tables)) | The module's query builder over `subgraph.relationalDb`. `excerpt` joins `activity.summary`. |
+| `inbox`, `inboxGroup`, `inboxItem`, `inboxCount`, `inboxChanged` | The notifier's `notifications` rows, which the notifier's processor module owns ([03](03-domain-model.md#index-tables)) | The module's query builder over `subgraph.relationalDb`. `excerpt` joins `activity.summary`. |
 | `notifierStatus` | The notifier's `notifier_errors` rows, for the failed-job count, error and time | A function of the notifier module. Null for anyone but an owner or admin. |
 | `serverInfo` | The build's version and configuration | — |
 
@@ -435,7 +437,7 @@ A module's read function runs in the same process as the subgraph, like the writ
 | M3 | `githubConflictCounts` |
 | M4 | `issuePlans`, `planRevisions`, `planActivity`, `agents` |
 | M5 | `cycles`, `cycle`, `unfinishedIssueIds`, `cycleAssignees`, `issueCycles`, `burnup`, `initiatives`, `initiative`, `activityFeed` (the initiative Progress tab reads it, [09](09-planning.md)) |
-| M6 | `inbox`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `statusHistory` |
+| M6 | `inbox`, `inboxGroup`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `statusHistory` |
 | M8 | `myMemberships`, `membershipStatus`, `myDevices`, `invites`, `invite` |
 | M9 | `pendingUpgrades`, `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries`, `issueyardPushKey` |
 
@@ -781,7 +783,7 @@ The account registry gives Connect three kinds of URL: the **local** Switchboard
 | Lists, counts and search: `issueGroups`, `listIssues`, `listIssueIds`, `issuesByIds`, `searchIssues`, `resolveRef`, `firstSortKey`, `issueCounts`, `indexStatus`, `indexChanges` | Local Switchboard (the owned or replicated index). Browser-only: the owner. | Desktop: never offline. Browser-only: unavailable; open issues still work. | "Lists need a connection to *host*. Open issues still work offline." |
 | Issue side data: `issueChildren`, `issueRelations`, `issueCycles`, `statusHistory`, `issuePlans`, `planRevisions`, `planActivity` | As lists | As lists; the section shows the last data it loaded | "Sub-issues need a connection" and the same form per section |
 | Cycles, initiatives and dashboards: `cycles`, `cycle`, `unfinishedIssueIds`, `cycleAssignees`, `burnup`, `initiatives`, `initiative`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `activityFeed`, `githubConflictCounts` | As lists | Desktop: works. Browser-only: widgets keep their last data; a first load needs the connection. | "Offline · updated 10:42" |
-| Inbox: `inbox`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, the notification mutations and `retryNotifier` | Owner | The last loaded list, read-only; the badge keeps its last count | "Offline. The inbox shows what was loaded last." |
+| Inbox: `inbox`, `inboxGroup`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, the notification mutations and `retryNotifier` | Owner | The last loaded list, read-only; the badge keeps its last count | "Offline. The inbox shows what was loaded last." |
 | `agents` | Owner (a replica answers without `lastUsedAt`) | The workspace document's agent list, without last use | — |
 | Workspace administration: every mutation under "Workspaces and projects", "Members" and "Agents and GitHub", including `deleteWorkspaceDocument`, `forceUpgrade` and the Q18-fallback mutations; `invites`, `pendingUpgrades` | Owner | Controls are disabled with a tooltip | "This needs a connection to *host*." |
 | `myMemberships`, `membershipStatus`, `myDevices`, `invite`, `acceptInvite` | Each owner in the registry (for an invite, the owner in the link) | Skipped; retried at the next start | — |
