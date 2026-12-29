@@ -160,7 +160,7 @@ function SubIssueProgress(props: { done: number; total: number }) {
       aria-valuenow={done}
       aria-label={label}
       data-complete={complete || undefined}
-      className="relative inline-flex h-6 items-center gap-1 overflow-hidden rounded-full bg-muted px-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums data-complete:text-foreground"
+      className="relative inline-flex h-6 shrink-0 items-center gap-1 overflow-hidden rounded-full bg-muted px-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums data-complete:text-foreground"
     >
       <span
         aria-hidden
@@ -173,7 +173,11 @@ function SubIssueProgress(props: { done: number; total: number }) {
       {complete && (
         <Check aria-hidden className="relative size-3 text-health-on-track" />
       )}
-      <span className="relative">{label}</span>
+      {/* A phone has no room for the word; its label still says it. */}
+      <span className="relative max-md:hidden">{label}</span>
+      <span aria-hidden className="relative md:hidden">
+        {done} / {total}
+      </span>
     </span>
   );
 }
@@ -210,7 +214,7 @@ export function SubIssuesSection(props: {
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 text-xs"
+          className="h-7 text-xs max-md:px-1.5"
           aria-pressed={hideDone}
           onClick={() => setHideDone((h) => !h)}
         >
