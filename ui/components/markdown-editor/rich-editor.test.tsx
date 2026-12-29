@@ -16,6 +16,7 @@ import {
 import type { Window as HappyWindow } from "happy-dom";
 import { Activity, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { seedFileUrl } from "../../files/files.js";
 import { issueKey } from "../../lib/workspace.js";
 import type { MarkdownContext } from "../../screens/issue/markdown.js";
 import type { MentionCandidate } from "../../screens/issue/mention-picker.js";
@@ -26,14 +27,13 @@ import { after, typeAtEnd } from "./testing.js";
 
 vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
   ...(await orig<object>()),
-  useAttachmentPreview: (input: { ref: string | null }) => ({
-    url: input.ref ? `blob:${input.ref}` : undefined,
-    loading: false,
-  }),
   useAttachments: () => undefined,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const iy = project({ key: "IY" });
 const context: MarkdownContext = {
@@ -232,7 +232,10 @@ describe("what Write mode shows", () => {
     ).toBe("");
   });
 
-  it("asks before loading a remote image, and shows an attachment's", () => {
+  it("asks before loading a remote image, and shows an attachment's", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    // As after attaching it here: it shows without a download.
+    seedFileUrl("attachment://v1:aaa", "blob:attachment://v1:aaa");
     const { box } = open(
       "![logo](https://cdn.example/logo.png)\n\n![shot](attachment://v1:aaa)\n",
     );
@@ -242,9 +245,11 @@ describe("what Write mode shows", () => {
       }),
     ).toBeTruthy();
     expect(box.querySelector('img[src^="https:"]')).toBeNull();
-    expect(
-      box.querySelector('img[src="blob:attachment://v1:aaa"]'),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        box.querySelector('img[src="blob:attachment://v1:aaa"]'),
+      ).toBeTruthy(),
+    );
   });
 
   it("resolves a reference link in a block it can't edit, and shows a definition as its source", () => {

@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { forgetStills, stillFor } from "./stills.js";
+import { stillFor } from "./stills.js";
 import { fileUrl } from "./files.js";
 
 it("limits decoding to two and drops jobs that left the screen", async () => {
@@ -23,9 +23,6 @@ it("limits decoding to two and drops jobs that left the screen", async () => {
   await Promise.all(jobs);
   await stillFor("a", signal, make);
   expect(make).toHaveBeenCalledTimes(3);
-  forgetStills();
-  await stillFor("a", signal, make);
-  expect(make).toHaveBeenCalledTimes(4);
 });
 
 it("drops a still along with older files when the page fills up", async () => {

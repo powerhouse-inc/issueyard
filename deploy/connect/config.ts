@@ -95,6 +95,8 @@ export function securityHeaders(
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' https: data: blob:",
+      // Attached videos and sounds play from the bytes the page has loaded.
+      "media-src 'self' blob:",
       `connect-src ${[...new Set(connect)].join(" ")}`,
       "object-src 'none'",
       "base-uri 'self'",

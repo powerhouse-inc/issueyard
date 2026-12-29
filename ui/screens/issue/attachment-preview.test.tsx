@@ -10,7 +10,8 @@ import {
   within,
 } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seedFileUrl } from "../../files/files.js";
 import type { IssueAction } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
 import { issue } from "../testing/documents.js";
@@ -21,14 +22,19 @@ import { Markdown, type MarkdownContext } from "./markdown.js";
 
 vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
   ...(await orig<object>()),
-  useAttachmentPreview: (input: { ref: string | null }) => ({
-    url: input.ref ? `blob:${input.ref}` : undefined,
-    loading: false,
-  }),
   useAttachments: () => undefined,
 }));
 
-afterEach(cleanup);
+beforeEach(() => {
+  // happy-dom's never reports; without one, everything counts as in view.
+  vi.stubGlobal("IntersectionObserver", undefined);
+  // As after attaching them here: they show without a download.
+  for (const { ref } of [SHOT, DIAGRAM]) seedFileUrl(ref, `blob:${ref}`);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const SHOT = {
   id: "a1",
@@ -66,7 +72,7 @@ const context: MarkdownContext = {
 };
 
 describe("the attachment viewer", () => {
-  it("opens an image from its thumbnail and steps to the next previewable file", async () => {
+  it("opens an image from its thumbnail and steps through all files", async () => {
     render(
       <AttachmentsSection
         context={context}
@@ -83,7 +89,9 @@ describe("the attachment viewer", () => {
     const viewer = await screen.findByRole("dialog");
     expect(within(viewer).getByText("screenshot.png")).toBeTruthy();
     expect(
-      within(viewer).getByAltText("screenshot.png").getAttribute("src"),
+      (await within(viewer).findByAltText("screenshot.png")).getAttribute(
+        "src",
+      ),
     ).toBe("blob:attachment://v1:aaa");
     expect(
       within(viewer).getByText(
@@ -95,9 +103,9 @@ describe("the attachment viewer", () => {
     );
     expect(within(viewer).getByText("server.log")).toBeTruthy();
     await userEvent.keyboard("{ArrowRight}");
-    expect(within(viewer).getByAltText("diagram.png")).toBeTruthy();
+    expect(await within(viewer).findByAltText("diagram.png")).toBeTruthy();
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(within(viewer).getByAltText("screenshot.png")).toBeTruthy();
+    expect(await within(viewer).findByAltText("screenshot.png")).toBeTruthy();
   });
 });
 
@@ -106,9 +114,9 @@ describe("an image in rendered Markdown", () => {
     render(
       <Markdown text="![diagram](attachment://v1:ccc)" context={context} />,
     );
-    await userEvent.click(screen.getByAltText("diagram"));
+    await userEvent.click(await screen.findByAltText("diagram"));
     const viewer = await screen.findByRole("dialog");
-    expect(within(viewer).getByAltText("diagram.png")).toBeTruthy();
+    expect(await within(viewer).findByAltText("diagram.png")).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(
       screen.getByRole("button", {
@@ -152,14 +160,16 @@ describe("attachments in the description", () => {
     await userEvent.keyboard("{Enter}");
     expect(box.value).toBe("See ![diagram.png](attachment://v1:ccc) ");
     const strip = screen.getByLabelText(t("issue.description.attachments"));
-    expect(within(strip).getByAltText("diagram.png")).toBeTruthy();
+    expect(await within(strip).findByAltText("diagram.png")).toBeTruthy();
     await userEvent.click(
       within(strip).getByRole("button", {
         name: t("issue.attachment.view", { name: "diagram.png" }),
       }),
     );
     expect(
-      within(await screen.findByRole("dialog")).getByAltText("diagram.png"),
+      await within(await screen.findByRole("dialog")).findByAltText(
+        "diagram.png",
+      ),
     ).toBeTruthy();
   });
 

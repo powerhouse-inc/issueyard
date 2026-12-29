@@ -1,23 +1,15 @@
 /**
  * Reads files away from the page, so that a huge or a hostile one can't
- * freeze the chat. The same module is loaded twice, like mic-worklet.ts: by
- * the page, which takes its address, and with that by the worker.
+ * freeze the app. The same module is loaded twice: by the page, which takes its address, and with that by the worker.
  *
- * The rest of the chat may use what is in here, and behind it, only through
+ * The rest of the app may use what is in here, and behind it, only through
  * `import("./file-worker.js")`. A module that both sides import can end up in
- * one file with parts of the chat, which no worker is able to load.
+ * one file with parts of the app, which no worker is able to load.
  * file-reader.test.ts checks that.
  */
 import { type Job, read, type TakeJob, take } from "./readers/read.js";
 
-export {
-  drawingIn,
-  drawnBy,
-  isTooMuch,
-  MOST_SHAPES,
-  usedBy,
-} from "./readers/drawing.js";
-export { ownPicture, safeLink } from "./readers/links.js";
+export { safeLink } from "./readers/links.js";
 
 export const workerUrl = import.meta.url;
 

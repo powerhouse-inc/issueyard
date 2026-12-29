@@ -1,13 +1,8 @@
-import {
-  useAttachmentPreview,
-  useAttachments,
-} from "@powerhousedao/reactor-browser";
+import { useAttachments } from "@powerhousedao/reactor-browser";
 import {
   Copy,
   Download,
   Ellipsis,
-  FileCode,
-  FileText,
   LoaderCircle,
   RotateCw,
   TextCursorInput,
@@ -31,33 +26,28 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
+import { formatBytes } from "../../files/files.js";
+import { kindOfAttachment } from "../../files/view/attachment.js";
+import { useDownload } from "../../files/view/download.js";
+import { KindTile } from "../../files/view/kinds.js";
+import { SoundPlayer } from "../../files/view/media.js";
+import { Preview } from "../../files/view/preview.js";
+import { TryAgain } from "../../files/view/status.js";
+import { useBytesOnce } from "../../files/view/use-file.js";
 import { ATTACHMENT_DRAG } from "../../lib/attachment-drag.js";
 import type { IssueState } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
 import { attachmentMarkdown, usePending } from "./attach.js";
-import {
-  AttachmentViewer,
-  isImage,
-  isPreviewable,
-} from "./attachment-viewer.js";
-import { HtmlThumbnail } from "./html-frame.js";
-import { isHtml } from "./html-preview.js";
+import { AttachmentViewer } from "./attachment-viewer.js";
 import type { MarkdownContext } from "./markdown.js";
-import { TextThumbnail } from "./text-view.js";
-
-const sizeText = (bytes: number) =>
-  bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 type Attachment = IssueState["attachments"][number];
 
 /**
- * The Attachments section: thumbnails for images, pages and text, an icon
- * for other files, and each one's name and size. A card drags into a description, comment or plan as its
- * Markdown, and its "⋯" menu names every action.
+ * The Attachments section: each file as its picture, still, player, page,
+ * first lines or kind, with its name and size. A card opens the viewer, drags
+ * into a description, comment or plan as its Markdown, and its "⋯" menu names
+ * every action.
  */
 export function AttachmentsSection(props: {
   context: MarkdownContext;
@@ -71,10 +61,11 @@ export function AttachmentsSection(props: {
 }) {
   const documentId = props.context.issueId;
   const uploads = usePending();
+  const once = useBytesOnce(documentId);
+  const { download, question } = useDownload();
   const [removing, setRemoving] = useState<Attachment>();
   const [viewing, setViewing] = useState<number | null>(null);
   if (props.attachments.length === 0) return null;
-  const previewable = props.attachments.filter(isPreviewable);
   return (
     <section
       className="flex flex-col gap-2"
@@ -86,8 +77,8 @@ export function AttachmentsSection(props: {
           {props.attachments.length}
         </span>
       </h2>
-      <ul className="flex flex-wrap gap-2">
-        {props.attachments.map((attachment) => {
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,12rem)]">
+        {props.attachments.map((attachment, index) => {
           const upload = uploads.get(attachment.id);
           const usedBy = props.usedBy?.(attachment);
           return (
@@ -107,48 +98,13 @@ export function AttachmentsSection(props: {
                 event.dataTransfer.setData("text/plain", markdown);
                 event.dataTransfer.effectAllowed = "copy";
               }}
-              className="flex w-48 cursor-grab flex-col gap-1 rounded-md bg-muted p-2 active:cursor-grabbing"
+              className="flex min-w-0 cursor-grab flex-col gap-1 rounded-md bg-muted p-2 active:cursor-grabbing"
             >
-              {isPreviewable(attachment) ? (
-                <button
-                  type="button"
-                  className="relative cursor-zoom-in rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  aria-label={t("issue.attachment.view", {
-                    name: attachment.name,
-                  })}
-                  onClick={() => setViewing(previewable.indexOf(attachment))}
-                >
-                  {isImage(attachment) ? (
-                    <Thumbnail
-                      documentId={documentId}
-                      attachment={attachment}
-                    />
-                  ) : isHtml(attachment) ? (
-                    <>
-                      <HtmlThumbnail
-                        documentId={documentId}
-                        attachment={attachment}
-                        className="h-[110px] w-full"
-                      />
-                      <span className="absolute start-1.5 bottom-1.5 inline-flex h-[18px] items-center gap-1 rounded-full bg-background/90 px-1.5 text-[11px] font-medium text-foreground backdrop-blur-sm">
-                        <FileCode aria-hidden className="size-3" />
-                        {t("issue.attachment.html")}
-                      </span>
-                    </>
-                  ) : (
-                    <TextThumbnail
-                      documentId={documentId}
-                      attachment={attachment}
-                      className="h-[110px] w-full"
-                    />
-                  )}
-                </button>
-              ) : (
-                <FileText
-                  aria-hidden
-                  className="size-8 text-muted-foreground"
-                />
-              )}
+              <Card
+                documentId={documentId}
+                attachment={attachment}
+                onView={() => setViewing(index)}
+              />
               <div className="flex items-center gap-1">
                 <span
                   className="min-w-0 flex-1 truncate text-xs"
@@ -157,10 +113,12 @@ export function AttachmentsSection(props: {
                   {attachment.name}
                 </span>
                 <AttachmentMenu
-                  documentId={documentId}
                   attachment={attachment}
                   editable={props.editable}
                   onAddToDescription={props.onAddToDescription}
+                  onDownload={() =>
+                    download(attachment.name, () => once(attachment.ref))
+                  }
                   onRemove={() =>
                     usedBy
                       ? toast.error(
@@ -177,7 +135,7 @@ export function AttachmentsSection(props: {
                     })
                   : upload?.stage === "failed"
                     ? t("issue.attachment.failed")
-                    : sizeText(attachment.sizeBytes)}
+                    : formatBytes(attachment.sizeBytes)}
               </span>
               {usedBy && (
                 <span
@@ -214,10 +172,11 @@ export function AttachmentsSection(props: {
       </ul>
       <AttachmentViewer
         context={props.context}
-        items={previewable}
+        items={props.attachments}
         index={viewing}
         onIndex={setViewing}
       />
+      {question}
       <Dialog
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(undefined)}
@@ -253,10 +212,10 @@ export function AttachmentsSection(props: {
 
 /** A card's "⋯" menu: add to the description, copy as Markdown, download, remove. */
 function AttachmentMenu(props: {
-  documentId: string;
   attachment: Attachment;
   editable: boolean;
   onAddToDescription?: (markdown: string) => boolean;
+  onDownload: () => void;
   onRemove: () => void;
 }) {
   const client = useAttachments();
@@ -272,7 +231,7 @@ function AttachmentMenu(props: {
         <Button
           size="icon"
           variant="ghost"
-          className="size-6 shrink-0"
+          className="size-6 shrink-0 max-md:-me-2 max-md:size-11"
           aria-label={t("issue.attachment.actions", { name: attachment.name })}
         >
           <Ellipsis aria-hidden />
@@ -301,18 +260,7 @@ function AttachmentMenu(props: {
           <Copy aria-hidden />
           {t("issue.attachment.copyMarkdown")}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!client}
-          onSelect={() =>
-            void client?.saveAttachment(
-              {
-                documentId: props.documentId,
-                ref: attachment.ref,
-              },
-              { fileName: attachment.name, mimeType: attachment.mimeType },
-            )
-          }
-        >
+        <DropdownMenuItem disabled={!client} onSelect={props.onDownload}>
           <Download aria-hidden />
           {t("issue.attachment.downloadItem")}
         </DropdownMenuItem>
@@ -330,23 +278,40 @@ function AttachmentMenu(props: {
   );
 }
 
-function Thumbnail(props: { documentId: string; attachment: Attachment }) {
-  const { url } = useAttachmentPreview({
-    documentId: props.documentId,
-    ref: props.attachment.ref,
-  });
-  if (!url)
-    return (
-      <div className="flex h-[110px] items-center justify-center text-[11px] text-muted-foreground">
-        {t("issue.attachment.loading")}
-      </div>
-    );
+/** The upper part of a card: what the file looks like. It opens the viewer. */
+function Card(props: {
+  documentId: string;
+  attachment: Attachment;
+  onView: () => void;
+}) {
+  const { documentId, attachment } = props;
+  const isSound = kindOfAttachment(attachment) === "audio";
   return (
-    <img
-      src={url}
-      alt={props.attachment.name}
-      draggable={false}
-      className="h-[110px] w-full rounded-sm object-cover"
-    />
+    <div className="relative flex h-[110px] flex-col overflow-hidden rounded-sm bg-background">
+      <button
+        type="button"
+        className="relative min-h-0 w-full flex-1 cursor-pointer overflow-hidden rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+        aria-label={t("issue.attachment.view", { name: attachment.name })}
+        onClick={props.onView}
+      >
+        {isSound ? (
+          <KindTile file={attachment} />
+        ) : (
+          <Preview documentId={documentId} file={attachment} />
+        )}
+      </button>
+      {isSound ? (
+        <SoundPlayer
+          documentId={documentId}
+          file={attachment}
+          className="shrink-0 p-1"
+        />
+      ) : (
+        <TryAgain
+          file={attachment}
+          className="absolute inset-x-0 bottom-1.5 mx-auto w-fit"
+        />
+      )}
+    </div>
   );
 }

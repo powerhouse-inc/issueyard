@@ -1,6 +1,5 @@
 import { memberLabel } from "../../../document-models/shared/handles.js";
-import { useAttachmentPreview } from "@powerhousedao/reactor-browser";
-import { FileCode, FileText, Image, ImageOff, Maximize2 } from "lucide-react";
+import { Image, ImageOff, Maximize2 } from "lucide-react";
 import {
   createContext,
   useContext,
@@ -19,6 +18,16 @@ import {
   onGrammarLoaded,
   styleText,
 } from "../../lib/highlight.js";
+import {
+  isShown,
+  kindOfAttachment,
+  type ShownAttachment,
+} from "../../files/view/attachment.js";
+import { KindIcon } from "../../files/view/kinds.js";
+import { SoundEmbed, VideoEmbed } from "../../files/view/media.js";
+import { statusText, TryAgain } from "../../files/view/status.js";
+import { useAddress } from "../../files/view/use-file.js";
+import { useNearby } from "../../files/view/use-nearby.js";
 import { cn } from "../../lib/utils.js";
 import {
   findIssue,
@@ -26,13 +35,8 @@ import {
   type IssueDocument,
 } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
-import {
-  AttachmentViewer,
-  isPreviewable,
-  type ShownAttachment,
-} from "./attachment-viewer.js";
+import { AttachmentViewer } from "./attachment-viewer.js";
 import { HtmlEmbed } from "./html-frame.js";
-import { isHtml, isPreviewableHtml } from "./html-preview.js";
 import { IssueReference } from "./issue-preview.js";
 
 export const KEY_TOKEN = /\b[A-Z][A-Z0-9]{0,9}-[0-9]+\b/g;
@@ -276,115 +280,144 @@ export function IssueChip(props: {
   return <IssueReference issue={issue} context={props.context} />;
 }
 
-/** `![name](attachment://…)`: an image, or the embed of an HTML page; it opens in the viewer. */
+/** Opens the viewer at one of the issue's attachments; the element is the viewer. */
+function useViewer(context: MarkdownContext, held: ShownAttachment) {
+  const [viewing, setViewing] = useState<number | null>(null);
+  return [
+    () => setViewing(context.attachments.indexOf(held)),
+    <AttachmentViewer
+      key="viewer"
+      context={context}
+      items={context.attachments}
+      index={viewing}
+      onIndex={setViewing}
+    />,
+  ] as const;
+}
+
+type EmbedProps = {
+  held: ShownAttachment;
+  alt: string;
+  context: MarkdownContext;
+  compact?: boolean;
+};
+
+/**
+ * `![name](attachment://…)`: a picture, a video or a sound that plays in its
+ * place, or an HTML page; any other file is its name. All open the viewer.
+ */
 export function AttachmentImage(props: {
   src: string;
   alt: string;
   context: MarkdownContext;
   compact?: boolean;
 }) {
-  const held = props.context.attachments.find((a) => a.ref === props.src);
-  if (held && isHtml(held))
-    return (
-      <AttachmentPage
-        attachment={held}
-        context={props.context}
-        compact={props.compact}
-      />
-    );
-  return <AttachmentPicture {...props} />;
+  const { src, context } = props;
+  const held = context.attachments.find((a) => a.ref === src);
+  if (!held) return <Missing text={t("issue.attachment.removed")} />;
+  const embed = { ...props, held };
+  if (isShown(held))
+    switch (kindOfAttachment(held)) {
+      case "picture":
+        return <AttachmentPicture {...embed} />;
+      case "page":
+      case "video":
+      case "audio":
+        return <AttachmentBlock {...embed} />;
+    }
+  return (
+    <AttachmentLink href={src} context={context}>
+      {held.name}
+    </AttachmentLink>
+  );
 }
 
-function AttachmentPage(props: {
-  attachment: ShownAttachment;
-  context: MarkdownContext;
-  compact?: boolean;
-}) {
-  const [viewing, setViewing] = useState<number | null>(null);
-  const { attachment } = props;
-  if (!isPreviewableHtml(attachment))
-    return (
-      <span className="inline-flex items-center gap-1">
-        <FileCode aria-hidden className="size-3.5" />
-        {attachment.name}
-      </span>
-    );
-  const items = props.context.attachments.filter(isPreviewable);
+function AttachmentBlock({ held, context, compact }: EmbedProps) {
+  const [view, viewer] = useViewer(context, held);
+  const documentId = context.issueId;
+  const kind = kindOfAttachment(held);
   return (
     <>
-      <HtmlEmbed
-        documentId={props.context.issueId}
-        attachment={attachment}
-        compact={props.compact}
-        onView={() => setViewing(items.indexOf(attachment))}
-        unavailable={<Missing text={t("issue.attachment.unavailable")} />}
-      />
-      <AttachmentViewer
-        context={props.context}
-        items={items}
-        index={viewing}
-        onIndex={setViewing}
-      />
+      {kind === "video" ? (
+        <VideoEmbed
+          documentId={documentId}
+          file={held}
+          compact={compact}
+          onView={view}
+        />
+      ) : kind === "audio" ? (
+        <SoundEmbed documentId={documentId} file={held} onView={view} />
+      ) : (
+        <HtmlEmbed
+          documentId={documentId}
+          attachment={held}
+          compact={compact}
+          onView={view}
+          unavailable={<Missing text={t("issue.attachment.unavailable")} />}
+        />
+      )}
+      {viewer}
     </>
   );
 }
 
-function AttachmentPicture(props: {
-  src: string;
-  alt: string;
-  context: MarkdownContext;
-  compact?: boolean;
-}) {
-  const held = props.context.attachments.find((a) => a.ref === props.src);
-  const [viewing, setViewing] = useState<number | null>(null);
-  const { url, loading } = useAttachmentPreview({
-    documentId: props.context.issueId,
-    ref: held ? (props.src as `attachment://v${number}:${string}`) : null,
-  });
-  if (!held) return <Missing text={t("issue.attachment.removed")} />;
-  if (url) {
-    const items = props.context.attachments.filter(isPreviewable);
-    const view = () => setViewing(items.indexOf(held));
+function AttachmentPicture({ held, alt, context, compact }: EmbedProps) {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const near = useNearby(node);
+  const { url, bytes, error } = useAddress(context.issueId, held, near);
+  // Some pictures, such as HEIC, only some browsers show.
+  const [broken, setBroken] = useState<string>();
+  const [view, viewer] = useViewer(context, held);
+  if (error || (url && broken === url))
     return (
-      <>
-        <span className="group/image relative inline-block align-top">
-          <img
-            src={url}
-            alt={props.alt}
-            onClick={view}
-            className={cn(
-              "cursor-zoom-in",
-              props.compact
-                ? "max-h-[500px] max-w-[300px]"
-                : "max-h-[500px] max-w-[500px]",
-            )}
-          />
-          <button
-            type="button"
-            aria-label={t("issue.attachment.view", { name: held.name })}
-            onClick={view}
-            className="absolute end-1 top-1 flex size-6 items-center justify-center rounded-md bg-background/80 text-foreground opacity-0 shadow-sm outline-none group-hover/image:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <Maximize2 aria-hidden className="size-3.5" />
-          </button>
-        </span>
-        <AttachmentViewer
-          context={props.context}
-          items={items}
-          index={viewing}
-          onIndex={setViewing}
-        />
-      </>
+      <AttachmentLink href={held.ref} context={context}>
+        {held.name}
+      </AttachmentLink>
     );
-  }
   return (
-    <Missing
-      text={
-        loading
-          ? t("issue.attachment.loading")
-          : t("issue.attachment.unavailable")
-      }
-    />
+    <>
+      <span
+        ref={setNode}
+        className="group/image relative inline-block align-top"
+      >
+        {url ? (
+          <>
+            <img
+              src={url}
+              alt={alt}
+              onClick={view}
+              onError={() => setBroken(url)}
+              className={cn(
+                "cursor-zoom-in",
+                compact
+                  ? "max-h-[500px] max-w-[min(300px,100%)]"
+                  : "max-h-[500px] max-w-[min(500px,100%)]",
+              )}
+            />
+            <button
+              type="button"
+              aria-label={t("issue.attachment.view", { name: held.name })}
+              onClick={view}
+              className="absolute end-1 top-1 flex size-6 items-center justify-center rounded-md bg-background/80 text-foreground opacity-0 shadow-sm outline-none group-hover/image:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <Maximize2 aria-hidden className="size-3.5" />
+            </button>
+          </>
+        ) : (
+          <span className="flex flex-wrap items-center gap-2">
+            <Missing
+              text={
+                bytes.is === "offline"
+                  ? statusText(bytes)
+                  : `${alt || held.name}: ${statusText(bytes)}`
+              }
+            />
+            <TryAgain file={held} />
+          </span>
+        )}
+      </span>
+      {viewer}
+    </>
   );
 }
 
@@ -430,34 +463,41 @@ function AttachmentLink(props: {
   children: ReactNode;
 }) {
   const held = props.context.attachments.find((a) => a.ref === props.href);
-  const [viewing, setViewing] = useState<number | null>(null);
   if (!held) return <Missing text={t("issue.attachment.removed")} />;
-  const label = (
-    <>
-      <FileText aria-hidden className="size-3.5 shrink-0" />
+  if (!isShown(held))
+    return (
+      <span className="inline-flex items-center gap-1">
+        <KindIcon file={held} className="size-3.5 shrink-0" />
+        {props.children}
+      </span>
+    );
+  return (
+    <ViewLink held={held} context={props.context}>
       {props.children}
-    </>
+    </ViewLink>
   );
-  if (!isPreviewable(held))
-    return <span className="inline-flex items-center gap-1">{label}</span>;
-  const items = props.context.attachments.filter(isPreviewable);
+}
+
+function ViewLink(props: {
+  held: ShownAttachment;
+  context: MarkdownContext;
+  children: ReactNode;
+}) {
+  const { held } = props;
+  const [view, viewer] = useViewer(props.context, held);
   return (
     <>
       <button
         type="button"
         title={t("issue.attachment.view", { name: held.name })}
-        onClick={() => setViewing(items.indexOf(held))}
+        onClick={view}
         // A plan comment's selection runs through the link's text.
         className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-start text-primary underline decoration-primary/40 underline-offset-2 outline-none select-text focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {label}
+        <KindIcon file={held} className="size-3.5 shrink-0" />
+        {props.children}
       </button>
-      <AttachmentViewer
-        context={props.context}
-        items={items}
-        index={viewing}
-        onIndex={setViewing}
-      />
+      {viewer}
     </>
   );
 }

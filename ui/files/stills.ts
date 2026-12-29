@@ -1,26 +1,16 @@
-import type { Attachment } from "./attachment.js";
-import { cachedStill, clearStills, keepStill, type Still } from "./files.js";
+import { cachedStill, keepStill, type Still } from "./files.js";
 
 /** What the still of a video is kept under. */
-export const stillKey = (url: string, { ref }: Pick<Attachment, "ref">) =>
-  `still:${url} ${ref}`;
+export const stillKey = (ref: string) => `still:${ref}`;
 
 const waiting = new Set<() => void>();
 let running = 0;
-let session = new AbortController();
-
-export function forgetStills() {
-  session.abort();
-  session = new AbortController();
-  clearStills();
-}
 
 export async function stillFor(
   key: string,
-  signal: AbortSignal,
+  stop: AbortSignal,
   make: (signal: AbortSignal) => Promise<Still>,
 ) {
-  const stop = AbortSignal.any([signal, session.signal]);
   stop.throwIfAborted();
   const known = cachedStill(key);
   if (known) return known;

@@ -138,6 +138,16 @@ Connect self-hosts Inter through `@fontsource-variable/inter`, renamed "Inter". 
 | `--iy-health-on-track` | `health-on-track` | `oklch(0.56 0.14 150)` | `oklch(0.76 0.16 150)` | Ours. Health dot and meter: on track |
 | `--iy-health-at-risk` | `health-at-risk` | `var(--warning)` | same | Health dot and meter: at risk |
 | `--iy-health-off-track` | `health-off-track` | `var(--destructive)` | same | Health dot and meter: off track |
+| `--iy-file-picture` | `file-picture` | `oklch(0.54 0.2 295)` | `oklch(0.75 0.14 295)` | Ours. Icon of an attached file: a picture |
+| `--iy-file-video` | `file-video` | `oklch(0.55 0.2 15)` | `oklch(0.75 0.15 15)` | Ours. Icon of an attached file: a video |
+| `--iy-file-sound` | `file-sound` | `oklch(0.56 0.19 350)` | `oklch(0.77 0.14 350)` | Ours. Icon of an attached file: a sound |
+| `--iy-file-pdf` | `file-pdf` | `oklch(0.53 0.2 27)` | `oklch(0.75 0.15 25)` | Ours. Icon of an attached file: a PDF |
+| `--iy-file-word` | `file-word` | `oklch(0.52 0.19 262)` | `oklch(0.74 0.13 258)` | Ours. Icon of an attached file: a Word file |
+| `--iy-file-table` | `file-table` | `oklch(0.5 0.13 150)` | `oklch(0.78 0.16 150)` | Ours. Icon of an attached file: an Excel file or a table |
+| `--iy-file-slides` | `file-slides` | `oklch(0.56 0.16 45)` | `oklch(0.77 0.14 50)` | Ours. Icon of an attached file: a PowerPoint file |
+| `--iy-file-code` | `file-code` | `oklch(0.51 0.11 240)` | `oklch(0.77 0.12 235)` | Ours. Icon of an attached file: code and text |
+| `--iy-file-page` | `file-page` | `oklch(0.51 0.09 185)` | `oklch(0.79 0.12 180)` | Ours. Icon of an attached file: an HTML page |
+| `--iy-file-archive` | `file-archive` | `oklch(0.54 0.11 75)` | `oklch(0.81 0.14 85)` | Ours. Icon of an attached file: an archive or a folder |
 | `--iy-agent-sheen` | `agent-sheen` | `oklch(0 0 0 / 10%)` | `oklch(1 0 0 / 20%)` | Light that crosses the agent "Working" chip |
 
 ### 3.3 Status, priority and label colors

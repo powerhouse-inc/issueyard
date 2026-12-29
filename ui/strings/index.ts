@@ -8,6 +8,7 @@ import { devicesStrings } from "./devices.js";
 import { editorStrings } from "./editor.js";
 import { embeddedStrings } from "./embedded.js";
 import { en } from "./en.js";
+import { fileStrings } from "./files.js";
 import { githubStrings } from "./github.js";
 import { homeStrings } from "./home.js";
 import { initiativeStrings } from "./initiatives.js";
@@ -74,6 +75,7 @@ export const messages = {
   ...editorStrings,
   ...openInAppStrings,
   ...embeddedStrings,
+  ...fileStrings,
 } as const;
 
 export const AREAS = {
@@ -105,6 +107,7 @@ export const AREAS = {
   editor: editorStrings,
   openInApp: openInAppStrings,
   embedded: embeddedStrings,
+  files: fileStrings,
 };
 
 export type MessageKey = keyof typeof messages;

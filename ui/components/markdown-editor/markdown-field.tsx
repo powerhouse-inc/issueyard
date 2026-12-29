@@ -1,4 +1,4 @@
-import { FileCode2, FileText } from "lucide-react";
+import { FileCode2 } from "lucide-react";
 import {
   useLayoutEffect,
   useRef,
@@ -7,21 +7,14 @@ import {
   type DragEvent,
 } from "react";
 import { cn } from "../../lib/utils.js";
-import {
-  AttachmentThumb,
-  AttachmentViewer,
-  isImage,
-  isPreviewable,
-  type ShownAttachment,
-} from "../../screens/issue/attachment-viewer.js";
-import { HtmlThumbnail } from "../../screens/issue/html-frame.js";
-import { isHtml } from "../../screens/issue/html-preview.js";
+import type { ShownAttachment } from "../../files/view/attachment.js";
+import { Preview } from "../../files/view/preview.js";
+import { AttachmentViewer } from "../../screens/issue/attachment-viewer.js";
 import type { MarkdownContext } from "../../screens/issue/markdown.js";
 import {
   MentionTextarea,
   type MentionCandidate,
 } from "../../screens/issue/mention-picker.js";
-import { TextThumbnail } from "../../screens/issue/text-view.js";
 import { t } from "../../strings/index.js";
 import { Button } from "../ui/button.js";
 import { RichMarkdownEditor } from "./rich-editor.js";
@@ -169,63 +162,31 @@ function ReferencedAttachments(props: {
 }) {
   const [viewing, setViewing] = useState<number | null>(null);
   if (props.attachments.length === 0) return null;
-  const documentId = props.context.issueId;
-  const previewable = props.attachments.filter(isPreviewable);
   return (
     <>
       <ul
         aria-label={t("issue.description.attachments")}
         className="mt-2 flex flex-wrap gap-2"
       >
-        {props.attachments.map((attachment) => (
+        {props.attachments.map((attachment, index) => (
           <li key={attachment.ref} data-referenced={attachment.name}>
-            {isPreviewable(attachment) ? (
-              <button
-                type="button"
-                title={attachment.name}
-                aria-label={t("issue.attachment.view", {
-                  name: attachment.name,
-                })}
-                className="block cursor-zoom-in rounded-sm outline-none ring-1 ring-border hover:ring-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                onClick={() => setViewing(previewable.indexOf(attachment))}
-              >
-                {isImage(attachment) ? (
-                  <AttachmentThumb
-                    documentId={documentId}
-                    attachment={attachment}
-                    className="h-16 w-24"
-                  />
-                ) : isHtml(attachment) ? (
-                  <HtmlThumbnail
-                    documentId={documentId}
-                    attachment={attachment}
-                    className="h-16 w-24"
-                  />
-                ) : (
-                  <TextThumbnail
-                    documentId={documentId}
-                    attachment={attachment}
-                    className="h-16 w-24"
-                  />
-                )}
-              </button>
-            ) : (
-              <span
-                title={attachment.name}
-                className="flex h-16 w-24 flex-col items-center justify-center gap-1 rounded-sm bg-muted px-1 text-[11px] text-muted-foreground"
-              >
-                <FileText aria-hidden className="size-4" />
-                <span className="w-full truncate text-center">
-                  {attachment.name}
-                </span>
-              </span>
-            )}
+            <button
+              type="button"
+              title={attachment.name}
+              aria-label={t("issue.attachment.view", {
+                name: attachment.name,
+              })}
+              className="relative block h-16 w-24 cursor-pointer overflow-hidden rounded-sm ring-1 ring-border outline-none hover:ring-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              onClick={() => setViewing(index)}
+            >
+              <Preview documentId={props.context.issueId} file={attachment} />
+            </button>
           </li>
         ))}
       </ul>
       <AttachmentViewer
         context={props.context}
-        items={previewable}
+        items={props.attachments}
         index={viewing}
         onIndex={setViewing}
       />

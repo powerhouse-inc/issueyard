@@ -3,7 +3,7 @@
  * the wheel, a touchpad and keys. The place goes straight into the viewer's
  * style, so nothing is drawn anew while a finger is on it.
  */
-import { AGAIN_MS, followFingers } from "./fingers.js";
+import { followFingers } from "./fingers.js";
 import {
   closeUp,
   type Place,
@@ -15,10 +15,8 @@ import {
   zoomAt,
 } from "./zoom.js";
 
-/** How long a picture glides to its place, as in style.css. */
+/** How long a picture glides to its place, as in style.css (`data-glide`). */
 const GLIDE_MS = 260;
-/** Between two pictures, while one makes room for the other, in pixels. */
-export const GAP = 24;
 /** By how much a button or a key zooms, and an arrow key moves, in pixels. */
 export const STEP = 1.5;
 const MOVE = 90;
@@ -28,14 +26,9 @@ const EDGE = 24;
 /** The viewer as it was drawn last. */
 export type Drawn = {
   scene: Scene;
-  video: boolean;
-  /** A turned picture is laid out as if it weren't, and scaled by this. */
-  scale: number;
   /** To the next picture, 1, or the one before, -1. */
   onGo: (step: 1 | -1) => void;
   onClose: () => void;
-  /** A finger tapped the picture. */
-  onTap: () => void;
   onZoom: (zoom: number) => void;
 };
 
@@ -51,10 +44,8 @@ export function runStage(
   let place = WHOLE;
   /** Until when it is on its way there. */
   let glides = 0;
-  /** How far beside the screen the next picture is when it takes over. */
-  let beside = 0;
   let leaving = false;
-  /** After a tap or a pull: what happens unless something else does before. */
+  /** The viewer closes once the picture has left. */
   let later: ReturnType<typeof setTimeout> | undefined;
 
   const show = (next: Place, glide = false) => {
@@ -63,7 +54,7 @@ export function runStage(
     view.toggleAttribute("data-glide", glide);
     const { scene, onZoom } = drawn();
     const { zoom, x, y, slide, drop } = next;
-    const fade = 1 - Math.abs(drop) / (scene.screen.height / 2);
+    const fade = 1 - Math.abs(drop) / Math.max(1, scene.screen.height / 2);
     const values = {
       zoom: `${zoom}`,
       x: `${x}px`,
@@ -73,7 +64,7 @@ export function runStage(
       fade: `${Math.max(0, fade)}`,
     };
     for (const [name, value] of Object.entries(values))
-      view.style.setProperty(`--pc-${name}`, value);
+      view.style.setProperty(`--iy-picture-${name}`, value);
     onZoom(zoom);
   };
   /** Where it is at this moment, also on its way somewhere. */
@@ -86,7 +77,7 @@ export function runStage(
       );
     });
     if (!track || !picture) return place;
-    const zoom = Math.hypot(picture.a, picture.b) / drawn().scale;
+    const zoom = Math.hypot(picture.a, picture.b);
     return {
       zoom: Math.round(zoom * 1000) / 1000,
       x: picture.e,
@@ -100,12 +91,7 @@ export function runStage(
     clientY,
   }: Record<"clientX" | "clientY", number>) => {
     const { left, top, width, height } = view.getBoundingClientRect();
-    // It may be drawn smaller than it is, see coverScreen.
-    const by = view.clientWidth / width;
-    return {
-      x: (clientX - left - width / 2) * by,
-      y: (clientY - top - height / 2) * by,
-    };
+    return { x: clientX - left - width / 2, y: clientY - top - height / 2 };
   };
 
   const zoomTo = (
@@ -114,8 +100,7 @@ export function runStage(
     from = place,
     glide = true,
   ) => {
-    if (!drawn().video)
-      show(settled(zoomAt(from, zoom, at), drawn().scene, at), glide);
+    show(settled(zoomAt(from, zoom, at), drawn().scene, at), glide);
   };
   const zoomBy = (by: number) => zoomTo(place.zoom * by);
   const closer = (at: Point) =>
@@ -128,7 +113,6 @@ export function runStage(
   const go = (step: 1 | -1) => {
     const { scene, onGo } = drawn();
     if (!(step === 1 ? scene.after : scene.before)) return;
-    beside = seen().slide + step * (scene.screen.width + GAP);
     onGo(step);
   };
 
@@ -140,7 +124,7 @@ export function runStage(
     show,
     go,
     close() {
-      // It leaves the way it was pulled, and the chat shows again.
+      // It leaves the way it was pulled, and the page shows again.
       const { scene, onClose } = drawn();
       leaving = true;
       show(
@@ -157,9 +141,7 @@ export function runStage(
         else if (!again) clicked = () => closer(at);
         return;
       }
-      clearTimeout(later);
       if (again) closer(at);
-      else later = setTimeout(drawn().onTap, AGAIN_MS);
     },
   });
 
@@ -173,7 +155,6 @@ export function runStage(
   surface.addEventListener(
     "touchstart",
     (e) => {
-      if (e.target instanceof HTMLVideoElement) return;
       const { x } = spotOf(e.touches[0]);
       const edge = drawn().scene.screen.width / 2 - EDGE;
       if (e.touches.length > 1 || Math.abs(x) < edge) e.preventDefault();
@@ -184,8 +165,7 @@ export function runStage(
   surface.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.target instanceof HTMLVideoElement || e.button !== 0 || leaving)
-        return;
+      if (e.button !== 0 || leaving) return;
       mouse = e.pointerType === "mouse";
       onPicture = !!(e.target as Element).closest("[data-shown]");
       clicked = undefined;
@@ -208,24 +188,13 @@ export function runStage(
     { signal },
   );
   surface.addEventListener("pointercancel", () => fingers.cancel(), { signal });
-  surface.addEventListener(
-    "click",
-    (e) => {
-      if (!(e.target instanceof HTMLVideoElement)) clicked?.();
-    },
-    { signal },
-  );
+  surface.addEventListener("click", () => clicked?.(), { signal });
 
   view.addEventListener(
     "wheel",
     (e) => {
-      const { target, ctrlKey } = e;
-      const over = (target as Element).closest(".pc-scroll, [role=dialog]");
-      // A long text under a picture scrolls, and so does a question over it.
-      if (!ctrlKey && over !== view) return;
       e.preventDefault();
-      // A question waits for its answer: nothing moves behind it.
-      if (leaving || view.querySelector("[role=dialog]")) return;
+      if (leaving) return;
       const now = seen();
       zoomTo(now.zoom * wheelZoom(e), spotOf(e), now, false);
     },
@@ -246,7 +215,6 @@ export function runStage(
   view.addEventListener("gesturechange", pinch, ours);
 
   const keys: Partial<Record<string, () => void>> = {
-    Escape: () => drawn().onClose(),
     ArrowLeft: () => (place.zoom > 1 ? move(MOVE, 0) : go(-1)),
     ArrowRight: () => (place.zoom > 1 ? move(-MOVE, 0) : go(1)),
     ArrowUp: () => move(0, MOVE),
@@ -256,36 +224,17 @@ export function runStage(
     "-": () => zoomBy(1 / STEP),
     "0": () => zoomTo(1),
   };
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      // A question over the picture has its own keys.
-      const question = view.querySelector<HTMLElement>("[role=dialog]");
-      if (e.key === "Tab") return stayIn(question ?? view, e);
-      if (e.target instanceof HTMLVideoElement && e.key !== "Escape") return;
-      const act = keys[e.key];
-      if (question || !act) return;
-      e.preventDefault();
-      e.stopPropagation();
-      act();
-    },
-    { signal, capture: true },
-  );
-
   return {
-    go,
+    /** What a key does to the picture, and whether it does something. */
+    key(name: string): boolean {
+      const act = keys[name];
+      act?.();
+      return act !== undefined;
+    },
     zoomBy,
     zoomTo: (zoom: number) => zoomTo(zoom),
-    /** Another picture is drawn: it glides in from where it was. */
-    arrive() {
-      show({ ...WHOLE, slide: beside });
-      if (!beside) return;
-      beside = 0;
-      // The browser has to see it there first.
-      void view.offsetWidth;
-      show(WHOLE, true);
-    },
+    /** Another picture is drawn. */
+    begin: () => show(WHOLE),
     /**
      * The screen changed, or the picture turned out to be larger. One that is
      * on its way goes on.
@@ -296,44 +245,5 @@ export function runStage(
       clearTimeout(later);
       gone.abort();
     },
-  };
-}
-
-/** Tab goes round within a dialog, rather than on into the chat behind it. */
-function stayIn(dialog: HTMLElement, e: KeyboardEvent): void {
-  const stops = [
-    ...dialog.querySelectorAll<HTMLElement>(
-      "button:not(:disabled), a[href], video[controls]",
-    ),
-  ];
-  const at = stops.indexOf(document.activeElement as HTMLElement);
-  const last = e.shiftKey ? 0 : stops.length - 1;
-  if (at !== -1 && at !== last) return;
-  e.preventDefault();
-  stops.at(e.shiftKey ? -1 : 0)?.focus();
-}
-
-/**
- * Whoever had zoomed into the page before sees only a part of it, and can't
- * zoom out in the viewer. So it covers just what they see, and is drawn as
- * much smaller as the page is larger.
- */
-export function coverScreen(view: HTMLElement): () => void {
-  const { visualViewport: seen } = window;
-  if (!seen) return () => {};
-  const cover = () => {
-    const { scale, offsetTop, offsetLeft, width, height } = seen;
-    const part = scale > 1.01;
-    view.style.inset = part ? `${offsetTop}px auto auto ${offsetLeft}px` : "";
-    view.style.width = part ? `${width * scale}px` : "";
-    view.style.height = part ? `${height * scale}px` : "";
-    view.style.transform = part ? `scale(${1 / scale})` : "";
-  };
-  cover();
-  seen.addEventListener("resize", cover);
-  seen.addEventListener("scroll", cover);
-  return () => {
-    seen.removeEventListener("resize", cover);
-    seen.removeEventListener("scroll", cover);
   };
 }

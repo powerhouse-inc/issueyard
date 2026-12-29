@@ -23,6 +23,8 @@ import {
 } from "vitest";
 import { useState } from "react";
 import { MarkdownField } from "../../components/markdown-editor/markdown-field.js";
+import { seedFileUrl } from "../../files/files.js";
+import { forgetBytes, PAUSES_MS } from "../../files/view/bytes.js";
 import { ATTACHMENT_DRAG } from "../../lib/attachment-drag.js";
 import { t } from "../../strings/index.js";
 import { renderInRouter } from "../testing/render.js";
@@ -35,7 +37,6 @@ import {
   type AttachmentService,
 } from "./attach.js";
 import { AttachmentsSection } from "./attachments.js";
-import { clearAttachmentTextCache } from "./attachment-text.js";
 import { HTML_PREVIEW_MAX } from "./html-preview.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
 import { attachmentCandidates } from "./mention-picker.js";
@@ -47,17 +48,12 @@ const state = vi.hoisted(() => ({
     | undefined
     | {
         downloadBlob: (...args: never[]) => unknown;
-        saveAttachment: () => void;
       },
   desktop: false,
 }));
 
 vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
   ...(await orig<object>()),
-  useAttachmentPreview: (input: { ref: string | null }) => ({
-    url: input.ref ? `blob:${input.ref}` : undefined,
-    loading: false,
-  }),
   useAttachments: () => state.client,
   desktopShell: () => (state.desktop ? {} : undefined),
 }));
@@ -96,11 +92,11 @@ const client = {
   downloadBlob: vi.fn((_input: { ref: string }, _options?: unknown) =>
     Promise.resolve({ blob: new Blob([PAGE]), header: {} }),
   ),
-  saveAttachment: () => undefined,
 };
 
 beforeEach(() => {
-  clearAttachmentTextCache();
+  forgetBytes();
+  seedFileUrl(SHOT.ref, `blob:${SHOT.ref}`);
   client.downloadBlob.mockClear();
   client.downloadBlob.mockImplementation(() =>
     Promise.resolve({ blob: new Blob([PAGE]), header: {} }),
@@ -191,7 +187,7 @@ const frameIn = (element: HTMLElement) =>
 
 describe("an HTML attachment in the Attachments section", () => {
   // AC 05-37
-  it("shows a live thumbnail that opens the page in the viewer, stepping through the previewable files", async () => {
+  it("shows a live thumbnail that opens the page in the viewer, stepping through all files", async () => {
     render(
       <AttachmentsSection
         context={context}
@@ -212,27 +208,22 @@ describe("an HTML attachment in the Attachments section", () => {
     expect(inert.getAttribute("tabindex")).toBe("-1");
     expect(inert.getAttribute("aria-hidden")).toBe("true");
     expect(within(thumb).getByText(t("issue.attachment.html"))).toBeTruthy();
-    // The octet-stream page is a page by its name; the 10 MiB one isn't previewed.
+    // The octet-stream page is a page by its name.
     expect(
       screen.getByRole("button", {
         name: t("issue.attachment.view", { name: "mockup.html" }),
       }),
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", {
-        name: t("issue.attachment.view", { name: "dump.html" }),
-      }),
-    ).toBeNull();
 
     await userEvent.click(thumb);
     const viewer = await screen.findByRole("dialog");
     expect(within(viewer).getByText("report.html")).toBeTruthy();
     expect(
       within(viewer).getByText(
-        t("issue.attachment.position", { index: 2, count: 4 }),
+        t("issue.attachment.position", { index: 2, count: 5 }),
       ),
     ).toBeTruthy();
-    expectSandboxed(frameIn(viewer)!);
+    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!));
     expect(
       within(viewer).getByRole("button", {
         name: t("issue.attachment.openWindow", { name: "report.html" }),
@@ -255,7 +246,15 @@ describe("an HTML attachment in the Attachments section", () => {
         name: t("issue.attachment.previous"),
       }),
     );
-    expect(within(viewer).getByAltText("screenshot.png")).toBeTruthy();
+    expect(await within(viewer).findByAltText("screenshot.png")).toBeTruthy();
+    // The one over 10 MiB is said to be too large, and isn't downloaded.
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(within(viewer).getByText("dump.html")).toBeTruthy();
+    expect(within(viewer).getByText(t("files.tooLarge"))).toBeTruthy();
+    expect(client.downloadBlob).not.toHaveBeenCalledWith(
+      expect.objectContaining({ ref: HUGE.ref }),
+      expect.anything(),
+    );
     await userEvent.keyboard("{ArrowLeft}");
     expect(within(viewer).getByText("mockup.html")).toBeTruthy();
   });
@@ -337,7 +336,7 @@ describe("an HTML attachment in rendered Markdown", () => {
       }),
     );
     const viewer = await screen.findByRole("dialog");
-    expectSandboxed(frameIn(viewer)!);
+    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!));
   });
 
   // AC 05-38
@@ -377,7 +376,7 @@ describe("an HTML attachment in rendered Markdown", () => {
   });
 
   // AC 05-39
-  it("shows Available when online without an attachment service, or once its downloads keep failing", async () => {
+  it("shows Available when online without an attachment service, and Try again once its downloads keep failing", async () => {
     state.client = undefined;
     const { unmount } = render(
       <Markdown text={`![report.html](${REPORT.ref})`} context={context} />,
@@ -397,11 +396,23 @@ describe("an HTML attachment in rendered Markdown", () => {
       <Markdown text={`![report.html](${REPORT.ref})`} context={context} />,
     );
     expect(screen.getByText(t("issue.attachment.loading"))).toBeTruthy();
-    for (let step = 0; step < 4; step++)
-      await act(() => vi.advanceTimersByTimeAsync(3_000));
-    expect(screen.getByText(t("issue.attachment.unavailable"))).toBeTruthy();
-    // One try and three retries, three seconds apart.
-    expect(client.downloadBlob).toHaveBeenCalledTimes(4);
+    for (const pause of [0, ...PAUSES_MS])
+      await act(() => vi.advanceTimersByTimeAsync(pause));
+    expect(screen.getByText(t("files.failed"))).toBeTruthy();
+    expect(client.downloadBlob).toHaveBeenCalledTimes(PAUSES_MS.length + 1);
+
+    client.downloadBlob.mockImplementation(() =>
+      Promise.resolve({ blob: new Blob([PAGE]), header: {} }),
+    );
+    vi.useRealTimers();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: t("files.againFor", { name: "report.html" }),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(frameIn(screen.getByRole("figure"))).toBeTruthy(),
+    );
   });
 
   it("mounts the frame and downloads the page only once the embed nears the viewport", async () => {

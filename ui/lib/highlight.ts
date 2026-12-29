@@ -1,5 +1,4 @@
 import type {
-  GrammarState,
   HighlighterCore,
   LanguageRegistration,
   TokensResult,
@@ -200,39 +199,6 @@ export function highlight(
   cache.set(key, lines);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
   return lines;
-}
-
-/** A longer line stays plain: one minified line would hold the main thread for a second. */
-const MAX_LINE = 5000;
-
-/**
- * Highlights a file given as `blocks` of whole lines, one block per task, so
- * a long file never holds the main thread. Each block starts in the grammar
- * state the one before ended in. Nothing is reported when `lang` names no
- * grammar or its grammar fails to load.
- */
-export async function highlightBlocks(
-  blocks: readonly string[],
-  lang: string | null | undefined,
-  onBlock: (index: number, lines: CodeToken[][]) => void,
-  signal: AbortSignal,
-): Promise<void> {
-  const grammar = grammarOf(lang);
-  if (!grammar) return;
-  await load(grammar);
-  if (!ready || !loaded.has(grammar)) return;
-  let grammarState: GrammarState | undefined;
-  for (const [index, block] of blocks.entries()) {
-    if (signal.aborted) return;
-    const result = ready.codeToTokens(block, {
-      ...tokenOptions(grammar),
-      grammarState,
-      tokenizeMaxLineLength: MAX_LINE,
-    });
-    grammarState = result.grammarState;
-    onBlock(index, codeTokens(result));
-    await new Promise((resolve) => setTimeout(resolve));
-  }
 }
 
 /** `style` as a declaration list, for an element's `style` attribute. */

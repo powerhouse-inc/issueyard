@@ -250,7 +250,7 @@ describe("what the worker does", () => {
     expect(await work(job("a.docx", "word"))).toEqual({
       why: "This file is damaged or incomplete.",
     });
-    const empty = { file: new Blob([]), name: "a.md", as: "markdown" as const };
+    const empty = { file: new Blob([]), name: "a.md", as: "source" as const };
     expect(await work(empty)).toEqual({ why: "This file is empty." });
   });
 

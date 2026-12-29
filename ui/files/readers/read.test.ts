@@ -25,7 +25,6 @@ const shown = async (...args: Parameters<typeof job>) =>
 describe("files", () => {
   it("are read as what they are for", async () => {
     const kinds = [
-      await shown("# Title", "a.md", "markdown"),
       await shown("const a = 1;", "a.ts", "text"),
       await shown("a,b\n1,2", "a.csv", "table"),
       await shown(DOCX, "a.docx", "word"),
@@ -34,7 +33,7 @@ describe("files", () => {
       await shown(DOCX, "a.zip", "archive"),
     ];
     expect(kinds.map(({ is }) => is)).toEqual([
-      ...["markdown", "text", "sheets", "word", "sheets", "slides", "archive"],
+      ...["text", "sheets", "word", "sheets", "slides", "archive"],
     ]);
   });
 
@@ -57,7 +56,7 @@ describe("files", () => {
     expect(await read(job("%PDF-1.7\n…", "notes.txt", "text"))).toEqual({
       ...{ is: "other", kind: "pdf" },
     });
-    expect(await read(job(png, "a.md", "markdown"))).toEqual({
+    expect(await read(job(png, "a.md", "source"))).toEqual({
       ...{ is: "other", kind: "picture" },
     });
     expect(await read(job(DOCX, "a.csv", "table"))).toEqual({
@@ -68,7 +67,7 @@ describe("files", () => {
   });
 
   it("without anything in them say so", async () => {
-    for (const as of ["text", "markdown", "table", "word", "archive"] as const)
+    for (const as of ["text", "table", "word", "archive"] as const)
       await expect(shown("", "a", as)).rejects.toThrow("This file is empty.");
   });
 
@@ -124,17 +123,8 @@ describe("texts", () => {
     expect(
       start.is === "text" && start.pieces.join("").length,
     ).toBeLessThanOrEqual(220);
-    const parts = "Some words.\n\n".repeat(1000);
-    expect(await shown(parts, "a.md", "markdown", 200)).toMatchObject({
-      cut: true,
-    });
     const table = await shown("a,b\n".repeat(1000), "a.csv", "table", 200);
     expect(table.is === "sheets" && table.sheets[0].cut).toBe(true);
-  });
-
-  it("show Markdown with too many levels as it is written", async () => {
-    const deep = await shown(`${">".repeat(30_000)} deep`, "a.md", "markdown");
-    expect(["markdown", "text"]).toContain(deep.is);
   });
 });
 
@@ -162,7 +152,6 @@ describe("archives", () => {
 
 it("never leaves the box blank", async () => {
   for (const [name, as] of [
-    ["a.md", "markdown"],
     ["a.txt", "text"],
     ["a.csv", "table"],
     ["a.md", "source"],
@@ -170,8 +159,4 @@ it("never leaves the box blank", async () => {
     await expect(shown("\n\n  \n", name, as), name).rejects.toThrow(
       "only empty lines",
     );
-  expect(await shown("<!-- to do -->\n", "a.md", "markdown")).toMatchObject({
-    is: "text",
-    lines: 2,
-  });
 });

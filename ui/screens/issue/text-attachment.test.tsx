@@ -6,11 +6,10 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownField } from "../../components/markdown-editor/markdown-field.js";
+import { forgetBytes } from "../../files/view/bytes.js";
 import { t } from "../../strings/index.js";
-import { clearAttachmentTextCache } from "./attachment-text.js";
 import { AttachmentsSection } from "./attachments.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
-import { TEXT_PREVIEW_MAX } from "./text-preview.js";
 
 const state = vi.hoisted(() => ({
   client: undefined as undefined | { downloadBlob: unknown },
@@ -18,10 +17,6 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
   ...(await orig<object>()),
-  useAttachmentPreview: (input: { ref: string | null }) => ({
-    url: input.ref ? `blob:${input.ref}` : undefined,
-    loading: false,
-  }),
   useAttachments: () => state.client,
 }));
 
@@ -35,10 +30,11 @@ const FILES: Record<string, { mimeType: string; body: BlobPart }> = {
   "server.log": { mimeType: "text/plain", body: "<b>GET</b> /health 200\n" },
   "clip.ts": {
     mimeType: "video/mp2t",
-    body: new Uint8Array([0x47, 0, 0x11, 0]),
+    body: new Uint8Array([0x47, 0x40, 0, 0x10, 0, 0, 0xb0, 0x0d, 0, 1, 0xc1]),
   },
   "shot.png": { mimeType: "image/png", body: "png" },
   "bundle.zip": { mimeType: "application/zip", body: "PK" },
+  "setup.exe": { mimeType: "application/octet-stream", body: "MZ" },
 };
 const refOf = (name: string) =>
   `attachment://v1:${Buffer.from(name).toString("hex")}`;
@@ -79,7 +75,7 @@ const regionOf = (name: string) =>
   screen.findByRole("region", { name: t("issue.attachment.frame", { name }) });
 
 beforeEach(() => {
-  clearAttachmentTextCache();
+  forgetBytes();
   downloadBlob.mockClear();
   state.client = { downloadBlob };
   // happy-dom's never reports; without one, everything counts as in view.
@@ -101,7 +97,7 @@ describe("a text attachment in the Attachments section", () => {
     await userEvent.click(card);
     const region = await regionOf("win-notes.md");
     expect(
-      within(region).getByRole("heading", { name: "Windows notes" }),
+      await within(region).findByRole("heading", { name: "Windows notes" }),
     ).toBeTruthy();
     expect(within(region).getByRole("checkbox")).toBeTruthy();
     // Raw HTML stays text, and a script or relative URL makes no link.
@@ -122,37 +118,40 @@ describe("a text attachment in the Attachments section", () => {
     section(contextOf("client.ts"));
     await userEvent.click(view("client.ts"));
     const region = await regionOf("client.ts");
-    expect(region.querySelector("pre[aria-hidden]")?.textContent).toBe(
-      "1\n2\n3",
+    const code = await vi.waitFor(() => {
+      const found = region.querySelector("code");
+      if (!found) throw new Error("no code yet");
+      return found;
+    });
+    expect(region.querySelector("pre[aria-hidden]")?.textContent).toMatch(
+      /^1\n2\n3/,
     );
-    expect(region.querySelector("code")?.textContent).toBe(CODE);
-    await vi.waitFor(() =>
-      expect(region.querySelector(".iy-token")).toBeTruthy(),
-    );
-    const keyword = [...region.querySelectorAll<HTMLElement>(".iy-token")].find(
-      (token) => token.textContent.trim() === "const",
-    );
-    expect(keyword?.style.getPropertyValue("--shiki-light")).toMatch(/^#/);
-    expect(keyword?.style.getPropertyValue("--shiki-dark")).toMatch(/^#/);
-    expect(region.querySelector("code")?.textContent).toBe(CODE);
+    expect(code.textContent).toContain(CODE.trimEnd());
+    expect(
+      [...code.querySelectorAll(".iy-file-tone-keyword")].map(
+        (token) => token.textContent,
+      ),
+    ).toContain("const");
   });
 
   // AC 05-41
-  it("shows other text as it is, and steps on through the images", async () => {
+  it("shows other text as it is, and steps on through all files", async () => {
     section(contextOf("server.log", "bundle.zip", "shot.png"));
     await userEvent.click(view("server.log"));
     const region = await regionOf("server.log");
-    expect(region.textContent).toBe("<b>GET</b> /health 200");
+    expect(await within(region).findByText(/health 200/)).toBeTruthy();
+    expect(region.querySelector("code")?.textContent.trim()).toBe(
+      "<b>GET</b> /health 200",
+    );
     expect(region.querySelector("b")).toBeNull();
     const viewer = screen.getByRole("dialog");
-    // The archive has no preview, so the viewer counts two.
     expect(
       within(viewer).getByText(
-        t("issue.attachment.position", { index: 1, count: 2 }),
+        t("issue.attachment.position", { index: 1, count: 3 }),
       ),
     ).toBeTruthy();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(within(viewer).getByAltText("shot.png")).toBeTruthy();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    expect(await within(viewer).findByAltText("shot.png")).toBeTruthy();
   });
 
   // AC 05-42
@@ -160,22 +159,19 @@ describe("a text attachment in the Attachments section", () => {
     section(contextOf("clip.ts"));
     await userEvent.click(view("clip.ts"));
     const region = await regionOf("clip.ts");
-    expect(
-      await within(region).findByText(t("issue.attachment.notText")),
-    ).toBeTruthy();
+    expect(await within(region).findByText(/isn't a text/)).toBeTruthy();
   });
 
   // AC 05-42
-  it("keeps text over 2 MiB a file to download, and downloads nothing for it", () => {
+  it("downloads no text over 2 MiB for its first lines alone", async () => {
     const context = contextOf("server.log");
-    context.attachments[0].sizeBytes = TEXT_PREVIEW_MAX + 1;
+    context.attachments[0].sizeBytes = 2 * 1024 * 1024 + 1;
     section(context);
-    expect(
-      screen.queryByRole("button", {
-        name: t("issue.attachment.view", { name: "server.log" }),
-      }),
-    ).toBeNull();
+    expect(view("server.log").textContent).toBe("LOG");
     expect(downloadBlob).not.toHaveBeenCalled();
+    await userEvent.click(view("server.log"));
+    const region = await regionOf("server.log");
+    expect(await within(region).findByText(/health 200/)).toBeTruthy();
   });
 
   // AC 05-42
@@ -183,31 +179,30 @@ describe("a text attachment in the Attachments section", () => {
     state.client = undefined;
     section(contextOf("server.log"));
     await userEvent.click(view("server.log"));
-    expect((await regionOf("server.log")).textContent).toBe(
-      t("issue.attachment.unavailable"),
-    );
+    const region = await regionOf("server.log");
+    expect(region.textContent).toBe(t("issue.attachment.unavailable"));
   });
 });
 
 describe("a text attachment in Markdown", () => {
   // AC 05-41
-  it("opens from its link, and leaves the link of a file without a preview a name", async () => {
+  it("opens from its link, and leaves the link of a file that can't be shown a name", async () => {
     render(
       <Markdown
-        text={`See [win-notes.md](${refOf("win-notes.md")}) and [bundle.zip](${refOf("bundle.zip")})`}
-        context={contextOf("win-notes.md", "bundle.zip")}
+        text={`See [win-notes.md](${refOf("win-notes.md")}) and [setup.exe](${refOf("setup.exe")})`}
+        context={contextOf("win-notes.md", "setup.exe")}
       />,
     );
     expect(screen.getAllByRole("button")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "win-notes.md" }));
     expect(
-      within(await regionOf("win-notes.md")).getByRole("heading", {
+      await within(await regionOf("win-notes.md")).findByRole("heading", {
         name: "Windows notes",
       }),
     ).toBeTruthy();
   });
 
-  it("stays open while its grammar loads and the issue renders again", async () => {
+  it("stays open while the issue renders again", async () => {
     FILES["main.go"] = {
       mimeType: "application/octet-stream",
       body: "package main\n",
@@ -222,7 +217,7 @@ describe("a text attachment in Markdown", () => {
     await userEvent.click(screen.getByRole("button", { name: "main.go" }));
     await regionOf("main.go");
     await vi.waitFor(() =>
-      expect(document.querySelector(".iy-token")).toBeTruthy(),
+      expect(document.querySelector(".iy-file-code")).toBeTruthy(),
     );
     rerender(body());
     expect(await regionOf("main.go")).toBeTruthy();
@@ -241,7 +236,9 @@ describe("a text attachment in Markdown", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "index.md" }));
     await userEvent.click(
-      within(await regionOf("index.md")).getByRole("button", { name: "log" }),
+      await within(await regionOf("index.md")).findByRole("button", {
+        name: "log",
+      }),
     );
     await regionOf("server.log");
     await userEvent.keyboard("{ArrowRight}");
@@ -264,6 +261,8 @@ describe("a text attachment in Markdown", () => {
       screen.getByRole("button", { name: t("editor.markdownMode") }),
     );
     await userEvent.click(view("client.ts"));
-    expect((await regionOf("client.ts")).textContent).toContain("answer");
+    await vi.waitFor(async () =>
+      expect((await regionOf("client.ts")).textContent).toContain("answer"),
+    );
   });
 });

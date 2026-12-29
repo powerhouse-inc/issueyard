@@ -6,8 +6,6 @@ import {
   WRAPPER_CSP,
   escapeAttribute,
   isHtml,
-  isPreviewableHtml,
-  HTML_PREVIEW_MAX,
   NO_WEBRTC,
   previewDocument,
   withoutHints,
@@ -124,13 +122,5 @@ describe("which attachments are pages", () => {
     expect(page("application/octet-stream", "REPORT.HTM")).toBe(true);
     expect(page("text/plain", "report.html.txt")).toBe(false);
     expect(page("image/png", "shot.png")).toBe(false);
-  });
-
-  it("previews a page up to 10 MiB", () => {
-    const sized = (sizeBytes: number) =>
-      isPreviewableHtml({ mimeType: "text/html", name: "r.html", sizeBytes });
-    expect(HTML_PREVIEW_MAX).toBe(10 * 1024 * 1024);
-    expect(sized(HTML_PREVIEW_MAX)).toBe(true);
-    expect(sized(HTML_PREVIEW_MAX + 1)).toBe(false);
   });
 });

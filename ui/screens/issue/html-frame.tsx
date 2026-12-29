@@ -1,4 +1,4 @@
-import { desktopShell, useAttachments } from "@powerhousedao/reactor-browser";
+import { desktopShell } from "@powerhousedao/reactor-browser";
 import {
   Eye,
   ExternalLink,
@@ -17,9 +17,13 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../components/ui/button.js";
+import type { ShownAttachment } from "../../files/view/attachment.js";
+import { StatusTile, TryAgain } from "../../files/view/status.js";
+import { textOf, useText } from "../../files/view/text-of.js";
+import { useBytesOnce } from "../../files/view/use-file.js";
+import { useNearby } from "../../files/view/use-nearby.js";
 import { cn } from "../../lib/utils.js";
 import { t } from "../../strings/index.js";
-import { loadAttachmentText, useAttachmentText } from "./attachment-text.js";
 import {
   FRAME_SANDBOX,
   HTML_PREVIEW_MAX,
@@ -34,10 +38,7 @@ import {
  * the wrapper's sandboxed frame. Desktop has no such window (its webview
  * ignores `window.open`), so callers hide the button there.
  */
-export function openHtmlWindow(
-  name: string,
-  html: Promise<string> | undefined,
-) {
+export function openHtmlWindow(name: string, html: Promise<string>) {
   const opened = window.open("", "_blank");
   if (!opened) return;
   opened.opener = null;
@@ -49,7 +50,7 @@ export function openHtmlWindow(
     opened.document.close();
     opened.document.title = name;
   };
-  (html ?? Promise.reject(new Error("No attachment client"))).then(
+  html.then(
     (text) => fill(framedPage(text)),
     () => {
       opened.document.body.textContent = t("issue.attachment.unavailable");
@@ -60,35 +61,22 @@ export function openHtmlWindow(
 /** Whether "Open in new window" is offered: on the web, not in the desktop app. */
 export const canOpenWindow = () => !desktopShell();
 
-/** "Open in new window" for one HTML attachment. */
+/** "Open in new window" for one HTML file, whose bytes `load` gets. */
 export function OpenWindowButton(props: {
-  documentId: string;
-  attachment: { ref: string; name: string };
+  name: string;
+  load: () => Promise<Blob>;
   className?: string;
 }) {
-  const client = useAttachments();
   if (!canOpenWindow()) return null;
   return (
     <Button
+      type="button"
       size="icon"
       variant="ghost"
-      className={cn("size-6", props.className)}
-      aria-label={t("issue.attachment.openWindow", {
-        name: props.attachment.name,
-      })}
+      className={cn("size-6 max-md:size-11", props.className)}
+      aria-label={t("issue.attachment.openWindow", { name: props.name })}
       title={t("issue.attachment.openWindowTitle")}
-      onClick={() =>
-        openHtmlWindow(
-          props.attachment.name,
-          client &&
-            loadAttachmentText(
-              client,
-              props.documentId,
-              props.attachment.ref,
-              HTML_PREVIEW_MAX,
-            ),
-        )
-      }
+      onClick={() => openHtmlWindow(props.name, props.load().then(textOf))}
     >
       <ExternalLink aria-hidden />
     </Button>
@@ -145,46 +133,21 @@ function useSize(node: Element | null) {
 }
 
 /**
- * Whether `node` is near the viewport. Previews mount only then, so a
- * long list or plan doesn't load every file at once. With `once` it stays true.
- * Without IntersectionObserver (tests) everything counts as in view.
- */
-export function useInView(node: Element | null, once: boolean) {
-  const [inView, setInView] = useState(
-    typeof IntersectionObserver === "undefined",
-  );
-  useEffect(() => {
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setInView(true);
-          if (once) observer.disconnect();
-        } else if (!once) setInView(false);
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [node, once]);
-  return inView;
-}
-
-/**
  * A live thumbnail: the page laid out 1280px wide and scaled down to the
  * box, inert, mounted only while near the viewport.
  */
 export function HtmlThumbnail(props: {
   documentId: string;
-  attachment: { ref: string; name: string };
+  attachment: ShownAttachment;
   className?: string;
 }) {
   const [node, setNode] = useState<HTMLSpanElement | null>(null);
-  const inView = useInView(node, false);
+  const near = useNearby(node);
   const size = useSize(node);
-  const { status, text } = useAttachmentText(
+  const { bytes, text } = useText(
     props.documentId,
-    inView ? props.attachment.ref : null,
+    props.attachment.ref,
+    near,
     HTML_PREVIEW_MAX,
   );
   const width = size.width || 176;
@@ -199,7 +162,7 @@ export function HtmlThumbnail(props: {
         props.className,
       )}
     >
-      {inView && text !== undefined ? (
+      {near && text !== undefined ? (
         <HtmlFrame
           html={text}
           name={props.attachment.name}
@@ -212,11 +175,7 @@ export function HtmlThumbnail(props: {
           }}
         />
       ) : (
-        <span className="flex h-full items-center justify-center bg-muted text-[11px] text-muted-foreground">
-          {status === "unavailable"
-            ? t("issue.attachment.unavailable")
-            : t("issue.attachment.loading")}
-        </span>
+        <StatusTile bytes={bytes} />
       )}
     </span>
   );
@@ -234,26 +193,28 @@ const EMBED_TALL = 640;
  */
 export function HtmlEmbed(props: {
   documentId: string;
-  attachment: { ref: string; name: string };
+  attachment: ShownAttachment;
   compact?: boolean;
   onView: () => void;
-  /** Shown instead of the frame when the bytes can't be had. */
+  /** Shown instead of the frame without a connection to the files. */
   unavailable: ReactNode;
 }) {
   const { attachment } = props;
   const [node, setNode] = useState<HTMLSpanElement | null>(null);
-  const inView = useInView(node, true);
+  const near = useNearby(node);
+  const once = useBytesOnce(props.documentId);
   const [boxNode, setBoxNode] = useState<HTMLSpanElement | null>(null);
   const size = useSize(boxNode);
   const [tall, setTall] = useState(false);
   const [height, setHeight] = useState<number>();
   const [dragging, setDragging] = useState(false);
-  const { status, text } = useAttachmentText(
+  const { bytes, text } = useText(
     props.documentId,
-    inView ? attachment.ref : null,
+    attachment.ref,
+    near,
     HTML_PREVIEW_MAX,
   );
-  if (status === "unavailable") return props.unavailable;
+  if (bytes.is === "offline" && text === undefined) return props.unavailable;
 
   const maxWidth = props.compact ? 560 : 720;
   const fallback = tall ? EMBED_TALL : (maxWidth * 10) / 16;
@@ -296,7 +257,7 @@ export function HtmlEmbed(props: {
       className="my-2 block w-full overflow-hidden rounded-md border bg-card text-card-foreground"
       style={{ maxWidth }}
     >
-      <span className="flex h-[34px] items-center gap-1.5 border-b ps-2.5 pe-1 text-xs">
+      <span className="flex h-[34px] items-center max-md:h-11 gap-1.5 border-b ps-2.5 pe-1 text-xs">
         <FileCode
           aria-hidden
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -307,7 +268,7 @@ export function HtmlEmbed(props: {
         <Button
           size="icon"
           variant="ghost"
-          className="size-6"
+          className="size-6 max-md:size-11"
           aria-pressed={tall}
           aria-label={t(
             tall ? "issue.attachment.shorter" : "issue.attachment.taller",
@@ -325,7 +286,7 @@ export function HtmlEmbed(props: {
         <Button
           size="icon"
           variant="ghost"
-          className="size-6"
+          className="size-6 max-md:size-11"
           aria-label={t("issue.attachment.view", { name: attachment.name })}
           title={t("issue.attachment.viewFull")}
           onClick={props.onView}
@@ -333,8 +294,8 @@ export function HtmlEmbed(props: {
           <Eye aria-hidden />
         </Button>
         <OpenWindowButton
-          documentId={props.documentId}
-          attachment={attachment}
+          name={attachment.name}
+          load={() => once(attachment.ref)}
         />
       </span>
       <span
@@ -352,8 +313,12 @@ export function HtmlEmbed(props: {
             )}
           />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center bg-muted text-xs text-muted-foreground">
-            {t("issue.attachment.loading")}
+          <span className="absolute inset-0">
+            <StatusTile bytes={bytes} />
+            <TryAgain
+              file={attachment}
+              className="absolute inset-x-0 bottom-4 mx-auto w-fit"
+            />
           </span>
         )}
       </span>

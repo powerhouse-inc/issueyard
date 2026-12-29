@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  canOpen,
-  kindOf,
-  showsInside,
-  typeToDraw,
-  typeToShow,
-} from "./file-kinds.js";
+import { canOpen, kindOf, typeToDraw, typeToShow } from "./file-kinds.js";
 
 const file = (fileName: string, mimeType = "", sizeBytes = 1000) => ({
   fileName,
@@ -81,15 +75,6 @@ describe("what a file can be shown as", () => {
 });
 
 describe("where a file shows", () => {
-  it("shows the beginning of a text in the message, up to a size", () => {
-    expect(showsInside(file("a.md", "", 14_000))).toBe(true);
-    expect(showsInside(file("a.csv", "", 14_000))).toBe(true);
-    expect(showsInside(file("a.html", "", 14_000))).toBe(true);
-    expect(showsInside(file("a.md", "", 600_000))).toBe(false);
-    expect(showsInside(file("a.md", "", 0))).toBe(false);
-    expect(showsInside(file("a.pdf", "", 14_000))).toBe(false);
-  });
-
   it("opens what can be shown, unless it is huge or an old format", () => {
     expect(canOpen(file("a.md", "", 600_000))).toBe(true);
     expect(canOpen(file("a.pdf", "", 8_000_000))).toBe(true);
@@ -122,7 +107,7 @@ it("gives an address in the page no type that could run", () => {
     "",
   ])
     expect(typeToDraw(file("a", type)), type).toBe("application/octet-stream");
-  // Only under this very name does FileMedia.tsx take the careful way.
+  // Only under this very name does use-file.ts take the careful way.
   expect(typeToDraw(file("a", "IMAGE/SVG+XML; charset=utf-8"))).toBe(
     "image/svg+xml",
   );

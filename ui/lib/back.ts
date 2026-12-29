@@ -170,14 +170,20 @@ function backOf(history: Entries) {
   return back;
 }
 
-/** While `open`, "back" calls `onClose` instead of leaving the page. */
+/**
+ * While `open`, "back" calls `onClose` instead of leaving the page. Without a
+ * router around it, as in a test of one component, it does nothing.
+ */
 export function useBack(open: boolean, onClose: () => void): void {
-  const { history } = useRouter();
+  const history = (
+    useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined
+  )?.history;
   const close = useRef(onClose);
   useLayoutEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
+    if (!history) return;
     const back = backOf(history);
     return open ? back.cover(() => close.current()) : undefined;
   }, [history, open]);

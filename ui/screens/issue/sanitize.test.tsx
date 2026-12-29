@@ -15,18 +15,18 @@ import { renderInRouter } from "../testing/render.js";
 import { renderIssue } from "../testing/issue-harness.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
 
-const previews = vi.hoisted(() => [] as (string | null)[]);
+const downloadBlob = vi.hoisted(() =>
+  vi.fn((_input: { ref: string }) =>
+    Promise.resolve({ blob: new Blob(["png"]), header: {} }),
+  ),
+);
 vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
   ...(await orig<object>()),
-  useAttachmentPreview: (input: { ref: string | null }) => {
-    previews.push(input.ref);
-    return { url: input.ref ? "blob:attachment" : null, loading: false };
-  },
+  useAttachments: () => ({ downloadBlob }),
 }));
 
 afterEach(() => {
   cleanup();
-  previews.length = 0;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -76,6 +76,8 @@ describe("images in Markdown", () => {
   // AC 14-10
   it("requests a remote image only after its placeholder is clicked, and an attachment image at once", async () => {
     const fetch = vi.spyOn(window, "fetch");
+    // happy-dom's never reports; without one, everything counts as in view.
+    vi.stubGlobal("IntersectionObserver", undefined);
     const context: MarkdownContext = {
       slug: "acme",
       issueId: "t",
@@ -97,11 +99,10 @@ describe("images in Markdown", () => {
     const placeholder = await screen.findByRole("button", {
       name: t("issue.image.remote", { host: "images.example" }),
     });
-    // The attachment's preview is asked for and shown on first render.
-    expect(previews).toContain("attachment://v1:abc");
-    expect(screen.getByAltText("local").getAttribute("src")).toBe(
-      "blob:attachment",
-    );
+    // The attachment is asked for and shown by itself.
+    const local = await screen.findByAltText("local");
+    expect(local.getAttribute("src")).toMatch(/^blob:/);
+    expect(downloadBlob.mock.calls[0][0].ref).toBe("attachment://v1:abc");
     // Nothing points at the remote host until the click.
     expect(container.innerHTML).not.toContain("images.example/cat.png");
     expect(fetch).not.toHaveBeenCalled();

@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
-import { drawingIn, isTooMuch } from "./drawing.js";
-import { ownPicture } from "./links.js";
-import { readMarkdown } from "./markdown.js";
+import { isTooMuch } from "./drawing.js";
 
 /** Each level shows the one before it ten times: 10 to the power of `levels`. */
 const laugh = (levels: number, link = "href") =>
@@ -37,29 +35,4 @@ it("lets usual drawings through, also a large one and one that uses itself", () 
 it("doesn't trust names that stand for shapes", () => {
   const hidden = `<!DOCTYPE svg [<!ENTITY a "<use href='#l8'/>">]><svg>&a;</svg>`;
   expect(isTooMuch(hidden)).toBe(true);
-});
-
-it("reads the drawing in an address", () => {
-  expect(drawingIn("data:image/svg+xml,%3Csvg/%3E")).toBe("<svg/>");
-  expect(drawingIn("data:image/svg+xml;utf8,<svg id='a'/>")).toBe(
-    "<svg id='a'/>",
-  );
-  expect(drawingIn(`data:image/svg+xml;base64,${btoa("<svg/>")}`)).toBe(
-    "<svg/>",
-  );
-  expect(drawingIn("data:image/svg+xml;base64,%%%")).toBeNull();
-  expect(drawingIn("data:image/png;base64,AAAA")).toBeNull();
-});
-
-it("shows no drawing in a Markdown file by itself, which nobody could close", () => {
-  expect(ownPicture("data:image/png;base64,AAAA")).not.toBeNull();
-  const [block] = readMarkdown(
-    `![Logo](data:image/svg+xml;base64,${btoa(laugh(8))})`,
-    10_000,
-  ).blocks;
-  expect(block).toEqual({
-    is: "text",
-    in: [{ is: "picture", name: "Logo", to: null, own: null }],
-    align: undefined,
-  });
 });

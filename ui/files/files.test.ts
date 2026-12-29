@@ -4,8 +4,6 @@ import {
   fileUrl,
   fitBox,
   formatBytes,
-  nameParts,
-  gifOf,
   holdFile,
   isRisky,
   plainName,
@@ -17,13 +15,6 @@ describe("files in the app", () => {
     expect(formatBytes(1536)).toBe("1.5 KB");
     expect(formatBytes(8 * 1024 * 1024)).toBe("8.0 MB");
     expect(formatBytes(300 * 1024 * 1024)).toBe("300 MB");
-  });
-
-  it("shows a message as a GIF only when it is one Giphy link", () => {
-    const url = "https://media2.giphy.com/media/abc/giphy.gif";
-    expect(gifOf(` ${url} `)).toBe(url);
-    expect(gifOf(`look ${url}`)).toBeNull();
-    expect(gifOf("https://example.com/cat.gif")).toBeNull();
   });
 
   it("fits a picture in its box without enlarging it", () => {
@@ -71,22 +62,6 @@ describe("files in the app", () => {
     await new Promise((resolve) => setTimeout(resolve));
     await expect(fetch(first)).rejects.toThrow();
     expect((await fetch(second)).ok).toBe(true);
-  });
-});
-
-describe("a file name in two parts", () => {
-  it("keeps the ending of a long one apart, which a short line then shows", () => {
-    expect(nameParts("holiday-in-the-mountains-2026-final.png")).toEqual([
-      "holiday-in-the-mountains-2026",
-      "-final.png",
-    ]);
-    expect(nameParts("a-long-name-with-🙂🙂.jpeg", 6)).toEqual([
-      "a-long-name-with-🙂",
-      "🙂.jpeg",
-    ]);
-  });
-  it("leaves a short one whole", () => {
-    expect(nameParts("photo.jpg")).toEqual(["photo.jpg", ""]);
   });
 });
 

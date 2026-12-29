@@ -83,10 +83,3 @@ export const wrapperDocument = (inner: string) =>
 export const isHtml = (attachment: { mimeType: string; name: string }) =>
   attachment.mimeType.split(";")[0].trim().toLowerCase() === "text/html" ||
   /\.html?$/i.test(attachment.name);
-
-/** An HTML attachment small enough to preview; an unknown size counts as small enough. */
-export const isPreviewableHtml = (attachment: {
-  mimeType: string;
-  name: string;
-  sizeBytes?: number;
-}) => isHtml(attachment) && (attachment.sizeBytes ?? 0) <= HTML_PREVIEW_MAX;

@@ -9,7 +9,8 @@ import {
 import { cn } from "../../lib/utils.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
-import { AttachmentThumb, type ShownAttachment } from "./attachment-viewer.js";
+import type { ShownAttachment } from "../../files/view/attachment.js";
+import { AttachmentThumb } from "../../files/view/preview.js";
 import { attachmentMarkdown } from "./attach.js";
 
 export type MentionCandidate = {
@@ -45,7 +46,7 @@ export function attachmentCandidates(
     icon: (
       <AttachmentThumb
         documentId={documentId}
-        attachment={attachment}
+        file={attachment}
         className="size-5"
       />
     ),

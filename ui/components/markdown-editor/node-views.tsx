@@ -5,6 +5,7 @@ import {
 } from "@tiptap/react";
 import { ImageOff } from "lucide-react";
 import { createContext, useContext } from "react";
+import { kindOfAttachment } from "../../files/view/attachment.js";
 import { cn } from "../../lib/utils.js";
 import {
   AttachmentImage,
@@ -12,7 +13,6 @@ import {
   RemoteImage,
   type MarkdownContext,
 } from "../../screens/issue/markdown.js";
-import { isHtml } from "../../screens/issue/html-preview.js";
 import { t } from "../../strings/index.js";
 import { contentExtensions, InlineImage, SourceBlock } from "./schema.js";
 import { definitions } from "./source.js";
@@ -31,19 +31,22 @@ function useMarkdownContext(): MarkdownContext {
 /**
  * An image as the read view shows it: an attachment loads, a remote image
  * waits for a click (14 §8), and the browser fetches nothing else. An HTML
- * attachment is the page's embed, a block as wide as the text.
+ * page, a video or a sound is a block as wide as the text.
  */
+const BLOCKS = new Set(["page", "video", "audio"]);
+
 function ImageView(props: ReactNodeViewProps) {
   const context = useMarkdownContext();
   const src = String(props.node.attrs.src ?? "");
   const alt = String(props.node.attrs.alt ?? "");
-  const page = context.attachments.some((a) => a.ref === src && isHtml(a));
+  const held = context.attachments.find((a) => a.ref === src);
+  const block = held !== undefined && BLOCKS.has(`${kindOfAttachment(held)}`);
   return (
     <NodeViewWrapper
       as="span"
       contentEditable={false}
-      data-page-embed={page || undefined}
-      className={page ? "block" : "inline-block rounded-sm align-top"}
+      data-page-embed={block || undefined}
+      className={block ? "block" : "inline-block rounded-sm align-top"}
     >
       {src.startsWith("attachment:") ? (
         <AttachmentImage src={src} alt={alt} context={context} />

@@ -19,7 +19,7 @@ const SLOP = 8;
 /** Held longer, it is no tap: phones open a menu of their own then. */
 const TAP_MS = 500;
 /** A tap this soon after another, and this near, makes it a double tap. */
-export const AGAIN_MS = 280;
+const AGAIN_MS = 280;
 const AGAIN_PX = 40;
 /** Pulled past its end, a picture follows only a part of the way. */
 const LOOSE = 0.35;

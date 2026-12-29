@@ -75,6 +75,8 @@ describe("the Connect image's config merge", () => {
     expect(csp).toContain(
       "connect-src 'self' https://home.example wss://home.example https://renown.example wss://renown.example https://bucket.example",
     );
+    // Attached videos and sounds play from object URLs, and from nowhere else.
+    expect(csp).toContain("media-src 'self' blob:;");
     expect(csp).toContain("frame-ancestors 'none'");
   });
 });

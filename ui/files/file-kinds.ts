@@ -3,7 +3,7 @@
  * call a `.ts` file a video, and most source code nothing at all.
  */
 import type { Attachment } from "./attachment.js";
-import { extensionOf, isAudio } from "./files.js";
+import { extensionOf } from "./files.js";
 
 /** `old` are the Office formats from before 2007, which nothing here reads. */
 export type FileKind =
@@ -96,12 +96,6 @@ export function kindOf({ fileName, mimeType }: Named): FileKind | null {
   return BY_TYPE.find(([types]) => types.test(type))?.[1] ?? null;
 }
 
-export function inGallery(file: Named) {
-  const kind = kindOf(file);
-  // WebM and MP4 can carry sound alone.
-  return kind === "picture" || (kind === "video" && !isAudio(file.mimeType));
-}
-
 /** Larger files are only for downloading: a phone has no room for more. */
 const MOST_BYTES = 64 * 1024 * 1024;
 
@@ -110,22 +104,6 @@ export const canOpen = (file: Named & { sizeBytes: number }): boolean => {
   const kind = kindOf(file);
   return kind !== null && kind !== "old" && file.sizeBytes <= MOST_BYTES;
 };
-
-/** Up to this size a message shows the beginning of a text by itself. */
-const MOST_BY_ITSELF = 512 * 1024;
-
-/** Whether a message shows how a file begins, rather than a card. */
-export function showsInside(file: Named & { sizeBytes: number }): boolean {
-  const kind = kindOf(file);
-  return (
-    (kind === "markdown" ||
-      kind === "text" ||
-      kind === "table" ||
-      kind === "page") &&
-    file.sizeBytes > 0 &&
-    file.sizeBytes <= MOST_BY_ITSELF
-  );
-}
 
 const TYPES: Partial<Record<string, string>> = {
   svg: "image/svg+xml",

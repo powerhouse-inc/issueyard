@@ -15,14 +15,7 @@ import { type DocxLayout, readDocx } from "./docx.js";
 import { isTooMuch } from "./drawing.js";
 import type { Piece } from "./highlight.js";
 import { spreadJson } from "./json.js";
-import { languageOf, languageOfFile } from "./languages.js";
-import {
-  beginningOf,
-  hasCode,
-  type Markdown,
-  readMarkdown as treeOf,
-} from "./markdown.js";
-import { decodePage } from "./page.js";
+import { languageOfFile } from "./languages.js";
 import { readPptx, type Slides } from "./pptx.js";
 import { MOST, type Sheets } from "./sheet.js";
 import { decodeText, MOST_CHARS, tidyText } from "./text.js";
@@ -41,16 +34,7 @@ export type TextFile = {
   /** JSON from one long line, which got lines here. */
   spread: boolean;
 };
-/** A saved web page, as it is written. */
-export type WebPage = { is: "page"; html: string };
-export type Shown =
-  | Markdown
-  | TextFile
-  | Sheets
-  | DocxLayout
-  | Slides
-  | WebPage
-  | Archive;
+export type Shown = TextFile | Sheets | DocxLayout | Slides | Archive;
 /** It isn't what its name says, but something else that can be shown. */
 export type Other = { is: "other"; kind: FileKind };
 
@@ -59,13 +43,11 @@ export type Job = {
   name: string;
   /** `source` is a text exactly as it is written. */
   as:
-    | "markdown"
     | "text"
     | "table"
     | "word"
     | "sheets"
     | "slides"
-    | "page"
     | "archive"
     /** Only whether an SVG can be drawn: the browser does the rest. */
     | "drawing"
@@ -106,31 +88,6 @@ async function readText(
     cut: tidy.cut || (cut && spread === null),
     spread: spread !== null,
   };
-}
-
-async function readMarkdown(job: Job, text: string): Promise<Shown> {
-  const { most = MOST_CHARS } = job;
-  // Twice as much, as a block that begins within `most` is read to its end.
-  const enough = Math.min(MOST_CHARS, most * 2);
-  const tidy = beginningOf(
-    text.slice(0, MOST_CHARS).replace(/\r\n?/g, "\n"),
-    enough,
-  );
-  try {
-    const colours = hasCode(tidy) ? await import("./highlight.js") : null;
-    const markdown = treeOf(tidy, most, (code, language) =>
-      colours ? colours.highlight(code, languageOf(language)) : [code],
-    );
-    // Nothing but comments, or tags that mean nothing here.
-    if (markdown.blocks.length === 0)
-      return readText({ ...job, as: "source" }, text);
-    return { ...markdown, cut: markdown.cut || text.length > enough };
-  } catch (error) {
-    // Thousands of quotes in quotes: as a text it can still be read.
-    if (error instanceof RangeError)
-      return readText({ ...job, as: "source" }, text);
-    throw error;
-  }
 }
 
 const starts = (bytes: Uint8Array, ...with_: number[]) =>
@@ -181,13 +138,6 @@ export async function read(job: Job): Promise<Shown | Other> {
   if (as === "archive") {
     return (await openArchive(await bytesOf(file), name)).list;
   }
-  if (as === "page") {
-    const bytes = await bytesOf(file);
-    const kind = betterAs(bytes);
-    return kind
-      ? { is: "other", kind }
-      : { is: "page", html: decodePage(bytes) };
-  }
   // Four bytes are the most that a letter takes. A table goes to a row, and
   // JSON is only JSON when all of it is there.
   const whole = as === "table" || /\.(geo|web)?json$/i.test(name);
@@ -198,7 +148,6 @@ export async function read(job: Job): Promise<Shown | Other> {
   const text = decodeText(bytes);
   if (text.trim() === "")
     throw new Unreadable("There are only empty lines in this file.");
-  if (as === "markdown") return readMarkdown(job, text);
   if (as === "table") {
     const { most } = job;
     const sheet = readCsv(text, name, most ? { ...MOST, letters: most } : MOST);

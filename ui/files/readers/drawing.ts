@@ -9,7 +9,7 @@ import { parseXml, type XmlElement } from "./xml.js";
 export const MOST_SHAPES = 200_000;
 
 /** What counts of a part of a drawing, whoever parsed it. */
-export type Part<T> = {
+type Part<T> = {
   id: string | null;
   /** The parts it uses, by their ids. */
   uses: string[];
@@ -17,7 +17,7 @@ export type Part<T> = {
 };
 
 /** How many parts are drawn for `root`, each as often as it is used. */
-export function drawnBy<T>(root: T, read: (part: T) => Part<T>): number {
+function drawnBy<T>(root: T, read: (part: T) => Part<T>): number {
   const parts = new Map<T, Part<T>>();
   const named = new Map<string, T>();
   const all = [root];
@@ -53,7 +53,7 @@ export function drawnBy<T>(root: T, read: (part: T) => Part<T>): number {
 }
 
 /** The parts that an attribute names, as `#shape` or `url(#shape)`. */
-export function usedBy(name: string, value: string): string[] {
+function usedBy(name: string, value: string): string[] {
   if (/^(?:xlink:)?href$/i.test(name))
     return /^\s*#/.test(value) ? [value.trim().slice(1)] : [];
   return Array.from(
@@ -85,21 +85,5 @@ export function isTooMuch(svg: string): boolean {
     return drawnBy(parseXml(svg), read) > MOST_SHAPES;
   } catch {
     return false;
-  }
-}
-
-/** The SVG in a `data:` address, or null for anything else. */
-export function drawingIn(link: string): string | null {
-  const found = /^data:image\/svg\+xml([^,]*),/i.exec(link);
-  if (!found) return null;
-  const rest = link.slice(found[0].length);
-  try {
-    if (!/;\s*base64\s*$/i.test(found[1])) return decodeURIComponent(rest);
-    const bytes = Uint8Array.from(atob(rest.replace(/\s+/g, "")), (letter) =>
-      letter.charCodeAt(0),
-    );
-    return new TextDecoder().decode(bytes);
-  } catch {
-    return null;
   }
 }
