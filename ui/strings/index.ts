@@ -25,6 +25,7 @@ import { settingsStrings } from "./settings.js";
 import { switcher } from "./switcher.js";
 import { issueStrings } from "./issue.js";
 import { updateStrings } from "./update.js";
+import { uploadStrings } from "./uploads.js";
 import { views } from "./views.js";
 import { viewsActions } from "./views-actions.js";
 import { webhookStrings } from "./webhooks.js";
@@ -76,6 +77,7 @@ export const messages = {
   ...openInAppStrings,
   ...embeddedStrings,
   ...fileStrings,
+  ...uploadStrings,
 } as const;
 
 export const AREAS = {
@@ -108,6 +110,7 @@ export const AREAS = {
   openInApp: openInAppStrings,
   embedded: embeddedStrings,
   files: fileStrings,
+  uploads: uploadStrings,
 };
 
 export type MessageKey = keyof typeof messages;

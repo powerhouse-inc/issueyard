@@ -93,7 +93,7 @@ test.afterAll(async () => {
 
 // AC 05-16
 test(
-  "a pasted image is attached before its bytes upload, renders, and renders as removed once removed",
+  "a pasted image is attached once its bytes are up, renders, and renders as removed once removed",
   { tag: "@slow" },
   async () => {
     const key = await newIssue("Screenshot of the bug");
@@ -135,31 +135,37 @@ test(
       [...PNG],
     );
 
-    // The upload has started and is held: no byte has reached the Switchboard,
-    // and the issue already holds the ADD_ATTACHMENT. The description's
-    // Markdown links the image, which Markdown mode shows.
+    // The upload has started and is held: the box shows it, no byte has
+    // reached the Switchboard, and nobody sees an attachment yet.
     await expect.poll(() => uploads.length).toBe(1);
+    const tile = detail.locator("[data-upload='bug.png']");
+    await expect(tile).toHaveAttribute("data-status", "uploading");
+    expect(await operationTypes("Screenshot of the bug")).not.toContain(
+      "ADD_ATTACHMENT",
+    );
+
+    release();
+    const uploaded = await uploads[0].response();
+    expect(uploaded?.ok()).toBe(true);
+    const attachments = detail.getByRole("region", {
+      name: t("issue.section.attachments"),
+    });
+    await expect(
+      attachments.locator("[data-attachment='bug.png']"),
+    ).toBeVisible();
+    await expect(tile).toHaveCount(0);
     expect(await operationTypes("Screenshot of the bug")).toContain(
       "ADD_ATTACHMENT",
     );
+    await page.context().unroute("**/attachments/reservations/*");
+
+    // The description's Markdown links the image, which Markdown mode shows.
     const markdownMode = detail.getByRole("button", {
       name: t("editor.markdownMode"),
     });
     await markdownMode.click();
     await expect(editor).toHaveValue(/^!\[bug\.png\]\(attachment:\/\/v\d+:/);
     await markdownMode.click();
-    const attachments = detail.getByRole("region", {
-      name: t("issue.section.attachments"),
-    });
-    await expect(
-      attachments.locator("[data-attachment='bug.png']"),
-    ).toContainText(t("issue.attachment.uploading", { percent: 0 }));
-
-    release();
-    const uploaded = await uploads[0].response();
-    expect(uploaded?.ok()).toBe(true);
-    await expect(attachments).not.toContainText(/Uploading/);
-    await page.context().unroute("**/attachments/reservations/*");
 
     // Write mode renders the inserted image from the uploaded bytes. The
     // attachments section has a thumbnail with the same name, outside it.

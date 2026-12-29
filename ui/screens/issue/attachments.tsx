@@ -3,8 +3,6 @@ import {
   Copy,
   Download,
   Ellipsis,
-  LoaderCircle,
-  RotateCw,
   TextCursorInput,
   Trash2,
 } from "lucide-react";
@@ -37,7 +35,7 @@ import { useBytesOnce } from "../../files/view/use-file.js";
 import { ATTACHMENT_DRAG } from "../../lib/attachment-drag.js";
 import type { IssueState } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
-import { attachmentMarkdown, usePending } from "./attach.js";
+import { attachmentMarkdown } from "./attach.js";
 import { AttachmentViewer } from "./attachment-viewer.js";
 import type { MarkdownContext } from "./markdown.js";
 
@@ -60,7 +58,6 @@ export function AttachmentsSection(props: {
   onAddToDescription?: (markdown: string) => boolean;
 }) {
   const documentId = props.context.issueId;
-  const uploads = usePending();
   const once = useBytesOnce(documentId);
   const { download, question } = useDownload();
   const [removing, setRemoving] = useState<Attachment>();
@@ -79,7 +76,6 @@ export function AttachmentsSection(props: {
       </h2>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,12rem)]">
         {props.attachments.map((attachment, index) => {
-          const upload = uploads.get(attachment.id);
           const usedBy = props.usedBy?.(attachment);
           return (
             <li
@@ -129,13 +125,7 @@ export function AttachmentsSection(props: {
                 />
               </div>
               <span className="text-[11px] text-muted-foreground">
-                {upload?.stage === "uploading"
-                  ? t("issue.attachment.uploading", {
-                      percent: Math.round(upload.percent),
-                    })
-                  : upload?.stage === "failed"
-                    ? t("issue.attachment.failed")
-                    : formatBytes(attachment.sizeBytes)}
+                {formatBytes(attachment.sizeBytes)}
               </span>
               {usedBy && (
                 <span
@@ -144,27 +134,6 @@ export function AttachmentsSection(props: {
                 >
                   {t("plan.attachment.usedBy", { ref: usedBy })}
                 </span>
-              )}
-              {upload && (
-                <div className="flex gap-1">
-                  {upload.stage === "failed" && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-6"
-                      aria-label={t("issue.attachment.retry")}
-                      onClick={upload.retry}
-                    >
-                      <RotateCw aria-hidden />
-                    </Button>
-                  )}
-                  {upload.stage === "uploading" && (
-                    <LoaderCircle
-                      aria-hidden
-                      className="size-4 animate-spin text-muted-foreground"
-                    />
-                  )}
-                </div>
               )}
             </li>
           );

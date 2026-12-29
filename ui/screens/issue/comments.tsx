@@ -30,10 +30,10 @@ import { cn } from "../../lib/utils.js";
 import type { IssueState } from "../../lib/workspace.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
+import { CommentField, useCommentFiles } from "./comment-files.js";
 import { useIssueFocus } from "./focus.js";
 import {
   attachmentCandidates,
-  MentionTextarea,
   useMentionCandidates,
 } from "./mention-picker.js";
 import { personName } from "./properties.js";
@@ -254,6 +254,7 @@ function CommentView(props: {
           </p>
         ) : editing ? (
           <Composer
+            issueId={scope.issue.header.id}
             initial={comment.body}
             submitLabel={t("common.save")}
             onCancel={() => setEditing(false)}
@@ -287,6 +288,7 @@ function CommentView(props: {
         )}
         {replying && (
           <Composer
+            issueId={scope.issue.header.id}
             autoFocus
             submitLabel={t("issue.comment.reply")}
             onCancel={() => setReplying(false)}
@@ -430,6 +432,7 @@ function Reactions(props: {
 
 /** A comment's text box: ⌘Enter sends. */
 function Composer(props: {
+  issueId: string;
   initial?: string;
   autoFocus?: boolean;
   submitLabel: string;
@@ -438,21 +441,23 @@ function Composer(props: {
 }) {
   const [body, setBody] = useState(props.initial ?? "");
   const candidates = useMentionCandidates();
+  const files = useCommentFiles({
+    issueId: props.issueId,
+    value: body,
+    onText: setBody,
+  });
+  const canSend = body.trim() !== "" && !files.isBusy;
   const send = () => {
-    if (!body.trim()) return;
+    if (!canSend) return;
     void props.onSubmit(body).then(() => setBody(""));
   };
   return (
     <div className="flex flex-col gap-2">
-      <MentionTextarea
+      <CommentField
+        files={files}
         autoFocus={props.autoFocus}
-        aria-label={t("issue.comment.label")}
-        placeholder={t("issue.comment.placeholder")}
-        value={body}
-        maxLength={20_000}
         candidates={candidates}
-        className="field-sizing-content min-h-16 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        onText={setBody}
+        className="min-h-16"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -467,7 +472,7 @@ function Composer(props: {
             {t("common.cancel")}
           </Button>
         )}
-        <Button size="sm" disabled={!body.trim()} onClick={send}>
+        <Button size="sm" disabled={!canSend} onClick={send}>
           {props.submitLabel}
         </Button>
       </div>
@@ -502,9 +507,11 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
       // Without storage the draft lasts as long as the page.
     }
   };
+  const files = useCommentFiles({ issueId, value: body, onText: keep });
   if (!permissions(scope).comment) return null;
+  const canSend = body.trim() !== "" && !files.isBusy;
   const send = () => {
-    if (!body.trim()) return;
+    if (!canSend) return;
     void edit
       .edit(
         Issue.actions.addComment({ id: newId(), body, internal, at: at() }),
@@ -514,14 +521,10 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
   };
   return (
     <div className="flex flex-col gap-2">
-      <MentionTextarea
-        aria-label={t("issue.comment.label")}
-        placeholder={t("issue.comment.placeholder")}
-        value={body}
-        maxLength={20_000}
+      <CommentField
+        files={files}
         candidates={candidates}
-        className="field-sizing-content min-h-20 w-full resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        onText={keep}
+        className="min-h-20"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -545,7 +548,7 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
         <Button
           size="sm"
           className="ms-auto"
-          disabled={!body.trim()}
+          disabled={!canSend}
           onClick={send}
         >
           {t("issue.comment.send")}

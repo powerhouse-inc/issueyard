@@ -4,13 +4,7 @@ import {
   useDefaultDrivesUrl,
 } from "@powerhousedao/reactor-browser";
 import { Issue } from "document-models/issue";
-import {
-  createContext,
-  useContext,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
-import { toast } from "sonner";
+import { createContext, useContext, type ReactNode } from "react";
 import { useAccount } from "../../lib/account.js";
 import { at, newId } from "../../lib/dispatch.js";
 import { localSwitchboardOrigin } from "../../lib/first-run.js";
@@ -21,11 +15,9 @@ import {
 import { assertWritable } from "../../lib/reactor.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import type { IssueAction } from "../../lib/workspace.js";
-import { t } from "../../strings/index.js";
+import { isMedia, kindOfAttachment } from "../../files/view/attachment.js";
 import { isHtml } from "./html-preview.js";
-
-export const IMAGE_MAX = 10 * 1024 * 1024;
-export const FILE_MAX = 50 * 1024 * 1024;
+import { addUploads } from "./uploads.js";
 
 type Ref = `attachment://v${number}:${string}`;
 export type Prepared = {
@@ -33,7 +25,10 @@ export type Prepared = {
   sizeBytes: number;
   mimeType: string;
   name: string;
-  upload: (onProgress: (percent: number) => void) => Promise<void>;
+  upload: (
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ) => Promise<void>;
 };
 
 /** Hashing and uploading (docs, "Upload and show attachments"); tests use a fake. */
@@ -57,10 +52,10 @@ const reactorService = (available: boolean): AttachmentService => ({
       sizeBytes: prepared.sizeBytes,
       mimeType: prepared.options.mimeType,
       name: file.name,
-      upload: async (onProgress) => {
+      upload: async (onProgress, signal) => {
         assertWritable();
         await client.upload(
-          { preprocessed: prepared },
+          { preprocessed: prepared, signal },
           {
             onProgress: (p) =>
               onProgress(
@@ -106,54 +101,25 @@ export function useAttachmentService(): AttachmentService {
   return provided ?? reactorService(available);
 }
 
-type Pending = {
-  stage: "uploading" | "failed";
-  percent: number;
-  retry: () => void;
-};
-let pending = new Map<string, Pending>();
-const listeners = new Set<() => void>();
-const setPending = (id: string, value: Pending | undefined) => {
-  pending = new Map(pending);
-  if (value) pending.set(id, value);
-  else pending.delete(id);
-  for (const l of listeners) l();
-};
-/** The uploads under way, by attachment id. */
-export const usePending = () =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => pending,
-  );
-
 /**
- * Markdown for an attachment (05 "Attachments"): the embed form for an image
- * or an HTML page, a link for anything else.
+ * Markdown for an attachment (05 "Attachments"): the embed form for what a
+ * text shows in place (pictures, videos, sounds, HTML pages), else a link.
  */
 export const attachmentMarkdown = (
   name: string,
   ref: string,
   mimeType: string,
 ) =>
-  mimeType.startsWith("image/") || isHtml({ name, mimeType })
+  isMedia(kindOfAttachment({ ref, name, mimeType })) ||
+  isHtml({ name, mimeType })
     ? `![${name}](${ref})`
     : `[${name}](${ref})`;
 
-/** The file's size check before any operation (05: limits are enforced twice). */
-export function sizeProblem(sizeBytes: number, mimeType: string) {
-  if (sizeBytes === 0) return "ATTACHMENT_EMPTY";
-  if (sizeBytes > (mimeType.startsWith("image/") ? IMAGE_MAX : FILE_MAX))
-    return "ATTACHMENT_TOO_LARGE";
-  return null;
-}
-
 /**
- * Attaches files in the documented order: hash, then ADD_ATTACHMENT, then
- * the upload, because bytes no operation references are served to no one.
- * Returns the Markdown of each attached file.
+ * Attaches files to a document (uploads.ts): made smaller, uploaded, and
+ * only then ADD_ATTACHMENT, so an attachment always has its bytes. Resolves
+ * with the Markdown of what was attached once that is done, which takes
+ * minutes for a video; a file that was removed has none.
  */
 export async function attachFiles(
   files: File[],
@@ -161,49 +127,23 @@ export async function attachFiles(
     documentId: string;
     service: AttachmentService;
     dispatch: (action: IssueAction) => Promise<void>;
+    /** The field that shows them on their way, instead of the issue's box. */
+    place?: string;
+    /** How many the issue holds already. */
+    held?: number;
   },
 ): Promise<string[]> {
-  const snippets: string[] = [];
-  for (const file of files) {
-    const prepared = await options.service.prepare(file, options.documentId);
-    const problem = sizeProblem(prepared.sizeBytes, prepared.mimeType);
-    if (problem) {
-      toast.error(
-        t(
-          problem === "ATTACHMENT_EMPTY"
-            ? "issue.attachment.empty"
-            : "issue.attachment.tooLarge",
-          { name: file.name },
+  const { dispatch, ...rest } = options;
+  const attached = await Promise.all(
+    addUploads(files, {
+      ...rest,
+      attach: (file) =>
+        dispatch(
+          Issue.actions.addAttachment({ id: newId(), ...file, at: at() }),
         ),
-      );
-      continue;
-    }
-    const id = newId();
-    await options.dispatch(
-      Issue.actions.addAttachment({
-        id,
-        ref: prepared.ref,
-        name: prepared.name,
-        mimeType: prepared.mimeType,
-        sizeBytes: prepared.sizeBytes,
-        at: at(),
-      }),
-    );
-    snippets.push(
-      attachmentMarkdown(prepared.name, prepared.ref, prepared.mimeType),
-    );
-    const run = () => {
-      setPending(id, { stage: "uploading", percent: 0, retry: run });
-      prepared
-        .upload((percent) =>
-          setPending(id, { stage: "uploading", percent, retry: run }),
-        )
-        .then(
-          () => setPending(id, undefined),
-          () => setPending(id, { stage: "failed", percent: 0, retry: run }),
-        );
-    };
-    run();
-  }
-  return snippets;
+    }),
+  );
+  return attached.flatMap((file) =>
+    file ? [attachmentMarkdown(file.name, file.ref, file.mimeType)] : [],
+  );
 }

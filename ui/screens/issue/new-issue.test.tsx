@@ -33,11 +33,18 @@ import { CreateProjectHost } from "../project/create-project-host.js";
 import { FakeIndexApi } from "../testing/fake-index-api.js";
 import { t } from "../../strings/index.js";
 import { ALICE, BOT, project, issue, workspace } from "../testing/documents.js";
+import { heldAttachments } from "../testing/held-attachments.js";
 import { renderIssue } from "../testing/issue-harness.js";
 import type { AttachmentService } from "./attach.js";
 import { NewIssueDialog } from "./new-issue-dialog.js";
+import { resetUploads } from "./uploads.js";
 import { CreatedToast } from "./new-issue-host.js";
 import type { IssueWriter } from "./writer.js";
+
+vi.mock("../../files/smaller/client.js", () => ({
+  makeSmaller: ({ file }: { file: File }) =>
+    Promise.resolve({ as: "ready", file, sizes: ["small", "original"] }),
+}));
 
 beforeAll(() => {
   Object.defineProperty(Element.prototype, "scrollIntoView", {
@@ -47,13 +54,16 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  resetUploads();
   localStorage.clear();
 });
 
 const AT = "2026-12-01T10:00:00.000Z";
 
-function setup() {
-  const ws = workspace({ members: [{ address: ALICE, handle: "alice" }] });
+const acme = () =>
+  workspace({ members: [{ address: ALICE, handle: "alice" }] });
+
+function setup(ws = acme()) {
   const iy = project({ key: "IY" });
   const others = [
     issue({ projectId: iy.header.id, sortKey: "a0" }),
@@ -71,22 +81,7 @@ function setup() {
     execute: () => Promise.resolve(),
     moveNode: () => Promise.resolve(),
   };
-  const service: AttachmentService = {
-    available: true,
-    prepare: (file) => {
-      log.push(`hash ${file.name}`);
-      return Promise.resolve({
-        ref: `attachment://v1:${file.name}`,
-        sizeBytes: file.size,
-        mimeType: file.type,
-        name: file.name,
-        upload: () => {
-          log.push(`upload ${file.name}`);
-          return Promise.resolve();
-        },
-      });
-    },
-  };
+  const up = heldAttachments();
   const onCreated = vi.fn();
   const onOpenIssue = vi.fn();
   const view = (
@@ -102,13 +97,13 @@ function setup() {
       me={ALICE}
       role="owner"
       writer={writer}
-      service={service}
+      service={up.service}
       onCreated={onCreated}
       onOpenIssue={onOpenIssue}
     />
   );
   const result = render(<TooltipProvider>{view}</TooltipProvider>);
-  return { log, created, onCreated, onOpenIssue, others, result };
+  return { up, log, created, onCreated, onOpenIssue, others, result };
 }
 
 const drop = (file: File) =>
@@ -141,34 +136,95 @@ describe("the new-issue dialog", () => {
     expect(input.sortKey < "Zz" && input.sortKey < "a0").toBe(true);
   });
 
+  const file = (name: string) => new File(["x"], name, { type: "image/png" });
+  const create = () =>
+    userEvent.type(
+      screen.getByLabelText(t("issue.title")),
+      "With files{Enter}",
+    );
+  const type = (action: IssueAction) => action.type;
+
   // AC 05-28
-  it("uploads nothing for a file dropped and then discarded, and creates INIT_ISSUE, then ADD_ATTACHMENT, then uploads", async () => {
-    const first = setup();
-    drop(new File(["x"], "draft.png", { type: "image/png" }));
-    await screen.findByText("draft.png");
+  it("uploads files while the issue is written, and creates it with them once all are up", async () => {
+    const { up, log, created } = setup();
+    drop(file("a.png"));
+    drop(file("b.png"));
+    await waitFor(() => expect(up.names()).toEqual(["a.png", "b.png"]));
+    await create();
+    const waiting = screen.getByRole<HTMLButtonElement>("button", {
+      name: t("uploads.wait.button", { count: 2 }),
+    });
+    expect(waiting.disabled).toBe(true);
+    expect(screen.getByText(t("uploads.wait.create"))).toBeTruthy();
+    act(() => up.finish("a.png"));
+    await screen.findByRole("button", {
+      name: t("uploads.wait.button", { count: 1 }),
+    });
+    expect(log).toEqual([]);
+
+    act(() => up.finish("b.png"));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].map(type)).toEqual([
+      "INIT_ISSUE",
+      "ADD_ATTACHMENT",
+      "ADD_ATTACHMENT",
+    ]);
+    expect(created[0][1].input).toMatchObject({
+      ref: "attachment://v1:a.png",
+      name: "a.png",
+      sizeBytes: 1,
+    });
+  });
+
+  it("doesn't create it without a file that failed, until that was tried again or removed", async () => {
+    const { up, created } = setup();
+    drop(file("a.png"));
+    drop(file("b.png"));
+    await waitFor(() => expect(up.names()).toEqual(["a.png", "b.png"]));
+    await create();
+    act(() => {
+      up.fail("a.png");
+      up.fail("b.png");
+    });
+    expect(
+      await screen.findByText(t("uploads.wait.failed", { count: 2 })),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: t("uploads.again.name", { name: "a.png" }),
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: t("uploads.remove", { name: "b.png" }),
+      }),
+    );
+    await waitFor(() => expect(up.names()).toEqual(["a.png"]));
+    act(() => up.finish("a.png"));
+    // It was held back: someone has to ask for it again.
+    const button = await screen.findByRole("button", {
+      name: t("issue.new.create"),
+    });
+    expect(created).toEqual([]);
+    await userEvent.click(button);
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0].map(type)).toEqual(["INIT_ISSUE", "ADD_ATTACHMENT"]);
+  });
+
+  it("keeps the files with the draft when it is closed, and lets go of them when that is discarded", async () => {
+    const ws = acme();
+    const first = setup(ws);
+    drop(file("a.png"));
+    await waitFor(() => expect(first.up.names()).toEqual(["a.png"]));
+    first.result.unmount();
+    setup(ws);
+    expect(await screen.findByText("a.png")).toBeTruthy();
+    expect(screen.queryByText(/Files lost on reload/)).toBeNull();
     await userEvent.click(
       screen.getByRole("button", { name: t("issue.new.discard") }),
     );
-    expect(first.log.filter((l) => l.startsWith("upload"))).toEqual([]);
-    first.result.unmount();
-
-    const second = setup();
-    drop(new File(["y"], "screen.png", { type: "image/png" }));
-    await screen.findByText("screen.png");
-    await userEvent.type(
-      screen.getByLabelText(t("issue.title")),
-      "With a file{Enter}",
-    );
-    await waitFor(() => expect(second.log).toContain("upload screen.png"));
-    expect(second.created[0].map((a) => a.type)).toEqual([
-      "INIT_ISSUE",
-      "ADD_ATTACHMENT",
-    ]);
-    expect(second.log).toEqual([
-      "hash screen.png",
-      "create",
-      "upload screen.png",
-    ]);
+    expect(screen.queryByText("a.png")).toBeNull();
+    expect(first.up.names()).toEqual([]);
   });
 });
 

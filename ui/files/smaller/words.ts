@@ -1,7 +1,7 @@
 /** What the worker says to people. */
 import type { Lowered, TooLarge } from "./types.js";
 
-/** As lib/files.ts writes it, which the worker can't load: it is the chat's. */
+/** As files.ts writes it, which the worker can't load. */
 export function bytesOf(bytes: number): string {
   const mb = bytes / 1024 / 1024;
   if (mb < 0.95) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -42,7 +42,7 @@ export function helpWith(
   if (made && fits && duration && fits < duration)
     parts.push(`About ${partOf(fits, duration)} would fit.`);
   parts.push(
-    `Whoever runs this server can allow more than ${bytesOf(limit)} (POWER_CHAT_MAX_FILE_MB).`,
+    `Keep a file of more than ${bytesOf(limit)} elsewhere, and add a link to it.`,
   );
   return parts.join(" ");
 }

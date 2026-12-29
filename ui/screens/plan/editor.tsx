@@ -8,6 +8,8 @@ import {
   useState,
   type Ref,
 } from "react";
+import { toast } from "sonner";
+import { placeInText } from "../../components/markdown-editor/late-text.js";
 import { MarkdownField } from "../../components/markdown-editor/markdown-field.js";
 import { Button } from "../../components/ui/button.js";
 import { systemClock, type Clock } from "../../lib/clock.js";
@@ -32,6 +34,8 @@ type Base = { revision: number; revisionId: string };
 export type PlanEditorHandle = {
   /** Saves pending text; resolves to the revision the saved text is, or null on a conflict. */
   flush(): Promise<Base | null>;
+  /** Adds the Markdown of a file as a paragraph at the end, and saves it like typed text. */
+  append(markdown: string, name: string): void;
 };
 
 /**
@@ -121,13 +125,6 @@ export function PlanBodyEditor(props: {
     [clock, dispatch, mark, planId],
   );
 
-  useImperativeHandle(props.handle, () => ({
-    async flush() {
-      await save();
-      return conflicted.current ? null : { ...track.current.base };
-    },
-  }));
-
   // A content change from elsewhere: replace clean text, or ask over unsaved text.
   useEffect(() => {
     const current = track.current;
@@ -157,6 +154,18 @@ export function PlanBodyEditor(props: {
     timer.current?.();
     timer.current = clock.after(AUTOSAVE_MS, () => void save());
   };
+
+  useImperativeHandle(props.handle, () => ({
+    async flush() {
+      await save();
+      return conflicted.current ? null : { ...track.current.base };
+    },
+    append(markdown, name) {
+      const { text: next } = placeInText(latest.current, null, markdown);
+      if (next.length > BODY_MAX) toast.error(t("uploads.textFull", { name }));
+      else schedule(next);
+    },
+  }));
 
   useEffect(() => {
     const hidden = () => {

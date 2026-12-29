@@ -27,15 +27,18 @@ import {
   workspace,
 } from "../testing/documents.js";
 import { FakeIndexApi } from "../testing/fake-index-api.js";
+import { heldAttachments } from "../testing/held-attachments.js";
 import { plan, renderPlan } from "../testing/plan-harness.js";
 import { renderIssue } from "../testing/issue-harness.js";
 import { journal } from "../issue/journal.js";
+import { resetUploads } from "../issue/uploads.js";
 import type { PlanAction } from "./editor.js";
 
 pinClock();
 afterEach(() => {
   cleanup();
   journal.reset();
+  resetUploads();
 });
 
 const AGENT_KEY = "did:key:agent";
@@ -519,5 +522,51 @@ describe("plans on the issue", () => {
     );
     const edited = await screen.findByText(/edited IY-42\/P1/);
     expect(edited.closest("p")?.textContent).toMatch(/^Bob edited IY-42\/P1/);
+  });
+});
+
+describe("files in a plan", () => {
+  const drop = (target: Element, name: string) => {
+    const files = [new File(["x"], name, { type: "text/plain" })];
+    fireEvent.drop(target, { dataTransfer: { files, types: ["Files"] } });
+  };
+  const box = () => document.querySelector("[data-slot=attachment-box]");
+
+  function open() {
+    const { ws, iy, tk } = world();
+    const up = heldAttachments();
+    const h = renderPlan({
+      plan: plan(tk.header.id, { number: 1, body: "First." }),
+      issue: tk,
+      project: iy,
+      workspace: ws,
+      service: up.service,
+    });
+    return { ...h, up };
+  }
+
+  it("are attached to the issue once they are up, go into the text, and editing ends only then", async () => {
+    const h = open();
+    await userEvent.click(
+      await screen.findByRole("button", { name: t("plan.edit") }),
+    );
+    drop(box()!, "a.txt");
+    await waitFor(() => expect(h.up.names()).toEqual(["a.txt"]));
+    await userEvent.click(screen.getByRole("button", { name: t("plan.done") }));
+    expect(screen.getByText(t("uploads.wait.plan"))).toBeTruthy();
+    expect(h.toIssue).toEqual([]);
+
+    h.up.finish("a.txt");
+    await screen.findByRole("button", { name: t("plan.edit") });
+    expect(h.toIssue.map((action) => action.type)).toEqual(["ADD_ATTACHMENT"]);
+    expect(h.plan().state.global.body).toBe(
+      "First.\n\n[a.txt](attachment://v1:a.txt)",
+    );
+  });
+
+  it("can be added only while it is edited", async () => {
+    open();
+    await screen.findByRole("button", { name: t("plan.edit") });
+    expect(box()).toBeNull();
   });
 });

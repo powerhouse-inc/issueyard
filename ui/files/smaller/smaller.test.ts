@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { reached as reachedFrom } from "../../screens/testing/reached.js";
 import { createMaker } from "./client.js";
 import type { Job, Outcome, Said } from "./types.js";
 import { work } from "./worker.js";
@@ -218,42 +218,25 @@ describe("the page", () => {
   });
 });
 
-/** What a module loads: at once, or also what it may load later. */
-function reached(
-  start: string,
-  later: boolean,
-): { files: Set<string>; packages: Set<string> } {
-  const files = new Set<string>();
-  const packages = new Set<string>();
-  const visit = (file: string) => {
-    if (files.has(file)) return;
-    files.add(file);
-    const code = readFileSync(file, "utf-8");
-    const names = [
-      ...code.matchAll(
-        /^(?:import|export)\s(?!type\b)[^;]*?from\s*"([^"]+)"/gm,
-      ),
-      ...(later ? code.matchAll(/(?<!`)\bimport\("([^"]+)"\)/g) : []),
-    ].map(([, name]) => name);
-    for (const name of names) {
-      if (!name.startsWith(".")) {
-        packages.add(name);
-        continue;
-      }
-      const base = new URL(name.replace(/\.js$/, ""), `file://${file}`)
-        .pathname;
-      const path = [`${base}.ts`, `${base}.tsx`].find((each) =>
-        existsSync(each),
-      );
-      if (path) visit(path);
-    }
-  };
-  visit(new URL(start, import.meta.url).pathname);
-  return { files, packages };
-}
-
 describe("what loads when", () => {
   const isOurs = (file: string) => /\/smaller\/(?!types)/.test(file);
+  const reached = (start: string, later: boolean) =>
+    reachedFrom(new URL(start, import.meta.url).pathname, later);
+
+  it("loads nothing of it with the app, only once somebody adds a file", () => {
+    const app = "../../../editors/workspace-app/editor.tsx";
+    const files = [...reached(app, false).files];
+    const uploads = "../../screens/issue/uploads.ts";
+    // The issue page is part of what loads at first, or this says nothing.
+    expect(files.some((file) => file.endsWith("/issue-detail.tsx"))).toBe(true);
+    expect(files.filter(isOurs)).toEqual([]);
+    expect([...reached(uploads, false).files].filter(isOurs)).toEqual([]);
+    expect(
+      [...reached(uploads, true).files].filter((file) =>
+        file.endsWith("/smaller/client.ts"),
+      ),
+    ).toHaveLength(1);
+  });
 
   it("shares no module between what the worker loads at once and later", () => {
     // It would be a part of its own, which Firefox doesn't load in a worker.
