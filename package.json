@@ -6,7 +6,8 @@
     "packages/*"
   ],
   "files": [
-    "/dist"
+    "/dist",
+    "/THIRD_PARTY_LICENSES.txt"
   ],
   "type": "module",
   "sideEffects": false,
