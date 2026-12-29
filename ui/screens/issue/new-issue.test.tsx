@@ -22,6 +22,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../components/ui/tooltip.js";
 import { IndexApiProvider } from "../../lib/use-index-api.js";
 import { WorkspaceProvider } from "../../lib/workspace-context.js";
+import { issueKey } from "../../lib/workspace.js";
 import type {
   ProjectDocument,
   Role,
@@ -87,6 +88,7 @@ function setup() {
     },
   };
   const onCreated = vi.fn();
+  const onOpenIssue = vi.fn();
   const view = (
     <NewIssueDialog
       open
@@ -102,10 +104,11 @@ function setup() {
       writer={writer}
       service={service}
       onCreated={onCreated}
+      onOpenIssue={onOpenIssue}
     />
   );
   const result = render(<TooltipProvider>{view}</TooltipProvider>);
-  return { log, created, onCreated, result };
+  return { log, created, onCreated, onOpenIssue, others, result };
 }
 
 const drop = (file: File) =>
@@ -166,6 +169,54 @@ describe("the new-issue dialog", () => {
       "create",
       "upload screen.png",
     ]);
+  });
+});
+
+describe("an issue that is already there", () => {
+  const type = (title: string) =>
+    userEvent.type(screen.getByLabelText(t("issue.title")), title);
+
+  it("is named under the title while it is typed, and opens", async () => {
+    const { onOpenIssue, others } = setup();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(t("issue.title")),
+    );
+    await type("Something else");
+    expect(screen.queryByText(t("issue.new.similar"))).toBeNull();
+    await type("{Control>}a{/Control}Login redirects need fixing");
+    expect(await screen.findByText(t("issue.new.similar"))).toBeTruthy();
+    expect(
+      screen.getByText(t("issue.new.similar.more", { count: 1 })),
+    ).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Open .*Fix login redirect$/ }),
+    );
+    expect(onOpenIssue).toHaveBeenCalledWith(
+      issueKey("IY", null, others[0].header.id),
+    );
+  });
+
+  it("can be related to the new one instead, and let go again", async () => {
+    const { created, onCreated, others } = setup();
+    await type("Fix the login redirect");
+    const relate = () =>
+      screen.getByRole("button", {
+        name: t("issue.new.similar.relateTo", {
+          key: issueKey("IY", null, others[0].header.id),
+        }),
+      });
+    await waitFor(relate);
+    await userEvent.click(relate());
+    await userEvent.click(
+      screen.getByRole("button", { name: t("issue.new.unrelate") }),
+    );
+    await userEvent.click(relate());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(created[0][1]).toMatchObject({
+      type: "ADD_RELATION",
+      input: { kind: "RELATES", targetIssueId: others[0].header.id },
+    });
   });
 });
 

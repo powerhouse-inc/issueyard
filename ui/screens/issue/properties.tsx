@@ -1,6 +1,4 @@
 import { crossesClosedLine, useGitHubStateConfirm } from "./github-state.js";
-import { useDispatch } from "../../lib/reactor.js";
-import { Project } from "document-models/project";
 import { Issue } from "document-models/issue";
 import {
   CalendarDays,
@@ -22,11 +20,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover.js";
-import { at, dispatchAsync, newId, type Dispatch } from "../../lib/dispatch.js";
+import { at } from "../../lib/dispatch.js";
 import type { Priority } from "../../lib/index-api.js";
 import { isClosed, orderedStatuses, shownStatus } from "../../lib/statuses.js";
 import { cn } from "../../lib/utils.js";
-import type { ProjectAction, IssueDocument } from "../../lib/workspace.js";
+import type { IssueDocument } from "../../lib/workspace.js";
 import { shortAddress } from "../../lib/short-address.js";
 import { isAddressHandle } from "../../../document-models/shared/handles.js";
 import { webhookOf } from "../../../document-models/shared/webhook-label.js";
@@ -38,6 +36,7 @@ import {
 } from "../../strings/index.js";
 import { DATE_SHORTCUTS, dateShortcuts, dueState } from "./dates.js";
 import { Picker, issueItems, memberItems, type PickerItem } from "./picker.js";
+import { LabelDot, LabelPicker } from "./label-picker.js";
 import type { Operation } from "./activity.js";
 import type { useIssueEdit } from "./scope.js";
 import { keyOf, permissions, type IssueScope } from "./scope.js";
@@ -397,64 +396,22 @@ export function LabelsControl(props: {
 }) {
   const { scope, edit, layout } = props;
   const can = permissions(scope);
-  const project = scope.project;
-  const [, dispatchProject] = useDispatch(project);
-  const p = project?.state.global;
   const labelIds = scope.issue.state.global.labelIds;
-  const known = (p?.labels ?? []).filter((l) => labelIds.includes(l.id));
-  const items: PickerItem[] = (p?.labels ?? []).map((label) => ({
-    value: label.id,
-    label: label.name,
-    group:
-      p?.labelGroups.find((g) => g.id === label.groupId)?.name ??
-      t("issue.labels.ungrouped"),
-    icon: (
-      <span
-        aria-hidden
-        className="iy-label-dot size-1.5 rounded-full"
-        style={{ backgroundColor: label.color }}
-      />
-    ),
-  }));
-  items.sort(
-    (a, b) =>
-      (a.group === t("issue.labels.ungrouped") ? 1 : 0) -
-      (b.group === t("issue.labels.ungrouped") ? 1 : 0),
+  const known = (scope.project?.state.global.labels ?? []).filter((l) =>
+    labelIds.includes(l.id),
   );
-  const createLabel = async (name: string) => {
-    const id = newId();
-    await dispatchAsync(
-      dispatchProject as Dispatch<ProjectAction>,
-      Project.actions.createLabel({ id, name, color: "#6b7280", at: at() }),
-    );
-    await edit.edit(Issue.actions.addLabel({ labelId: id, at: at() }));
-  };
   return (
     <Row layout={layout} label={t("issue.property.labels")}>
-      <Picker
-        label={t("issue.property.labels")}
-        multiple
-        items={items}
+      <LabelPicker
+        project={scope.project}
         selected={labelIds}
         disabled={!can.edit}
+        canCreate={can.admin}
         onPick={(labelId) =>
           void edit.edit(
             labelIds.includes(labelId)
               ? Issue.actions.removeLabel({ labelId, at: at() })
               : Issue.actions.addLabel({ labelId, at: at() }),
-          )
-        }
-        onEmpty={(search) =>
-          search.trim() && can.admin ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void createLabel(search.trim())}
-            >
-              {t("issue.labels.create", { name: search.trim() })}
-            </Button>
-          ) : (
-            t(can.admin ? "issue.picker.empty" : "issue.labels.askAdmin")
           )
         }
         trigger={
@@ -477,11 +434,7 @@ export function LabelsControl(props: {
                   title={label.name}
                   className="inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap"
                 >
-                  <span
-                    aria-hidden
-                    className="iy-label-dot size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: label.color }}
-                  />
+                  <LabelDot color={label.color} />
                   <span className="truncate">{label.name}</span>
                 </span>
               ))

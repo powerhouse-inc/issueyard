@@ -180,6 +180,7 @@ export function NewIssueHost(props: { children: ReactNode }) {
           role={data.role}
           writer={writer}
           service={service}
+          onOpenIssue={openIssue}
           onCreated={(created) =>
             toast.custom(
               () => <CreatedToast id={created.id} onOpen={openIssue} />,

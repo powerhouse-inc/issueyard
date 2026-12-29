@@ -23,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover.js";
+import { matchWords } from "../../lib/match-words.js";
 import { cn } from "../../lib/utils.js";
 import type { MessageKey } from "../../strings/index.js";
 import { t } from "../../strings/index.js";
@@ -159,7 +160,7 @@ function ValueList(props: {
         }))
       : valueOptions(props.field, view.data, view.scope);
   return (
-    <Command>
+    <Command filter={matchWords}>
       <CommandInput
         placeholder={t("views.filter.searchValues", {
           field: fieldLabel(props.field),
@@ -176,6 +177,7 @@ function ValueList(props: {
               <CommandItem
                 key={String(option.value)}
                 value={`${option.label} ${String(option.value)}`}
+                keywords={[option.label]}
                 onSelect={() => props.onPick(option.value)}
               >
                 <Check

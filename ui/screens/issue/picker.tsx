@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { memberLabel } from "../../../document-models/shared/handles.js";
 import { PersonPicture } from "../../components/person-picture.js";
@@ -15,6 +15,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover.js";
+import { matchWords } from "../../lib/match-words.js";
 import { cn } from "../../lib/utils.js";
 import type { IssueDocument, MemberProfile } from "../../lib/workspace.js";
 import { t } from "../../strings/index.js";
@@ -42,13 +43,24 @@ export function Picker(props: {
   multiple?: boolean;
   disabled?: boolean;
   onPick: (value: string) => void;
-  /** Shown when the search matches nothing, with the search text. */
+  /** Shown when there is nothing to pick, with the search text. */
   onEmpty?: (search: string) => ReactNode;
+  /** Offers what was typed as a new item, unless one has that name. */
+  create?: {
+    label: (name: string) => string;
+    onCreate: (name: string) => void;
+  };
   footer?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const groups = [...new Set(props.items.map((i) => i.group ?? ""))];
+  const typed = search.trim();
+  const create =
+    typed &&
+    !props.items.some((i) => i.label.toLowerCase() === typed.toLowerCase())
+      ? props.create
+      : undefined;
   if (props.disabled) return <>{props.trigger}</>;
   return (
     <Popover
@@ -60,7 +72,7 @@ export function Picker(props: {
     >
       <PopoverTrigger asChild>{props.trigger}</PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-0">
-        <Command label={props.label}>
+        <Command label={props.label} filter={matchWords}>
           <CommandInput
             placeholder={t("issue.picker.search")}
             aria-label={props.label}
@@ -68,9 +80,11 @@ export function Picker(props: {
             onValueChange={setSearch}
           />
           <CommandList>
-            <CommandEmpty>
-              {props.onEmpty?.(search) ?? t("issue.picker.empty")}
-            </CommandEmpty>
+            {!create && (
+              <CommandEmpty>
+                {props.onEmpty?.(search) ?? t("issue.picker.empty")}
+              </CommandEmpty>
+            )}
             {groups.map((group) => (
               <CommandGroup key={group} heading={group || undefined}>
                 {props.items
@@ -81,7 +95,7 @@ export function Picker(props: {
                       <CommandItem
                         key={item.value}
                         value={`${item.label} ${item.value}`}
-                        keywords={item.keywords}
+                        keywords={[item.label, ...(item.keywords ?? [])]}
                         disabled={item.disabled}
                         aria-selected={undefined}
                         data-checked={on || undefined}
@@ -104,6 +118,22 @@ export function Picker(props: {
                   })}
               </CommandGroup>
             ))}
+            {create && (
+              <CommandGroup forceMount>
+                <CommandItem
+                  forceMount
+                  value={`create ${typed}`}
+                  onSelect={() => {
+                    create.onCreate(typed);
+                    setSearch("");
+                    if (!props.multiple) setOpen(false);
+                  }}
+                >
+                  <Plus aria-hidden />
+                  <span className="flex-1 truncate">{create.label(typed)}</span>
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
           {props.footer}
         </Command>

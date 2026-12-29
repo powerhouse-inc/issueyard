@@ -52,8 +52,10 @@ import {
   type AttachmentService,
   type Prepared,
 } from "./attachments.js";
+import { LabelPicker } from "./label-picker.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
 import { PRIORITIES, PRIORITY_LABEL } from "./properties.js";
+import { SimilarHint } from "./similar-hint.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
 import type { IssueWriter } from "./writer.js";
 
@@ -136,6 +138,8 @@ export function NewIssueDialog(props: {
   writer: IssueWriter | undefined;
   service: AttachmentService;
   onCreated: (created: CreatedIssue) => void;
+  /** Leaves the dialog for an issue; the draft stays. */
+  onOpenIssue?: (key: string) => void;
 }) {
   const workspaceId = props.workspace.header.id;
   const open = props.projects.filter((p) => !p.state.global.archivedAt);
@@ -188,6 +192,7 @@ export function NewIssueDialog(props: {
     };
   };
   const [draft, setDraftState] = useState<Draft>(initial);
+  const [relatedTo, setRelatedTo] = useState(props.prefill.relatedTo);
   const [lostFiles] = useState(() =>
     props.prefill.fromLink ? [] : (readDraft(workspaceId)?.files ?? []),
   );
@@ -197,6 +202,7 @@ export function NewIssueDialog(props: {
   const [error, setError] = useState<string>();
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
   const createProject = useCreateProject();
   const linkInitiative = useLinkInitiativeProject();
   const project = props.projects.find((p) => p.header.id === draft.projectId);
@@ -236,15 +242,29 @@ export function NewIssueDialog(props: {
     )
       setDraftState((d) => ({ ...d, projectId: arrived.header.id, statusId }));
   }
-  const setDraft = (patch: Partial<Draft>) =>
+  const setDraft = (
+    change: Partial<Draft> | ((draft: Draft) => Partial<Draft>),
+  ) =>
     setDraftState((d) => {
-      const next = { ...d, ...patch };
+      const next = {
+        ...d,
+        ...(typeof change === "function" ? change(d) : change),
+      };
       writeDraft(workspaceId, {
         ...next,
         files: files.map((f) => f.file.name),
       });
       return next;
     });
+
+  // Reads the draft at the moment of the change: a label made here is picked
+  // after its save.
+  const toggleLabel = (labelId: string) =>
+    setDraft((d) => ({
+      labelIds: d.labelIds.includes(labelId)
+        ? d.labelIds.filter((id) => id !== labelId)
+        : [...d.labelIds, labelId],
+    }));
 
   const addFiles = async (list: File[]) => {
     const prepared: { file: File; prepared: Prepared }[] = [];
@@ -318,12 +338,12 @@ export function NewIssueDialog(props: {
             at: now,
           }),
         ),
-        ...(props.prefill.relatedTo
+        ...(relatedTo
           ? [
               Issue.actions.addRelation({
                 id: newId(),
                 kind: "RELATES",
-                targetIssueId: props.prefill.relatedTo,
+                targetIssueId: relatedTo,
                 at: now,
               }),
             ]
@@ -354,6 +374,8 @@ export function NewIssueDialog(props: {
       setFiles([]);
       if (createMore) {
         setDraft({ title: "", description: "" });
+        setRelatedTo(props.prefill.relatedTo);
+        titleInput.current?.focus();
       } else {
         writeDraft(workspaceId, null);
         props.onOpenChange(false);
@@ -383,12 +405,10 @@ export function NewIssueDialog(props: {
           props.issues.find((x) => x.header.id === props.prefill.parentId)!,
         ),
       })
-    : props.prefill.relatedTo
+    : relatedTo
       ? t("issue.new.relatedTo", {
           key: (() => {
-            const related = props.issues.find(
-              (x) => x.header.id === props.prefill.relatedTo,
-            );
+            const related = props.issues.find((x) => x.header.id === relatedTo);
             const rp = props.projects.find(
               (pp) => pp.header.id === related?.state.global.projectId,
             );
@@ -404,6 +424,10 @@ export function NewIssueDialog(props: {
       : undefined;
   const status = p?.statuses.find((s) => s.id === draft.statusId);
   const canCreateProject = atLeast(props.role, "admin");
+  const people = memberItems(props.workspace.state.global.members, props.me);
+  const nameOf = (address: string) =>
+    people.find((person) => person.value === address.toLowerCase())?.label ??
+    t("issue.new.assigneeCount", { count: 1 });
 
   if (open.length === 0) {
     return (
@@ -445,6 +469,10 @@ export function NewIssueDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
         className="flex flex-col gap-4 p-6 sm:max-w-[640px]"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleInput.current?.focus();
+        }}
         onKeyDown={onKey}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes("Files")) {
@@ -500,6 +528,17 @@ export function NewIssueDialog(props: {
           {origin && (
             <span className="text-xs text-muted-foreground">{origin}</span>
           )}
+          {relatedTo && !props.prefill.relatedTo && (
+            <button
+              type="button"
+              aria-label={t("issue.new.unrelate")}
+              title={t("issue.new.unrelate")}
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => setRelatedTo(undefined)}
+            >
+              <X aria-hidden className="size-3" />
+            </button>
+          )}
           {props.prefill.fromLink && (
             <span className="text-xs text-muted-foreground">
               {t("issue.new.fromLink")}
@@ -510,7 +549,7 @@ export function NewIssueDialog(props: {
           </DialogDescription>
         </DialogHeader>
         <input
-          autoFocus
+          ref={titleInput}
           aria-label={t("issue.title")}
           placeholder={t("issue.new.titlePlaceholder")}
           value={draft.title}
@@ -524,6 +563,23 @@ export function NewIssueDialog(props: {
             }
           }}
         />
+        {!relatedTo && !props.prefill.parentId ? (
+          <SimilarHint
+            title={draft.title}
+            issues={props.issues}
+            projects={props.projects}
+            onOpen={(key) => {
+              props.onOpenChange(false);
+              props.onOpenIssue?.(key);
+            }}
+            onRelate={(issue) => {
+              setRelatedTo(issue.header.id);
+              titleInput.current?.focus();
+            }}
+          />
+        ) : (
+          <div className="h-6" />
+        )}
         <textarea
           aria-label={t("issue.description.label")}
           placeholder={t("issue.description.placeholder")}
@@ -577,10 +633,7 @@ export function NewIssueDialog(props: {
           <Picker
             label={t("issue.property.assignees")}
             multiple
-            items={memberItems(
-              props.workspace.state.global.members,
-              props.me,
-            ).map((item) => ({
+            items={people.map((item) => ({
               ...item,
               disabled:
                 draft.assignees.length >= 10 &&
@@ -600,36 +653,21 @@ export function NewIssueDialog(props: {
                 muted={draft.assignees.length === 0}
               >
                 <UserRound aria-hidden className="size-3.5" />
-                {draft.assignees.length
-                  ? t("issue.new.assigneeCount", {
-                      count: draft.assignees.length,
-                    })
-                  : t("issue.assignee.none")}
+                {draft.assignees.length === 1
+                  ? nameOf(draft.assignees[0])
+                  : draft.assignees.length
+                    ? t("issue.new.assigneeCount", {
+                        count: draft.assignees.length,
+                      })
+                    : t("issue.assignee.none")}
               </Pill>
             }
           />
-          <Picker
-            label={t("issue.property.labels")}
-            multiple
-            items={(p?.labels ?? []).map((l) => ({
-              value: l.id,
-              label: l.name,
-              icon: (
-                <span
-                  aria-hidden
-                  className="iy-label-dot size-1.5 rounded-full"
-                  style={{ backgroundColor: l.color }}
-                />
-              ),
-            }))}
+          <LabelPicker
+            project={project}
             selected={draft.labelIds}
-            onPick={(labelId) =>
-              setDraft({
-                labelIds: draft.labelIds.includes(labelId)
-                  ? draft.labelIds.filter((l) => l !== labelId)
-                  : [...draft.labelIds, labelId],
-              })
-            }
+            canCreate={atLeast(props.role, "admin")}
+            onPick={toggleLabel}
             trigger={
               <Pill
                 label={t("issue.property.labels")}
@@ -639,6 +677,7 @@ export function NewIssueDialog(props: {
                 {draft.labelIds.length
                   ? draft.labelIds
                       .map((id) => p?.labels.find((l) => l.id === id)?.name)
+                      .filter(Boolean)
                       .join(", ")
                   : t("issue.labels.none")}
               </Pill>

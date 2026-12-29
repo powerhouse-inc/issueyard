@@ -2,6 +2,7 @@ import { useDispatch } from "../../lib/reactor.js";
 import { Project } from "document-models/project";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { nextLabelColor } from "../../../document-models/shared/label-colors.js";
 import { ColorInput, CommitInput } from "../../components/commit-input.js";
 import { Button } from "../../components/ui/button.js";
 import {
@@ -34,9 +35,10 @@ import { useProject, useWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
 import { SettingsGroup, SettingsPage, useSaveState } from "./layout.js";
 import { CompactEmpty } from "../../shell/empty-state.js";
+import { starterLabels } from "../issue/label-picker.js";
 
 const NO_GROUP = "none";
-const NEW_COLOR = "#6b7280";
+const NEW_GROUP_COLOR = "#6b7280";
 
 export function ProjectLabelsRoute() {
   const project = useProject();
@@ -145,7 +147,7 @@ export function ProjectLabels(props: {
                   Project.actions.createLabelGroup({
                     id: newId(),
                     name: t("settings.project.labels.newGroupName"),
-                    color: NEW_COLOR,
+                    color: NEW_GROUP_COLOR,
                     at: at(),
                   }),
                 )
@@ -163,7 +165,7 @@ export function ProjectLabels(props: {
                       t("settings.project.labels.newLabelName"),
                       p.labels,
                     ),
-                    color: NEW_COLOR,
+                    color: nextLabelColor(p.labels),
                     at: at(),
                   }),
                 )
@@ -243,6 +245,22 @@ export function ProjectLabels(props: {
             <CompactEmpty art="empty">
               {t("settings.project.labels.empty")}
             </CompactEmpty>
+          )}
+          {p.labels.length === 0 && !group && canEdit && (
+            <div className="flex justify-center pb-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  void save(async () => {
+                    for (const action of starterLabels())
+                      await dispatchAsync(props.dispatch, action);
+                  })
+                }
+              >
+                {t("issue.labels.starters")}
+              </Button>
+            </div>
           )}
           {labels.map((label) => (
             <div

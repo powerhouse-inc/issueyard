@@ -6,6 +6,7 @@
 import { generateId } from "document-model";
 import { Project } from "../../document-models/project/index.js";
 import { sameName } from "../../document-models/project/v1/rules.js";
+import { LABEL_COLORS } from "../../document-models/shared/label-colors.js";
 import { denied, invalid, toolError, type ToolError } from "./errors.js";
 import { mayConfigureProjects } from "./roles.js";
 import {
@@ -22,22 +23,6 @@ import {
 } from "./tools.js";
 import type { BatchBody } from "./writes.js";
 import { isToolError, loadProject, type ProjectRecord } from "./world.js";
-
-/** The colors a label gets when the call names none. */
-const LABEL_COLORS = [
-  "#ef4444",
-  "#f97316",
-  "#f59e0b",
-  "#84cc16",
-  "#22c55e",
-  "#14b8a6",
-  "#06b6d4",
-  "#3b82f6",
-  "#6366f1",
-  "#8b5cf6",
-  "#d946ef",
-  "#ec4899",
-] as const;
 
 /** One palette color per name, the same for every spelling of its case. */
 export function defaultLabelColor(name: string): string {
