@@ -238,8 +238,9 @@
     color: var(--muted-foreground);
   }
   .iy-md blockquote {
-    border-inline-start: 3px solid var(--border);
-    padding-inline-start: 1em;
+    padding: 0.5em 0.75em;
+    border-radius: calc(var(--radius) * 0.8);
+    background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
     color: var(--muted-foreground);
   }
   .iy-md a:not([data-issue-chip], [data-slot="mention"]) {
@@ -634,14 +635,6 @@
         var(--primary)
       ) !important;
     }
-  }
-  &
-    :is(
-      [data-slot="sidebar-menu-button"][data-active="true"],
-      [data-slot="sidebar-menu-sub-button"][data-active="true"],
-      [data-slot="inbox-page"] [role="listitem"][aria-selected="true"]
-    ) {
-    box-shadow: inset 2px 0 0 var(--primary) !important;
   }
   &
     :is(

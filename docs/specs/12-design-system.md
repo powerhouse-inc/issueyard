@@ -10,7 +10,7 @@ The register is a calm, dense, monochrome product UI, in the style of Linear, Ve
 
 | Principle | Rule |
 |---|---|
-| Borderless first | Separate surfaces by whitespace, then by a background shift, then by soft elevation. Add a hairline `border` only when those fail. No card inside a card, no box around every block, no colored strip on the left edge of a card. |
+| Borderless first | Separate surfaces by whitespace, then by a background shift, then by soft elevation. Add a hairline `border` only when those fail. No card inside a card, no box around every block, no strip down one side of a card, a row, a menu entry or a quote. A chosen row or entry has a tint and medium text; a quote is a soft block (`foreground` at 5%). |
 | Depth over lines | Raise a surface with a 3–5% lightness shift plus a soft shadow, not a 1px border. Grids that need lines (calendar, tables) use `border` hairlines. |
 | One focal point | Each view has one main action. Only that action uses `primary`. Other actions are `ghost` or `outline`. The header never holds a `primary` button. |
 | Measured contrast | APCA targets: body text Lc ≥ 75 (including `muted-foreground` on every surface and the label on `primary`); small state text (`destructive-text`, `warning`) Lc ≥ 60; large or bold text Lc ≥ 45; non-text UI (icons, focus ring, hairlines next to controls) Lc ≥ 30. |

@@ -64,7 +64,7 @@ export function Composer(props: {
       }}
     >
       {props.quote && (
-        <blockquote className="border-s-2 ps-2 text-xs text-muted-foreground">
+        <blockquote className="rounded-md bg-foreground/5 px-2 py-1.5 text-xs text-muted-foreground">
           {props.quote}
         </blockquote>
       )}
@@ -159,8 +159,8 @@ export function ThreadCard(props: {
       onClick={props.onFocus}
     >
       {anchor?.quote?.text && state !== "outdated" ? (
-        <blockquote className="line-clamp-3 border-s-2 ps-2 text-xs text-muted-foreground">
-          {anchor.quote.text}
+        <blockquote className="rounded-md bg-foreground/5 px-2 py-1.5 text-xs text-muted-foreground">
+          <p className="line-clamp-3">{anchor.quote.text}</p>
         </blockquote>
       ) : (
         anchor && (

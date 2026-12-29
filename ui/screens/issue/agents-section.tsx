@@ -304,7 +304,7 @@ function SessionRow(props: {
           {props.trail.length > 0 && (
             <ol
               aria-label={t("agentSessions.trail")}
-              className="ms-1 flex flex-col gap-1.5 border-s ps-3 text-xs text-muted-foreground"
+              className="flex flex-col gap-1.5 text-xs text-muted-foreground"
             >
               {props.trail.map((entry) => (
                 <TrailLine

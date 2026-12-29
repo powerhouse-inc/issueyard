@@ -101,7 +101,8 @@ Members and above create issues from: the header `+` button, `N` or `⌘⌥K` ([
 |---|---|
 | Header | "New issue", a project pill, and an origin line when set ("Sub-issue of IY-12", "Related to IY-9"). The project defaults to the current project; in workspace views to the last project used, then `workspace.settings.defaultProjectId`. |
 | Title | Single-line input with focus on open. **Enter creates the issue.** |
-| Description | The [description editor](#description-editor). `⌘Enter` creates from anywhere in the dialog. |
+| Already there? | While a title is typed, up to three issues of any project that say the same are named under it, open ones first. "Open" leads to the issue, and "Relate" adds a `RELATES` relation to the new one once it is created. It is a hint and stops nobody. |
+| Description | The [description editor](#description-editor). While it is empty it says what helps: what is wrong or needed, whom it affects, and how to tell that it is done. `⌘Enter` creates from anywhere in the dialog. |
 | Pill row | Status, Priority, Assignees, Labels, Estimate, Cycle, Initiative, Start date, Due date, Parent. Pills for disabled features are hidden. Unset pills show an icon and a placeholder. |
 | Footer | Attach, "Publish to `owner/repo`" toggle (only when the project has a default repository; on by default when `publishNewIssues` is on; see [08](08-github-sync.md)), "Create more" toggle, "Create issue" button. |
 | Files | Drop or paste anywhere in the dialog. |
@@ -243,7 +244,7 @@ Sorting by priority orders `URGENT` → `LOW`, with `NONE` last in both directio
 
 Labels belong to a project: `Label {id, name, color, groupId, description}` and `LabelGroup {id, name, color}`. Groups organize the picker and settings only; an issue can carry several labels from one group.
 
-- The picker searches by name, lists grouped labels under their group and ungrouped ones last. Admins see "Create label 'x'" when nothing matches. Members ask an admin, because [roles](04-identity-and-access.md#roles) give label management to admins.
+- The picker searches by name, lists grouped labels under their group and ungrouped ones last. When nothing matches, admins see "Create label 'x'", and Enter makes it, also in the new-issue dialog. It gets a color that the project's labels use least. In a project without labels admins are offered three to start with. Members ask an admin, because [roles](04-identity-and-access.md#roles) give label management to admins.
 - Rules: name 1–50 chars (GitHub's label limit), unique in the project ignoring case; color as a hex value; description up to 100 chars (GitHub's limit).
 - Project settings → Labels: create, rename, recolor, group, describe and delete labels; create, rename, recolor and delete groups. Deleting a group ungroups its labels. Label operations are listed in [03](03-domain-model.md#project-issueyardproject).
 - Deleting a label shows its issue count. The automation job dispatches `REMOVE_LABEL` to each issue that carries it; on GitHub-linked issues that removal syncs ([08](08-github-sync.md)). Until then, label ids the project doesn't know are hidden.
