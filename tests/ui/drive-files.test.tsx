@@ -18,10 +18,12 @@ const drive = {
   away: new Set<string>(),
   listings: 0,
   listeners: new Set<Listener>(),
+  /** A new sign-in makes a new one. */
+  signIns: 0,
 };
 
 vi.mock("@powerhousedao/reactor-browser", async (orig) => {
-  const client = {
+  const makeClient = () => ({
     getOutgoingRelationshipEdges: () => {
       drive.listings += 1;
       return Promise.resolve({
@@ -36,7 +38,8 @@ vi.mock("@powerhousedao/reactor-browser", async (orig) => {
       drive.listeners.add(listener);
       return () => drive.listeners.delete(listener);
     },
-  };
+  });
+  const clients = [makeClient(), makeClient()];
   const getDocuments = (ids: string[]) =>
     Promise.resolve(
       ids
@@ -48,8 +51,8 @@ vi.mock("@powerhousedao/reactor-browser", async (orig) => {
     );
   return {
     ...(await orig<Record<string, unknown>>()),
-    useReactorClient: () => client,
-    getFullReactorClient: () => client,
+    useReactorClient: () => clients[drive.signIns],
+    getFullReactorClient: () => clients[drive.signIns],
     useGetDocuments: () => getDocuments,
   };
 });
@@ -69,6 +72,7 @@ beforeEach(() => {
   drive.ids = ["a", "b"];
   drive.away.clear();
   drive.listings = 0;
+  drive.signIns = 0;
 });
 afterEach(() => {
   cleanup();
@@ -143,4 +147,20 @@ it("shows at once what this tab adds itself", async () => {
   notifyDriveChanged("drive");
   await after(0);
   expect(ids(result.current)).toEqual(["a", "b", "mine"]);
+});
+
+it("keeps what it listed while a new sign-in lists the drive again", async () => {
+  const { result, rerender } = renderHook(({ id }) => useDriveFiles(id), {
+    initialProps: { id: "drive" },
+  });
+  await after(0);
+  drive.signIns = 1;
+  drive.ids = ["a", "b", "c"];
+  rerender({ id: "drive" });
+  expect(ids(result.current)).toEqual(["a", "b"]);
+  await after(0);
+  expect(ids(result.current)).toEqual(["a", "b", "c"]);
+  // Another drive never shows this one's documents.
+  rerender({ id: "another" });
+  expect(result.current).toBeUndefined();
 });

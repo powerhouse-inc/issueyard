@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
+  useState,
 } from "react";
 import { coalesce } from "./coalesce.js";
 
@@ -595,8 +596,15 @@ export function useDriveFiles(driveId: string): FileNode[] | undefined {
         : () => undefined,
     [client, driveId],
   );
-  return useSyncExternalStore(
+  const files = useSyncExternalStore(
     join,
     () => client && listings.get(client)?.get(driveId)?.files,
   );
+  // A new sign-in brings a new client, whose listing starts empty. What was
+  // listed stays until then: without it the page's loading state would take
+  // its place, and close an open dialog with what was typed in it.
+  const [kept, setKept] = useState({ driveId, files });
+  if (files && (kept.files !== files || kept.driveId !== driveId))
+    setKept({ driveId, files });
+  return files ?? (kept.driveId === driveId ? kept.files : undefined);
 }
