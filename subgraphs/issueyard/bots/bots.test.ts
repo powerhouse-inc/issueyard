@@ -42,6 +42,7 @@ import { CHANGES } from "./all-changes.js";
 import type { BotChange, BotContext, Values } from "./agreement.js";
 import { behind } from "../../../processors/shared/index.js";
 import { actionIds } from "./changes.js";
+import { lyingHere } from "./yard.js";
 
 let tracker: Tracker;
 let workspace: TrackerWorkspace;
@@ -411,6 +412,28 @@ describe("looking into the workspace", () => {
     } finally {
       await revokeRestricted(tracker, secret, alice);
     }
+  });
+
+  it("works the same on a server that keeps no list of a drive's files", async () => {
+    const here = ctxFor([alice]);
+    const without: BotContext = {
+      ...here,
+      ask: (subgraph, query, variables) =>
+        query.includes("driveNode(")
+          ? Promise.reject(
+              new Error(
+                "Drive node queries are unavailable: no drive node source is configured on this server",
+              ),
+            )
+          : here.ask(subgraph, query, variables),
+    };
+    const ids = [slow, workspace.workspaceId, secretIssue, workspace.driveId];
+    expect(await lyingHere(without, ids)).toEqual(
+      new Set([slow, workspace.workspaceId]),
+    );
+    expect(await lyingHere(ctxFor([alice]), ids)).toEqual(
+      new Set([slow, workspace.workspaceId]),
+    );
   });
 
   it("tells what changed since a day", async () => {

@@ -132,6 +132,62 @@ export const documentOf = (ctx: BotContext, id: string) =>
 
 const MOST_AT_ONCE = 50;
 
+const manyIds = (ids: readonly string[]) => ({
+  given: ids.map((_, at) => `$id${at}: ID!`).join(", "),
+  values: Object.fromEntries(ids.map((id, at) => [`id${at}`, id])),
+});
+
+/** The ones among these that the drive lists as its files. */
+async function filesOf(
+  ctx: BotContext,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const { given, values } = manyIds(ids);
+  const nodes = await ctx.ask(
+    null,
+    `query IssueyardNodes($driveId: ID!, ${given}) {
+      ${ids.map((_, at) => `n${at}: driveNode(driveId: $driveId, id: $id${at}) { ... on DriveFileNode { id } }`).join("\n")}
+    }`,
+    { driveId: ctx.driveId, ...values },
+  );
+  return new Set(
+    ids.filter(
+      (id, at) => (nodes[`n${at}`] as { id?: string } | null)?.id === id,
+    ),
+  );
+}
+
+/** What a Switchboard says that keeps no list of a drive's files, as the desktop app's. */
+const NO_NODES = /Drive node queries are unavailable/;
+
+type Edge = { sourceId: string; relationshipType: string };
+
+/** How a drive holds a file, by who wrote it down. */
+const FILED = ["child", "drive/child"];
+
+/** The same by the documents above each: a drive is its files' parent. */
+async function childrenOf(
+  ctx: BotContext,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const { given, values } = manyIds(ids);
+  const parents = (await ctx.ask(
+    null,
+    `query IssueyardParents(${given.replaceAll("ID!", "String!")}) {
+      ${ids.map((_, at) => `n${at}: documentIncomingRelationshipEdges(targetIdOrSlug: $id${at}) { items { sourceId relationshipType } }`).join("\n")}
+    }`,
+    values,
+  )) as Record<string, { items: Edge[] } | null>;
+  return new Set(
+    ids.filter((_, at) =>
+      parents[`n${at}`]?.items.some(
+        ({ sourceId, relationshipType }) =>
+          sourceId === ctx.driveId && FILED.includes(relationshipType),
+      ),
+    ),
+  );
+}
+
 /** Which of these documents lie in the drive the bot was let into. */
 export async function lyingHere(
   ctx: BotContext,
@@ -143,19 +199,11 @@ export async function lyingHere(
   const wanted = [...new Set(ids)].filter((id) => !known.has(id));
   for (let from = 0; from < wanted.length; from += MOST_AT_ONCE) {
     const some = wanted.slice(from, from + MOST_AT_ONCE);
-    const nodes = await ctx.ask(
-      null,
-      `query IssueyardNodes($driveId: ID!, ${some.map((_, at) => `$id${at}: ID!`).join(", ")}) {
-        ${some.map((_, at) => `n${at}: driveNode(driveId: $driveId, id: $id${at}) { ... on DriveFileNode { id } }`).join("\n")}
-      }`,
-      {
-        driveId: ctx.driveId,
-        ...Object.fromEntries(some.map((id, at) => [`id${at}`, id])),
-      },
-    );
-    some.forEach((id, at) =>
-      known.set(id, (nodes[`n${at}`] as { id?: string } | null)?.id === id),
-    );
+    const here = await filesOf(ctx, some).catch((error: unknown) => {
+      if (!NO_NODES.test(String(error))) throw error;
+      return childrenOf(ctx, some);
+    });
+    for (const id of some) known.set(id, here.has(id));
   }
   return new Set(ids.filter((id) => known.get(id)));
 }
