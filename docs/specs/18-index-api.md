@@ -614,7 +614,7 @@ Every mutation can also return `UNAUTHENTICATED`, `RATE_LIMITED` and `CLIENT_TOO
 
 A mutation that dispatches waits for `write.readable`, so a document read sent after it returns sees the change. Processor tables are eventually consistent and `readable` doesn't wait for them (docs, How the reactor stores documents), so the mutation then waits for the index too: it polls `head_operation_index` on the main row of each document it created or changed, for at most 2 seconds, and returns either way. A query sent after the mutation returns therefore finds the new project or workspace in the index in the normal case, and `indexStatus` brings a list up to date in the rare case that the wait ran out. Operations a client dispatches itself carry no such wait; lists pick them up through the refresh rules of [06](06-views-and-navigation.md#live-refresh). When a reducer refuses the operation, the mutation fails with the reducer error's own code.
 
-Creating a pairing code, the GitHub device flow, pasting a token and uploading files are HTTP routes, not fields of this subgraph ([10](10-agent-api.md#pairing), [08](08-github-sync.md#authentication), [05](05-issues.md#attachments)).
+Creating a pairing code, the GitHub device flow, pasting a token, uploading files and playing a video while it loads are HTTP routes, not fields of this subgraph ([10](10-agent-api.md#pairing), [08](08-github-sync.md#authentication), [05](05-issues.md#attachments)).
 
 ## Webhook bodies
 

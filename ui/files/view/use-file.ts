@@ -30,6 +30,7 @@ import {
   type Held,
   type Load,
 } from "./bytes.js";
+import { piecesOf } from "./film.js";
 import { fromServer, signsNone } from "./from-server.js";
 
 type Client = NonNullable<ReturnType<typeof useAttachments>>;
@@ -205,43 +206,66 @@ export function useAddress(
   };
 }
 
-/** A video over this size isn't loaded for its still alone. */
+/** A video over this size isn't loaded whole for its still alone. */
 const MOST_FOR_STILL = 20 * 1024 * 1024;
 
-/** A picture out of a video with its length; null where there is none to show. */
+/**
+ * A picture out of a video with its length; null where there is none to show.
+ * It comes from a few pieces of the video, or from all of it where the server
+ * hands out no pieces.
+ */
 export function useStill(
   documentId: string,
   attachment: ShownAttachment,
   near: boolean,
 ): { still?: Still | null; bytes: Bytes } {
   const { ref, sizeBytes = 0 } = attachment;
+  const origin = switchboardOrigin(useDefaultDrivesUrl());
   const key = stillKey(ref);
   const [got, setGot] = useState<{ key: string; still: Still | null }>();
   const now = got?.key === key ? got.still : cachedStill(key);
-  const small = sizeBytes <= MOST_FOR_STILL || heldOf(ref)?.is === "ready";
-  const bytes = useBytes(
-    documentId,
-    near && small && now === undefined ? ref : null,
-  );
+  const wants = near && now === undefined;
+  const [noPieces, setNoPieces] = useState<string>();
+  const isHere = heldOf(ref)?.is === "ready";
+  const inPieces = !!origin && sizeBytes > 0 && !isHere && noPieces !== key;
+  const small = sizeBytes <= MOST_FOR_STILL || isHere;
+  const bytes = useBytes(documentId, wants && !inPieces && small ? ref : null);
   const blob = bytes.is === "ready" ? bytes.blob : undefined;
   useEffect(() => {
-    if (!blob) return;
+    if (!wants || !(inPieces || blob)) return;
     const gone = new AbortController();
+    let came = true;
     stillFor(key, gone.signal, async (stop) => {
+      const read = blob
+        ? (from: number, to: number) => Promise.resolve(blob.slice(from, to))
+        : await piecesOf({ origin: origin!, documentId, ref }, sizeBytes, stop);
+      came = read !== null;
+      if (!read) throw new Error("No pieces");
       const { videoFrame } = await import("../video-frame.js");
       return videoFrame(
-        blob.size,
-        (from, to) => Promise.resolve(blob.slice(from, to)),
+        blob?.size ?? sizeBytes,
+        (from, to) =>
+          read(from, to).catch((error: unknown) => {
+            came = false;
+            throw error;
+          }),
         stop,
       );
     }).then(
       (still) => !gone.signal.aborted && setGot({ key, still }),
-      () => !gone.signal.aborted && setGot({ key, still: null }),
+      () => {
+        if (gone.signal.aborted) return;
+        if (came) setGot({ key, still: null });
+        else setNoPieces(key);
+      },
     );
     return () => gone.abort();
-  }, [blob, key]);
+  }, [wants, inPieces, blob, key, origin, documentId, ref, sizeBytes]);
   return useMemo(
-    () => ({ still: small ? now : (now ?? null), bytes }),
-    [small, now, bytes],
+    () => ({
+      still: inPieces || small ? now : (now ?? null),
+      bytes: inPieces ? LOADING : bytes,
+    }),
+    [inPieces, small, now, bytes],
   );
 }
