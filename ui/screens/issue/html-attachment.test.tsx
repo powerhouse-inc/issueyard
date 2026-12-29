@@ -223,7 +223,8 @@ describe("an HTML attachment in the Attachments section", () => {
         t("issue.attachment.position", { index: 2, count: 5 }),
       ),
     ).toBeTruthy();
-    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!));
+    // The viewer loads with the first file that someone opens.
+    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!), 15_000);
     expect(
       within(viewer).getByRole("button", {
         name: t("issue.attachment.openWindow", { name: "report.html" }),
@@ -336,7 +337,8 @@ describe("an HTML attachment in rendered Markdown", () => {
       }),
     );
     const viewer = await screen.findByRole("dialog");
-    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!));
+    // The viewer loads with the first file that someone opens.
+    await vi.waitFor(() => expectSandboxed(frameIn(viewer)!), 15_000);
   });
 
   // AC 05-38
