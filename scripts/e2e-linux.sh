@@ -24,7 +24,6 @@ exec docker run --rm -i --platform "$platform" --ipc=host --init --user root \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
   -v "$root:/work" \
   -v iy-e2e-bun-nm:/work/node_modules \
-  -v iy-e2e-dist:/work/dist \
   -v iy-e2e-ph:/work/.ph \
   -v iy-e2e-home:/home/dev \
   -w /work \
@@ -35,7 +34,7 @@ if ! command -v make >/dev/null; then
   apt-get update -qq
   apt-get install -y -qq build-essential >/dev/null
 fi
-chown "$HOST_UID:$HOST_GID" /work/node_modules /work/dist /work/.ph /home/dev
+chown "$HOST_UID:$HOST_GID" /work/node_modules /work/.ph /home/dev
 if ! id -u "$HOST_UID" >/dev/null 2>&1; then
   useradd -u "$HOST_UID" -o -d /home/dev -M hostuser
 fi
@@ -48,6 +47,7 @@ if [[ "bun@$(bun --version 2>/dev/null)" != "$BUN_PACKAGE" ]]; then
 fi
 node -e "if (+process.versions.node.split(\".\")[0] < 24) { console.error(\"Node >= 24 required\"); process.exit(1) }"
 bun install --frozen-lockfile
+bun run tsc
 node tests/desktop/stack.ts --build-only
 exec bunx playwright test -c tests/e2e "$@"
 INNER
