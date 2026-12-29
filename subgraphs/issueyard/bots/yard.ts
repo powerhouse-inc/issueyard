@@ -379,12 +379,13 @@ export const holds = ({ roles }: Yard, who: string, least: Role) => {
 // ---- What things are called ----
 
 /** What a person is called: in the workspace, else in the chat. */
-export async function namesFor(ctx: BotContext, { workspace }: Yard) {
+export async function namesFor(ctx: BotContext, { workspace, roles }: Yard) {
   const known = new Map(
     workspace.members.map((member) => [member.address, member] as const),
   );
   const chat = await once(ctx, "chat names", () =>
-    ctx.names([...known.keys(), ...ctx.readers]),
+    // Somebody who was added and never came here has a role and no name.
+    ctx.names([...new Set([...known.keys(), ...roles.keys(), ...ctx.readers])]),
   );
   return (address: string | null | undefined): string => {
     if (!address) return "somebody";
@@ -393,7 +394,11 @@ export async function namesFor(ctx: BotContext, { workspace }: Yard) {
     const label = member && memberLabel(member);
     // Without a name of their own, people know them by the chat's.
     if (label && label !== shortAddress(member.address)) return label;
-    return chat.get(lower) ?? label ?? "somebody who left";
+    return (
+      chat.get(lower) ??
+      label ??
+      (roles.has(lower) ? "somebody without a name yet" : "somebody who left")
+    );
   };
 }
 
