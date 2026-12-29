@@ -227,4 +227,51 @@ describe("Webhooks → Coming in", () => {
       2,
     );
   });
+
+  it("shows signing instructions in the guide only when the webhook has a secret", async () => {
+    setup([hook({ hasSecret: false })]);
+    await more(t("incoming.howTo"));
+    const unsigned = await screen.findByRole("dialog");
+    expect(unsigned.textContent).not.toContain("X-Hub-Signature-256");
+    await userEvent.click(await button(t("incoming.address.done")));
+    cleanup();
+
+    setup([hook({ hasSecret: true })]);
+    await more(t("incoming.howTo"));
+    const signed = await screen.findByRole("dialog");
+    expect(signed.textContent).toContain("X-Hub-Signature-256");
+    expect(signed.textContent).toContain("openssl dgst -sha256 -hmac");
+  });
+
+  it("shows the moved reason without saying 'can't open' and omits dangling separators for unnumbered issues", async () => {
+    setup(
+      [hook()],
+      [
+        delivery({
+          id: "d-moved",
+          result: "THERE",
+          reason: "The issue is in another project now.",
+          issueKey: null,
+          issueId: null,
+        }),
+        delivery({
+          id: "d-unnumbered",
+          result: "ADDED",
+          issueKey: null,
+          issueId: "i-unnumbered",
+        }),
+      ],
+    );
+    await more(t("webhooks.deliveries"));
+    const list = await screen.findByRole("list", {
+      name: t("webhooks.deliveries"),
+    });
+    const rows = within(list)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent ?? "");
+    expect(rows[0]).toContain("Already there");
+    expect(rows[0]).toContain("The issue is in another project now.");
+    expect(rows[0]).not.toContain(t("webhooks.deliveries.hidden"));
+    expect(rows[1]).not.toContain("Added · ");
+  });
 });

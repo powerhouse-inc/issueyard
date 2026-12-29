@@ -469,4 +469,98 @@ describe("Power Chat", () => {
         .card,
     ).not.toHaveProperty("open");
   });
+
+  it("marks internal comments in chat text when mixed with public comments or issue creation", () => {
+    const mixed = body(
+      news("Fix", {
+        comments: [
+          { id: "c1", internal: false, text: "Public note" },
+          { id: "c2", internal: true, text: "Private note" },
+        ],
+      }),
+      "discord.com",
+    );
+    expect(mixed.content).toContain("> Public note");
+    expect(mixed.content).toContain("> Internal: Private note");
+
+    const onCreate = body(
+      news("Fix", {
+        added: true,
+        comments: [{ id: "c1", internal: true, text: "Secret on create" }],
+      }),
+      "hooks.slack.com",
+    );
+    expect(onCreate.text).toContain("Internal: Secret on create");
+  });
+
+  it("uses plural passive wording when multiple comments are gathered without an actor", () => {
+    const actor = {
+      kind: "ISSUEYARD" as const,
+      name: "Issueyard",
+      handle: null,
+    };
+    const pub = body(
+      news("Fix", {
+        actor,
+        archived: undefined,
+        comments: [
+          { id: "c1", internal: false, text: "One" },
+          { id: "c2", internal: false, text: "Two" },
+        ],
+      }),
+      "discord.com",
+    );
+    expect(pub.content?.split("\n")[0]).toMatch(/^2 new comments on /);
+
+    const priv = body(
+      news("Fix", {
+        actor,
+        archived: undefined,
+        comments: [
+          { id: "c1", internal: true, text: "One" },
+          { id: "c2", internal: true, text: "Two" },
+        ],
+      }),
+      "discord.com",
+    );
+    expect(priv.content?.split("\n")[0]).toMatch(
+      /^2 new internal comments on /,
+    );
+  });
+
+  it("keeps Discord messages within 2,000 characters and omits 'and N more' when quotes are dropped", () => {
+    const told = news("*".repeat(200));
+    if (told.is !== "news") throw new Error();
+    const longAssignees = Array.from({ length: 5 }, (_, i) => ({
+      name: `Person ${"*".repeat(40)} ${i}`,
+      handle: null,
+    }));
+    const longComments = Array.from({ length: 5 }, (_, i) => ({
+      id: `c${i}`,
+      internal: false,
+      text: "z".repeat(240),
+    }));
+    const discord = body(
+      {
+        is: "news",
+        news: {
+          ...told.news,
+          assigned: longAssignees,
+          comments: longComments,
+          issue: {
+            ...told.news.issue,
+            url: `https://connect.example/${"a".repeat(400)}`,
+            assignees: longAssignees,
+            labels: Array.from(
+              { length: 5 },
+              (_, i) => `label-${"*".repeat(40)}-${i}`,
+            ),
+          },
+        },
+      },
+      "discord.com",
+    );
+    expect(discord.content!.length).toBeLessThanOrEqual(2000);
+    expect(discord.content).not.toContain("and 2 more");
+  });
 });

@@ -107,6 +107,7 @@ export function DeliveryRow(props: {
 }) {
   const { issue, slug, now } = props;
   const details = props.details.filter(Boolean);
+  const hasIssue = Boolean(issue && (issue.key || issue.hidden));
   return (
     <li className="flex flex-col gap-0.5 py-2.5 text-xs">
       <div className="flex items-baseline gap-2">
@@ -117,7 +118,7 @@ export function DeliveryRow(props: {
           )}
         >
           {props.what}
-          {issue && (
+          {hasIssue && issue && (
             <>
               {" · "}
               {issue.key && !issue.gone ? (
@@ -128,8 +129,7 @@ export function DeliveryRow(props: {
                   {issue.key}
                 </AppLink>
               ) : (
-                (issue.key ??
-                (issue.hidden ? t("webhooks.deliveries.hidden") : ""))
+                (issue.key ?? t("webhooks.deliveries.hidden"))
               )}
             </>
           )}

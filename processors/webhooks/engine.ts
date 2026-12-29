@@ -25,7 +25,9 @@ import {
   movedStatus,
   newComment,
   newlyAssigned,
+  operationTime,
   operatorOf,
+  signedByBot,
   signedFor,
   timeOf,
 } from "../shared/index.js";
@@ -375,8 +377,20 @@ export class WebhookEngine {
   ): Promise<void> {
     const now = this.clock.nowMs();
     const isOld = now - timeOf(entry).getTime() > OLD_MS;
+    const existing = await this.db
+      .selectFrom("webhook_issues")
+      .select("workspace_id")
+      .where("issue_id", "=", issueId)
+      .executeTakeFirst();
+    if (!existing) return;
+    const noted = behind(issueId);
+    const signer = signerOf(entry);
+    const workspace = await this.access.workspace(existing.workspace_id);
+    const isBot = workspace
+      ? signedByBot(signer, workspace.bot, operationTime(entry))
+      : signer.appKey !== null && signer.appKey === this.hostKey();
     const address =
-      (behind(issueId) ?? signerOf(entry)).address ?? deleterOf(issueId);
+      noted?.address ?? (isBot ? null : signer.address) ?? deleterOf(issueId);
     const doer: Doer = address
       ? { kind: "PERSON", address: address.toLowerCase() }
       : { kind: "ISSUEYARD" };

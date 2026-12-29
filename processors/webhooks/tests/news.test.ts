@@ -604,3 +604,126 @@ it("posts the project's colors and only the comments this channel may read", asy
     ],
   });
 });
+
+it("attributes bot-triggered automatic steps to Issueyard or GitHub, and person-triggered ones to that person", async () => {
+  await w.create();
+  await w.pass(60_000);
+  await w.add({ events: EVENTS });
+  const { issue } = w.actions;
+
+  const botAuto = issue.setStatus({
+    statusId: "done",
+    sortKey: "a0",
+    at: AT,
+  });
+  noteBehind([botAuto.id], {
+    through: "through an automatic step",
+    address: BOT_ADDRESS,
+    appKey: BOT_KEY,
+    automatic: true,
+  });
+  await w.issue(botAuto, BOT_ADDRESS, BOT_KEY);
+  await w.pass();
+
+  const prAuto = issue.setStatus({
+    statusId: "doing",
+    sortKey: "a1",
+    reason: "PR_MERGED",
+    at: AT,
+  } as never);
+  noteBehind([prAuto.id], {
+    through: "through an automatic step",
+    address: BOT_ADDRESS,
+    appKey: BOT_KEY,
+    automatic: true,
+  });
+  await w.issue(prAuto, BOT_ADDRESS, BOT_KEY);
+  await w.pass();
+
+  const humanAuto = issue.setStatus({
+    statusId: "done",
+    sortKey: "a2",
+    at: AT,
+  });
+  noteBehind([humanAuto.id], {
+    through: "through an automatic step",
+    address: ALICE,
+    appKey: null,
+    automatic: true,
+  });
+  await w.issue(humanAuto, BOT_ADDRESS, BOT_KEY);
+  await w.pass();
+
+  expect(happened()).toEqual([
+    `${link()} was moved from Todo to **Done**`,
+    `**GitHub** moved ${link()} from Done to **In Progress**`,
+    `**Alice** moved ${link()} from In Progress to **Done**`,
+  ]);
+  expect(w.service.texts()[2]).toContain("through an automatic step");
+});
+
+it("ignores the bot signer on deletion and falls back to deleterOf or Issueyard", async () => {
+  await w.create();
+  await w.pass(60_000);
+  await w.add({ events: EVENTS });
+
+  const firstId = w.issueId;
+  noteAsker(firstId, "delete", BOB);
+  await w.told({
+    operation: {
+      id: "del-1",
+      index: 99,
+      timestampUtcMs: String(w.clock.nowMs()),
+      action: {
+        id: "del-a1",
+        type: "DELETE_DOCUMENT",
+        input: { documentId: firstId },
+        context: {
+          signer: { user: { address: BOT_ADDRESS }, app: { key: BOT_KEY } },
+        },
+      },
+    } as never,
+    context: {
+      documentId: firstId,
+      documentType: "issueyard/issue",
+      scope: "document",
+      branch: "main",
+      ordinal: 100,
+    },
+  });
+  await w.pass();
+
+  w.another();
+  await w.create(ALICE, { title: "Second" });
+  await w.pass(60_000);
+  const secondId = w.issueId;
+  await w.told({
+    operation: {
+      id: "del-2",
+      index: 99,
+      timestampUtcMs: String(w.clock.nowMs()),
+      action: {
+        id: "del-a2",
+        type: "DELETE_DOCUMENT",
+        input: { documentId: secondId },
+        context: {
+          signer: { user: { address: BOT_ADDRESS }, app: { key: BOT_KEY } },
+        },
+      },
+    } as never,
+    context: {
+      documentId: secondId,
+      documentType: "issueyard/issue",
+      scope: "document",
+      branch: "main",
+      ordinal: 101,
+    },
+  });
+  await w.pass();
+
+  expect(happened()).toEqual([
+    `**Bob** deleted **API-13 Fix login redirect**`,
+    `**Alice** created ${link("Second", 14)}`,
+    `**API-14 Second** was deleted`,
+  ]);
+});

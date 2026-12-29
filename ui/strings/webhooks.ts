@@ -5,6 +5,8 @@ export const webhookStrings = {
   "webhooks.description":
     "Other services add issues here, and hear what happens to them.",
   "webhooks.adminsOnly": "Only owners and admins can see and change webhooks.",
+  "webhooks.noServer":
+    "Webhooks need a server. They aren't available on a browser-only drive.",
   "webhooks.add": "Add outgoing webhook",
   "webhooks.list": "Going out",
   "webhooks.list.description":
@@ -197,6 +199,8 @@ export const webhookStrings = {
     "Others: paste it where the service asks for the webhook address of Slack or Discord. Each message becomes an issue.",
   "incoming.guide.agent.text":
     "Whatever starts your agents reports each run under one id: when it starts, what it finds, and when it's done.",
+  "incoming.guide.sign":
+    "This webhook has a secret. Send the HMAC-SHA256 of the body in X-Hub-Signature-256 (in Grafana, set the HMAC header to X-Hub-Signature-256):",
   "incoming.guide.copy": "Copy example",
 
   "incoming.renew.title": "Make a new address for {name}?",

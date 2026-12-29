@@ -123,7 +123,7 @@ export type SignedFor<A extends AgentKey> = (
  */
 export function signedFor<A extends AgentKey>(
   entry: OperationWithContext,
-  workspace: { agents: readonly A[] },
+  workspace: { agents: readonly A[]; bot: BotKeys },
   comments: readonly {
     id: string;
     author?: { label?: string | null } | null;
@@ -137,7 +137,14 @@ export function signedFor<A extends AgentKey>(
   const automatic = noted?.automatic === true;
   const agent = workspace.agents.find((one) => one.appKey === noted?.appKey);
   if (agent) return { kind: "AGENT", agent, automatic };
-  if (noted?.address)
+  if (
+    noted?.address &&
+    !signedByBot(
+      { address: noted.address, appKey: noted.appKey ?? null },
+      workspace.bot,
+      operationTime(entry),
+    )
+  )
     return {
       kind: "HUMAN",
       address: noted.address.toLowerCase(),

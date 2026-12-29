@@ -72,7 +72,7 @@ export function IncomingWebhooks(props: {
   const [open, setOpen] = useState<
     | { is: "add" }
     | { is: OnRow; webhook: IncomingWebhook }
-    | { is: "address"; name: string; address: string }
+    | { is: "address"; name: string; address: string; hasSecret: boolean }
   >();
   const close = () => setOpen(undefined);
   const saved = () => {
@@ -162,7 +162,12 @@ export function IncomingWebhooks(props: {
           onClose={close}
           onSaved={saved}
           onMade={({ webhook, address }) => {
-            setOpen({ is: "address", name: webhook.name, address });
+            setOpen({
+              is: "address",
+              name: webhook.name,
+              address,
+              hasSecret: webhook.hasSecret,
+            });
             reload();
           }}
         />
@@ -171,11 +176,16 @@ export function IncomingWebhooks(props: {
         <IncomingAddress
           name={open.name}
           address={open.address}
+          hasSecret={open.hasSecret}
           onClose={close}
         />
       )}
       {open?.is === "guide" && (
-        <IncomingAddress name={open.webhook.name} onClose={close} />
+        <IncomingAddress
+          name={open.webhook.name}
+          hasSecret={open.webhook.hasSecret}
+          onClose={close}
+        />
       )}
       {open?.is === "deliveries" && (
         <DeliveryList
@@ -187,7 +197,9 @@ export function IncomingWebhooks(props: {
             <DeliveryRow
               what={t(DELIVERED[row.result])}
               issue={
-                row.issueKey || !["NOTHING", "REFUSED"].includes(row.result)
+                row.issueKey ||
+                (!["NOTHING", "REFUSED"].includes(row.result) &&
+                  !(row.result === "THERE" && !row.issueId && row.reason))
                   ? { key: row.issueKey, hidden: !row.issueId }
                   : undefined
               }
@@ -212,7 +224,12 @@ export function IncomingWebhooks(props: {
           run={() => api.renew(open.webhook.id)}
           onClose={close}
           onDone={({ webhook, address }) =>
-            setOpen({ is: "address", name: webhook.name, address })
+            setOpen({
+              is: "address",
+              name: webhook.name,
+              address,
+              hasSecret: webhook.hasSecret,
+            })
           }
         />
       )}

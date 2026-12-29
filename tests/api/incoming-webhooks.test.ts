@@ -496,8 +496,11 @@ describe("incoming webhooks on a Switchboard", () => {
     ).toBe(422);
     expect(await statusOf(first)).toBe("CANCELED");
     expect(
-      (await post(token, { id: "archived", state: "solved" })).body.result,
-    ).toBe("there");
+      (await post(token, { id: "archived", state: "solved" })).body,
+    ).toMatchObject({
+      result: "commented",
+      note: "The issue is archived, so its status didn't change.",
+    });
     expect(await statusOf(second)).toBe("UNSTARTED");
     expect(
       (await post(token, { id: "archived", comment: "Still there" })).body

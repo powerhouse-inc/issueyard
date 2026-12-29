@@ -3,12 +3,17 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  ALICE,
+  PROJECT,
+  WORKSPACE,
+} from "../../../tests/harness/notifier/world.js";
+import {
   webhookWorld,
   type WebhookWorld,
 } from "../../../tests/harness/webhooks/index.js";
 import { IN_A_ROW, LONGEST_CHAIN } from "../config.js";
 import { mayTellOf, type IncomingRow } from "../incoming-store.js";
-import { noteWriting } from "../incoming.js";
+import { createIncoming, noteWriting, updateIncoming } from "../incoming.js";
 
 let w: WebhookWorld;
 let row: IncomingRow;
@@ -74,4 +79,28 @@ it("counts how far something is from what set it off", async () => {
   expect(told).toEqual([true, true, false]);
   // After an hour nothing remembers it.
   expect((await write(3700, `Something about ${issue}`)).isTold).toBe(true);
+});
+
+it("refuses archived projects when creating or updating an incoming webhook", async () => {
+  const created = await createIncoming(
+    WORKSPACE,
+    { name: "Alerts", projectId: PROJECT },
+    ALICE,
+  );
+  Object.assign(w.project, { archivedAt: "2026-12-01T00:00:00.000Z" });
+  await expect(
+    createIncoming(WORKSPACE, { name: "Archived", projectId: PROJECT }, ALICE),
+  ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  await expect(
+    updateIncoming(
+      WORKSPACE,
+      created.webhook.id,
+      { projectId: PROJECT },
+      ALICE,
+    ),
+  ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  // Taking over without changing the project still works.
+  await expect(
+    updateIncoming(WORKSPACE, created.webhook.id, {}, ALICE),
+  ).resolves.toMatchObject({ stopped: "PROJECT_GONE" });
 });

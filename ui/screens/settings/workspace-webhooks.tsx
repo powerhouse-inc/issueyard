@@ -112,6 +112,10 @@ export function WorkspaceWebhooks(props: {
         <p className="rounded-md bg-muted px-4 py-2.5 text-xs">
           {t("webhooks.adminsOnly")}
         </p>
+      ) : !api ? (
+        <p className="rounded-md bg-muted px-4 py-2.5 text-xs">
+          {t("webhooks.noServer")}
+        </p>
       ) : (
         <SettingsGroup
           title={t("webhooks.list")}

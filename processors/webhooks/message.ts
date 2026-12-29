@@ -149,7 +149,14 @@ function sentence(news: News): Piece[] {
           : " commented on ";
     change(
       [verb, what],
-      [internal ? "New internal comment on " : "New comment on ", what],
+      [
+        comments.length > 1
+          ? `${comments.length} new ${internal ? "internal " : ""}comments on `
+          : internal
+            ? "New internal comment on "
+            : "New comment on ",
+        what,
+      ],
       [internal ? "commented internally" : "commented"],
     );
   }
@@ -250,11 +257,20 @@ export function chatMessage(
   const card = withCard ? cardOf(news, line) : undefined;
   if (news.deleted) return { text: first, card };
   const { issue, status, assigned, priority, dueDate, comments } = news;
+  const allInternal =
+    !news.added && !!comments?.length && comments.every((one) => one.internal);
   const quotes = (short ? [] : (comments ?? []))
     .slice(0, MAX_COMMENTS)
     .filter((one) => one.text)
-    .map((one) => to.quote(oneLine(one.text, MAX_EXCERPT)));
-  const more = (comments?.length ?? 0) - MAX_COMMENTS;
+    .map((one) =>
+      to.quote(
+        oneLine(
+          one.internal && !allInternal ? `Internal: ${one.text}` : one.text,
+          MAX_EXCERPT,
+        ),
+      ),
+    );
+  const more = short ? 0 : (comments?.length ?? 0) - MAX_COMMENTS;
   if (more > 0) quotes.push(`and ${more} more`);
   // What the issue is about, where its comments don't say what is new.
   if (

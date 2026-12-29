@@ -1218,7 +1218,7 @@
         "updateIncomingWebhook"
       ],
       "sentence": {
-        "en": "This server has no key to encrypt addresses with, so it can't keep any. Whoever runs it has to set ISSUEYARD_TOKEN_KEY or PH_WORKFLOWS_SECRETS_MASTER_KEY."
+        "en": "Webhooks aren't set up on this server yet. Ask the person who runs it to set an encryption key (ISSUEYARD_TOKEN_KEY)."
       }
     },
     {

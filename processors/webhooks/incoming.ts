@@ -233,6 +233,8 @@ async function checked(
     );
   if (!isLeft && (await access.project(projectId))?.restricted)
     throw invalid("projectId", "Nothing comes into a restricted project.");
+  if (!isLeft && state?.archivedAt)
+    throw invalid("projectId", "Nothing comes into an archived project.");
   const isMoved = held !== undefined && held.project_id !== projectId;
   // What belongs to another project isn't kept.
   const kept = <T>(given: T | undefined, before: T): T =>

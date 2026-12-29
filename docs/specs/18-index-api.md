@@ -691,7 +691,7 @@ curl -H 'content-type: application/json' "$HOOK" \
 | `labels` | Names of labels the project has. Others are left out, and the answer says so |
 | `link` | An `http` or `https` address, put under the description |
 
-**A chat message**, which nearly every service can send to an address of Slack or Discord: `{"text": "…"}` or `{"content": "…"}`, also with only `embeds` or `attachments`. The first line is the title. An `id` beside the text counts. Slack's form-encoded `payload=` is read too.
+**A chat message**, which nearly every service can send to an address of Slack or Discord: `{"text": "…"}` or `{"content": "…"}`, also with only `embeds` or `attachments`. The first line is the title. Other fields of Issueyard's own form (`id`, `state`, `comment`, `priority`, `labels`, `link`) beside the text count too. Slack's form-encoded `payload=` is read too.
 
 ```sh
 curl -H 'content-type: application/json' "$HOOK" -d '{"text": "Deploy failed\nOn main"}'

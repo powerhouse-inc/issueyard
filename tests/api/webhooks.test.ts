@@ -219,7 +219,7 @@ describe("webhooks on a Switchboard", () => {
     const link = `[API-1 Say \\[hello\\](x) to @${nothing}everyone](https://connect.example/d/news#/news/issue/API-1)`;
     const [first] = await arrived(1);
     expect(first.body).toEqual({
-      text: `**Alice** added ${link}\nAPI · Todo · High priority`,
+      text: `**Alice** created ${link}\nAPI · Todo · High priority`,
     });
 
     const done = statuses.find((one) => one.category === "COMPLETED")!;

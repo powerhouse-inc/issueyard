@@ -299,11 +299,14 @@ describe("the change feed", () => {
     const stop = api.watchChanges({ workspaceId: "workspace-1" }, (b) =>
       batches.push(b),
     );
+    // The subscription never came to be, so the first answer says that the
+    // Switchboard is there and that everything can be read again.
+    const back = { cursor: "c1", changes: [], reset: true };
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(batches).toEqual([]);
+    expect(batches).toEqual([back]);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(batches).toEqual([{ cursor: "c2", changes: [], reset: true }]);
+    expect(batches).toEqual([back, { cursor: "c2", changes: [], reset: true }]);
     stop();
     expect(sent[0]).toMatchObject({
       url: "http://127.0.0.1:4001/graphql/issueyard",

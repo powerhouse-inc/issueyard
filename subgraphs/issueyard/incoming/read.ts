@@ -240,7 +240,24 @@ function jsonForm(body: unknown): Item[] {
   }
   if (str(body.title)) return [ownForm(body)];
   const text = str(body.text) || str(body.content) || cardText(body);
-  if (text) return [{ ...textForm(text), id: idIn(body.id) }];
+  if (text) {
+    const item = textForm(text);
+    const comment = outsideText(str(body.comment), MOST_COMMENT);
+    const link = linkLine(body.link);
+    return [
+      {
+        ...item,
+        description: link
+          ? described(item.description, link)
+          : item.description,
+        id: idIn(body.id),
+        state: stateIn(body.state),
+        comment: comment || null,
+        priority: priorityIn(body.priority),
+        labels: labelsIn(body.labels),
+      },
+    ];
+  }
   if (str(body.id)) return [ownForm(body)];
   throw new Unreadable(422, 'It needs a "title", or a "text".');
 }
@@ -266,7 +283,10 @@ export function read(body: string, contentType = ""): Item[] {
     // What curl calls everything it isn't told about, JSON and text too.
     const fields = Object.fromEntries(new URLSearchParams(text));
     if (fields.payload) return jsonForm(parsed(fields.payload));
-    if (["title", "text", "content"].some((name) => fields[name]))
+    if (
+      ["title", "text", "content"].some((name) => fields[name]) ||
+      (fields.id && (fields.state || fields.comment))
+    )
       return jsonForm(fields);
   }
   if (text.startsWith("{")) {

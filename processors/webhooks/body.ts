@@ -37,6 +37,18 @@ const DISCORD_MOST = 2000;
 /** Discord's flag for a message whose links show no preview. */
 const NO_PREVIEWS = 4;
 
+function fitDiscord(text: string): string {
+  if (text.length <= DISCORD_MOST) return text;
+  const first = text.split("\n")[0];
+  if (first.length <= DISCORD_MOST) return first;
+  let cut = "";
+  for (const ch of first) {
+    if (cut.length + ch.length >= DISCORD_MOST) break;
+    cut += ch;
+  }
+  return `${cut.trimEnd()}…`;
+}
+
 function chatBody(told: Telling, host: string, path: string): object {
   const said = (to: Dialect, short = false) =>
     told.is === "news"
@@ -48,7 +60,8 @@ function chatBody(told: Telling, host: string, path: string): object {
     case "discord": {
       const text = said(DISCORD);
       return {
-        content: text.length <= DISCORD_MOST ? text : said(DISCORD, true),
+        content:
+          text.length <= DISCORD_MOST ? text : fitDiscord(said(DISCORD, true)),
         allowed_mentions: { parse: [] },
         flags: NO_PREVIEWS,
       };

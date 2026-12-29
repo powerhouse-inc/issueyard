@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { Action } from "document-model";
 import { behind, noteBehind } from "./behind.js";
 
@@ -39,18 +38,37 @@ const FRESH_MS = 30_000;
 const CLOSE_MS = 5_000;
 const DELETES = "delete";
 
+type Running = {
+  getStore(): Asked | undefined;
+  enterWith(asked: Asked | undefined): void;
+};
+
+/**
+ * What a request carries along while it runs. Asked for at run time, not
+ * imported: a drive that lives in a browser loads this file too, and there
+ * nobody else asks for anything.
+ */
+function running(): Running {
+  const node = (
+    globalThis as { process?: Partial<NodeJS.Process> }
+  ).process?.getBuiltinModule?.("node:async_hooks");
+  return node
+    ? new node.AsyncLocalStorage<Asked | undefined>()
+    : { getStore: () => undefined, enterWith: () => undefined };
+}
+
 // One for the process, however often this module is loaded.
 const KEY = Symbol.for("issueyard.askers");
 type Kept = {
   asked: Map<string, Asked[]>;
   watched: WeakSet<object>;
   /** The administrator whose request is running. */
-  admin: AsyncLocalStorage<Asked | undefined>;
+  admin: Running;
 };
 const kept: Kept = ((globalThis as { [KEY]?: Kept })[KEY] ??= {
   asked: new Map(),
   watched: new WeakSet(),
-  admin: new AsyncLocalStorage(),
+  admin: running(),
 });
 
 export function noteAsker(

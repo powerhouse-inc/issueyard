@@ -267,3 +267,53 @@ it("doesn't take Issueyard's own news", () => {
     "This is Issueyard's own news. It would go round in circles.",
   ]);
 });
+
+it("keeps state, priority, labels, comment and link alongside text", () => {
+  expect(
+    json({
+      id: "run-1",
+      text: "Tests passed",
+      state: "solved",
+      priority: "high",
+      labels: ["ops"],
+      comment: "All green",
+      link: "https://ci.example/1",
+    }),
+  ).toEqual([
+    {
+      title: "Tests passed",
+      description: "<https://ci.example/1>",
+      id: "run-1",
+      state: "solved",
+      comment: "All green",
+      priority: "HIGH",
+      labels: ["ops"],
+    },
+  ]);
+});
+
+it("reads form-encoded id with state or comment without a title", () => {
+  const form = "application/x-www-form-urlencoded";
+  expect(read("id=run-42&state=solved", form)).toEqual([
+    {
+      title: null,
+      description: "",
+      id: "run-42",
+      state: "solved",
+      comment: null,
+      priority: null,
+      labels: [],
+    },
+  ]);
+  expect(read("id=run-42&comment=All+green", form)).toEqual([
+    {
+      title: null,
+      description: "",
+      id: "run-42",
+      state: null,
+      comment: "All green",
+      priority: null,
+      labels: [],
+    },
+  ]);
+});

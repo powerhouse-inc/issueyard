@@ -249,21 +249,30 @@ export class CarryOut {
     const isFixed =
       issue.state.archivedAt != null ||
       issue.state.github?.tracking === "TRACKED";
-    const moves =
-      !isFixed && item.state === "solved" && !isClosed
+    const want =
+      item.state === "solved" && !isClosed
         ? "SOLVED"
-        : !isFixed && item.state === "open" && now === "COMPLETED"
+        : item.state === "open" && now === "COMPLETED"
           ? "REOPENED"
           : null;
+    const moves = isFixed ? null : want;
+    const fixedNote =
+      isFixed && want !== null
+        ? issue.state.archivedAt != null
+          ? "The issue is archived, so its status didn't change."
+          : "The issue is synced with GitHub, so its status didn't change."
+        : null;
     const comment =
       item.comment ??
-      (moves === "SOLVED"
+      (want === "SOLVED"
         ? "Solved."
-        : moves === "REOPENED"
+        : want === "REOPENED"
           ? "It happened again."
           : null);
-    if (comment === null) return there();
-    return this.say(issue, ref, comment, moves, there);
+    if (comment === null) return there(fixedNote);
+    return this.say(issue, ref, comment, moves, fixedNote, () =>
+      there(fixedNote),
+    );
   }
 
   /** A comment, and the status it goes with. */
@@ -272,6 +281,7 @@ export class CarryOut {
     ref: RefRow,
     comment: string,
     moves: "SOLVED" | "REOPENED" | null,
+    fixedNote: string | null,
     there: () => Outcome,
   ): Promise<Outcome> {
     const db = webhookDb();
@@ -330,7 +340,7 @@ export class CarryOut {
     return {
       result: moves ?? "COMMENTED",
       issueId: issue.id,
-      note: isTold ? null : CIRCLES,
+      note: said([fixedNote ?? false, !isTold && CIRCLES]),
     };
   }
 }

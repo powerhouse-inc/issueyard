@@ -39,6 +39,14 @@ const agentExample = (address: string) =>
     .map((body) => curl(address, body))
     .join("\n\n");
 
+const signExample = (address: string) =>
+  [
+    `BODY='{"title": "Backup failed"}'`,
+    `SIGN=$(printf %s "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/.* //')`,
+    `curl -H 'content-type: application/json' \\`,
+    `  -H "x-hub-signature-256: sha256=$SIGN" ${address} -d "$BODY"`,
+  ].join("\n");
+
 function Example(props: { children: string }) {
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
@@ -63,30 +71,40 @@ const Say = (props: { children: ReactNode }) => (
 );
 
 /** What to do with an address, for each kind of sender. */
-export function IncomingGuide(props: { address: string }) {
-  const { address } = props;
+export function IncomingGuide(props: { address: string; hasSecret?: boolean }) {
+  const { address, hasSecret } = props;
   const tab = "flex min-w-0 flex-col gap-3";
   return (
-    <Tabs defaultValue="script" className="min-w-0 gap-3">
-      <TabsList className="w-full">
-        <TabsTrigger value="script">{t("incoming.guide.script")}</TabsTrigger>
-        <TabsTrigger value="service">{t("incoming.guide.service")}</TabsTrigger>
-        <TabsTrigger value="agent">{t("incoming.guide.agent")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="script" className={tab}>
-        <Say>{t("incoming.guide.script.text")}</Say>
-        <Example>{scriptExample(address)}</Example>
-        <Say>{t("incoming.guide.script.more")}</Say>
-      </TabsContent>
-      <TabsContent value="service" className={tab}>
-        <Say>{t("incoming.guide.service.alerts")}</Say>
-        <Say>{t("incoming.guide.service.chat")}</Say>
-      </TabsContent>
-      <TabsContent value="agent" className={tab}>
-        <Say>{t("incoming.guide.agent.text")}</Say>
-        <Example>{agentExample(address)}</Example>
-      </TabsContent>
-    </Tabs>
+    <div className="flex min-w-0 flex-col gap-4">
+      <Tabs defaultValue="script" className="min-w-0 gap-3">
+        <TabsList className="w-full">
+          <TabsTrigger value="script">{t("incoming.guide.script")}</TabsTrigger>
+          <TabsTrigger value="service">
+            {t("incoming.guide.service")}
+          </TabsTrigger>
+          <TabsTrigger value="agent">{t("incoming.guide.agent")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="script" className={tab}>
+          <Say>{t("incoming.guide.script.text")}</Say>
+          <Example>{scriptExample(address)}</Example>
+          <Say>{t("incoming.guide.script.more")}</Say>
+        </TabsContent>
+        <TabsContent value="service" className={tab}>
+          <Say>{t("incoming.guide.service.alerts")}</Say>
+          <Say>{t("incoming.guide.service.chat")}</Say>
+        </TabsContent>
+        <TabsContent value="agent" className={tab}>
+          <Say>{t("incoming.guide.agent.text")}</Say>
+          <Example>{agentExample(address)}</Example>
+        </TabsContent>
+      </Tabs>
+      {hasSecret && (
+        <div className={tab}>
+          <Say>{t("incoming.guide.sign")}</Say>
+          <Example>{signExample(address)}</Example>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -95,6 +113,7 @@ export function IncomingAddress(props: {
   name: string;
   /** Left out, it isn't known any more. */
   address?: string;
+  hasSecret?: boolean;
   onClose: () => void;
 }) {
   const { address, name } = props;
@@ -138,7 +157,10 @@ export function IncomingAddress(props: {
             </div>
           </div>
         )}
-        <IncomingGuide address={address ?? stands} />
+        <IncomingGuide
+          address={address ?? stands}
+          hasSecret={props.hasSecret}
+        />
         <DialogFooter>
           <Button variant="outline" onClick={props.onClose}>
             {t("incoming.address.done")}
