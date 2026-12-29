@@ -230,7 +230,12 @@ export function ActivityView(props: {
       {entry.family === "github" ? null : (
         <>
           <span className="text-foreground">
-            {actorLabel(scope, entry.signer, entry.webhook)}
+            {entry.by
+              ? t("issue.actor.through", {
+                  name: personName(scope, entry.by.address),
+                  through: entry.by.through,
+                })
+              : actorLabel(scope, entry.signer, entry.webhook)}
           </span>{" "}
         </>
       )}

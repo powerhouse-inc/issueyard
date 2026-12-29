@@ -51,6 +51,7 @@ export const issueStrings = {
   "issue.toast.restored": "Issue restored",
   "issue.actor.system": "Issueyard",
   "issue.actor.webhook": "The webhook {name}",
+  "issue.actor.through": "{name}, {through}",
 
   "issue.picker.search": "Search…",
   "issue.picker.empty": "No matches",

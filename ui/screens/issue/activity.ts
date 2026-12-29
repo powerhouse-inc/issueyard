@@ -58,6 +58,8 @@ export type Entry = {
   signer: Signer;
   /** The incoming webhook the bot signed it for. */
   webhook?: string | null;
+  /** Whom the bot signed it for, and how: "through the bot Helper". */
+  by?: { address: string; through: string } | null;
   verb: string;
   values: Record<string, string>;
   commentId?: string;
@@ -190,6 +192,7 @@ export function activityEntries(
           names.person(a),
         );
         push("created", "created");
+        if (names.isBot?.(signer)) entries.at(-1)!.by = askedBy(input);
         break;
       case "SET_TITLE":
         if (str(fields.title) !== str(input.title))
@@ -467,6 +470,14 @@ export type Row =
 
 const FIVE_MINUTES = 5 * 60_000;
 const THIRTY_MINUTES = 30 * 60_000;
+/** Who had a chat's bot add the issue: the bot writes it into the creation. */
+function askedBy({ createdBy }: Input): Entry["by"] {
+  const { address, label } = (createdBy ?? {}) as Record<string, unknown>;
+  return str(address) && str(label).startsWith("through the bot ")
+    ? { address: str(address), through: str(label) }
+    : null;
+}
+
 const sameActor = (a: Signer, b: Signer) =>
   a.address === b.address && a.appKey === b.appKey;
 

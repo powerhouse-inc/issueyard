@@ -305,3 +305,28 @@ it("names the webhook behind what the bot signed, and only there", () => {
     null,
   ]);
 });
+
+it("names whom a chat's bot added an issue for, and believes only the Switchboard", () => {
+  const through = "through the bot Helper";
+  const created = (signer: string, createdBy: object) => {
+    const [init] = history([[0, ALICE, label("l1")]]);
+    const operation = {
+      ...init,
+      action: {
+        ...init.action,
+        input: { ...(init.action.input as object), createdBy },
+        context: { signer: { user: { address: signer } } },
+      },
+    };
+    return activityEntries([operation], {
+      ...names,
+      isBot: ({ address }) => address === BOB.toLowerCase(),
+    })[0].by;
+  };
+  const asked = { address: ALICE, label: through };
+  expect(created(BOB, asked)).toEqual({ address: ALICE, through });
+  expect(created(ALICE, asked) ?? null).toBeNull();
+  // One from GitHub says so itself, and a webhook has no person.
+  expect(created(BOB, { address: ALICE, label: null })).toBeNull();
+  expect(created(BOB, { address: null, label: through })).toBeNull();
+});
