@@ -198,9 +198,6 @@ export const issueStrings = {
   "issue.preview.open": "Open issue",
   "issue.attachment.offline":
     "Attachments need a connection to the workspace server",
-  "issue.attachment.empty": "{name} is empty.",
-  "issue.attachment.tooLarge":
-    "{name} is over the size limit: 10 MB for images, 50 MB for other files.",
   "issue.attachment.download": "Download {name}",
   "issue.attachment.actions": "Actions for {name}",
   "issue.attachment.dragHint":
@@ -383,7 +380,6 @@ export const issueStrings = {
   "issue.new.discard": "Discard draft",
   "issue.new.createMore": "Create more",
   "issue.new.create": "Create issue",
-  "issue.new.drop": "Drop files to attach them",
   "issue.new.created": "created",
   "issue.new.open": "Open",
 } as const;

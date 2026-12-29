@@ -40,6 +40,7 @@ import {
   type MentionCandidate,
 } from "../../screens/issue/mention-picker.js";
 import { t, type MessageKey } from "../../strings/index.js";
+import { insertFiles, keepSpots, LateFiles } from "./late-files.js";
 import { FormatBubble, PickerList } from "./menus.js";
 import { EditorMarkdownContext, viewExtensions } from "./node-views.js";
 import {
@@ -74,6 +75,8 @@ export type RichMarkdownEditorProps = {
   onBlur?: () => void;
   /** Turns files into Markdown to insert; the `/` menu offers files only with it. */
   onFiles?: (files: File[]) => Promise<string[]>;
+  /** Markdown of a file that is up, for which this editor has no place any more. */
+  onLostFile?: (markdown: string, name: string) => void;
   /** The value couldn't open in Write mode. */
   onOpenFailed?: () => void;
 };
@@ -130,25 +133,6 @@ function insertMarkdown(
         ? [{ type: "text", text: markdown.replace(/\s*\n\s*/g, " ").trim() }]
         : nodes.map((node) => node.toJSON() as object);
   editor.chain().insertContentAt(range, content).run();
-}
-
-/**
- * Uploads `files` and inserts the Markdown `onFiles` makes of them at the
- * caret as it is when the upload ends, as Markdown mode does; false without
- * either.
- */
-function insertFiles(
-  editor: Editor,
-  files: File[],
-  onFiles: ((files: File[]) => Promise<string[]>) | undefined,
-): boolean {
-  if (!onFiles || files.length === 0) return false;
-  void onFiles(files).then((snippets) => {
-    if (snippets.length === 0 || editor.isDestroyed) return;
-    const at = editor.state.selection.from;
-    insertMarkdown(editor, { from: at, to: at }, snippets.join("\n"));
-  });
-  return true;
 }
 
 /** VS Code modes whose text is Markdown; text in any other mode pastes as code. */
@@ -214,6 +198,13 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
   const source = useRef<MarkdownSource | null>(null);
   const emitted = useRef<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [takeFiles] = useState(
+    () =>
+      (editor: Editor, files: File[]): boolean =>
+        insertFiles(editor, files, latest.current.onFiles, (markdown, name) =>
+          latest.current.onLostFile?.(markdown, name),
+        ),
+  );
   const [mentions, setMentions] =
     useState<PickerState<MentionCandidate> | null>(null);
   const [blocks, setBlocks] = useState<PickerState<Block> | null>(null);
@@ -224,6 +215,7 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
       ...viewExtensions,
       CodeHighlight,
       OneLineKeys,
+      LateFiles,
       Placeholder.configure({
         placeholder: ({ editor }) =>
           editor.isEmpty ? (latest.current.placeholder ?? "") : "",
@@ -305,7 +297,7 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
         const { selection } = view.state;
         const transfer = event.clipboardData;
         if (!transfer) return false;
-        if (insertFiles(editor, [...transfer.files], latest.current.onFiles)) {
+        if (takeFiles(editor, [...transfer.files])) {
           event.preventDefault();
           return true;
         }
@@ -352,7 +344,7 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
         const files = [...(event.dataTransfer?.files ?? [])];
         if (!latest.current.onFiles || files.length === 0) return false;
         caretAtDrop();
-        insertFiles(editorOf(view), files, latest.current.onFiles);
+        takeFiles(editorOf(view), files);
         event.preventDefault();
         event.stopPropagation();
         return true;
@@ -398,11 +390,14 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
     const previous = editor.state;
     const at = Math.min(previous.selection.from, opened.doc.content.size);
     editor.view.updateState(
-      EditorState.create({
-        doc: opened.doc,
-        plugins: previous.plugins,
-        selection: Selection.near(opened.doc.resolve(at)),
-      }),
+      keepSpots(
+        previous,
+        EditorState.create({
+          doc: opened.doc,
+          plugins: previous.plugins,
+          selection: Selection.near(opened.doc.resolve(at)),
+        }),
+      ),
     );
   }, [editor, props.value]);
 
@@ -463,7 +458,7 @@ export function RichMarkdownEditor(props: RichMarkdownEditorProps) {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          insertFiles(editor, files, props.onFiles);
+          takeFiles(editor, files);
         }}
       />
     </EditorMarkdownContext.Provider>

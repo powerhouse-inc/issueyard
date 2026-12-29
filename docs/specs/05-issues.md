@@ -104,8 +104,8 @@ Members and above create issues from: the header `+` button, `N` or `⌘⌥K` ([
 | Already there? | While a title is typed, up to three issues of any project that say the same are named under it, open ones first. "Open" leads to the issue, and "Relate" adds a `RELATES` relation to the new one once it is created. It is a hint and stops nobody. |
 | Description | The [description editor](#description-editor). While it is empty it says what helps: what is wrong or needed, whom it affects, and how to tell that it is done. `⌘Enter` creates from anywhere in the dialog. |
 | Pill row | Status, Priority, Assignees, Labels, Estimate, Cycle, Initiative, Start date, Due date, Parent. Pills for disabled features are hidden. Unset pills show an icon and a placeholder. |
-| Footer | Attach, "Publish to `owner/repo`" toggle (only when the project has a default repository; on by default when `publishNewIssues` is on; see [08](08-github-sync.md)), "Create more" toggle, "Create issue" button. |
-| Files | Drop or paste anywhere in the dialog. |
+| Footer | "Publish to `owner/repo`" toggle (only when the project has a default repository; on by default when `publishNewIssues` is on; see [08](08-github-sync.md)), "Create more" toggle, "Create issue" button. |
+| Files | The attachment box under the description ([Attachments](#attachments)); drop or paste anywhere in the dialog. |
 | Size | Can expand to full screen. |
 | No project | When the workspace has no open project, the dialog shows the empty state in [12](12-design-system.md#52-new-issue-dialog) instead of this form. An owner or admin can create the project from there. Once it exists, the draft returns with that project and its default status, and a title already saved in the draft stays. |
 
@@ -125,7 +125,7 @@ Later sources override earlier ones:
 
 1. The client creates an `issueyard/issue` document in the project's folder with `INIT_ISSUE`. The input carries client-generated values: `projectId`, `title`, `description`, `revisionId` (becomes `descriptionRevisionId`; reducers never create revision ids), `statusId`, `sortKey`, `priority`, `assignees`, `labelIds`, `estimate`, `startDate`, `dueDate`, `cycleId`, `initiativeId`, `parentId`, `source: NATIVE`. `createdAt` is the operation's `at`, and `createdBy` comes from the signer.
 2. `sortKey` places the issue at the top of its status column ([Sort keys](#sort-keys)).
-3. Files dropped into the dialog were hashed and previewed from local blobs while it was open, and nothing was uploaded. Each becomes an `ADD_ATTACHMENT` after `INIT_ISSUE`, and its bytes upload after that ([Attachments](#attachments)).
+3. Files dropped into the dialog went up while it was open. Each becomes an `ADD_ATTACHMENT` after `INIT_ISSUE`, in the same write. "Create issue" waits until all are up, and says so; a file that failed has to be tried again or removed first ([Attachments](#attachments)).
 4. The publish toggle adds `REQUEST_PUBLISH`.
 5. The dialog closes, or clears and keeps its pills when "Create more" is on. A toast shows "IY-·k3f9 created · Open".
 
@@ -395,14 +395,17 @@ Filter tabs: All, Comments, History. Order is oldest first with the composer at 
 
 ## Attachments
 
-- Add by pasting or dropping into the description, the comment composer, the detail view or the new-issue dialog, or with "Attach file" in the add bar.
-- Flow, in the order the platform documents:
-  1. `preprocess` hashes the file and returns the reference `attachment://v1:<sha256>` and the size. No bytes leave the device.
-  2. The client dispatches `ADD_ATTACHMENT {id, ref, name, mimeType, sizeBytes, at}` and inserts Markdown where the file was dropped: `![name](attachment://v1:…)` for images and HTML pages, `[name](attachment://v1:…)` for other files. Dropping on the detail view outside an editor only adds the file to the Attachments section.
+- Add by pasting or dropping into the description, the comment composer, the detail view, a plan or the new-issue dialog, or with the attachment box.
+- The **attachment box** is one component, the same under the description, in the new-issue dialog and under a plan that is edited. At rest it is one slim bar, "Drop files here, paste, or choose", and the whole bar opens the file chooser. While files are over the window it shows a drop area without moving the page; when it is scrolled out of view, the drop area shows at the top of the visible part. Files on their way up show in the box as tiles above the bar, each with a preview, its state in words, percent and time left, its size before and after, the size to choose, and remove. At most two are made or go up at a time, and the others say "Waits". A file that is up shows a tick for a moment and becomes a card in the Attachments section below. A comment field shows its own files in the same tiles right above it, and can be sent once they are up or removed.
+- Flow:
+  1. A picture or video is looked into in the browser, made smaller, and its place and other hidden notes are taken out. "Small" is the default; the tile offers other sizes and the original. When the place can't be taken out, the tile asks, and "Attach anyway" sends the file as it is. SVG and every other kind go as they are.
+  2. `preprocess` hashes what came out and returns the reference `attachment://v1:<sha256>` and the size. No bytes leave the device.
   3. The client uploads the bytes to the owning Switchboard's attachment service, which checks them against the hash and the declared size.
-- The order matters because bytes that no operation references are served to no one, the uploader included. Between steps 2 and 3 the attachment is pending: it shows "Uploading…" with progress, and a failed upload shows **Retry** and **Remove**. A pending attachment whose upload never finishes shows "Upload didn't finish" to everyone else.
-- In the new-issue dialog the issue doesn't exist yet. Files are hashed and previewed from local blobs, and they upload after `INIT_ISSUE` and their `ADD_ATTACHMENT`. A discarded draft uploads nothing. Blobs live only as long as the page: a draft restored after a reload lists the files it lost by name.
-- Limits: images 10 MiB each, other files 50 MiB each, at most 100 attachments per issue, at most 100 files per write. Empty files are refused. A file whose hash is already attached reuses the existing entry. Other specs refer to these limits. They are enforced twice: the reducer checks `sizeBytes` against the limit for the `mimeType` (`AttachmentTooLarge`, `AttachmentEmpty`) and the count (`AttachmentLimit`), and the upload route's body cap refuses a larger body ([14 §9](14-security.md#9-api-limits)).
+  4. Only then the client dispatches `ADD_ATTACHMENT {id, ref, name, mimeType, sizeBytes, at}` with the name, type and size of what went up, so an attachment always has its bytes. The Markdown goes into the text where the file was dropped: `![name](attachment://v1:…)` for images and HTML pages, `[name](attachment://v1:…)` for other files. An upload can take minutes, so the Markdown gets a line of its own after the paragraph the file was dropped in, or at the end when that is gone, and never moves the caret. A file dropped on the detail view outside an editor is only in the Attachments section; one dropped on a plan outside its editor goes to the end of the plan.
+- A file that fails stays in the box with its reason, **Try again** and Remove, and the others go on. Nothing is dispatched for a file that failed or was removed. Bytes that no operation references are served to no one, the uploader included.
+- Files go on while someone looks at another issue, and each issue shows its own. Closing the page while files are under way asks first.
+- In the new-issue dialog the issue doesn't exist yet. Its files go up while someone writes, and their `ADD_ATTACHMENT` goes with the creation. Closing the dialog keeps them with the draft; discarding the draft ends them. They live only as long as the page: a draft restored after a reload lists the files it lost by name.
+- Limits: images 10 MiB each, other files 50 MiB each, at most 100 attachments per issue, at most 100 files per write. The limit counts for what a picture or video became, not for what was picked. Empty files are refused. The box says why a file wasn't taken. A file whose hash is already attached reuses the existing entry. Other specs refer to these limits. They are enforced twice: the reducer checks `sizeBytes` against the limit for the `mimeType` (`AttachmentTooLarge`, `AttachmentEmpty`) and the count (`AttachmentLimit`), and the upload route's body cap refuses a larger body ([14 §9](14-security.md#9-api-limits)).
 - Comment attachments belong to the issue.
 - Serving rules (type sniffing, inline only for raster images, video and PDF, `nosniff`, sanitized names) are in [14 §8](14-security.md#8-input-handling).
 - **Bytes are online only.** They live on the workspace's owner, and a replica keeps none. In the solo shape the owner is always reachable. Offline from the owner, attach controls are disabled with "Attachments need a connection to *host*", and images show "Available when online". How a replica device's upload reaches the owner is Q35; if the platform doesn't route it, the replica's attachment routes proxy to the owner ([02](02-architecture.md#attachments)).
@@ -544,9 +547,9 @@ The side panel and the full page render the same content. This section is the si
 3. GitHub line: "Synced with acme/api#12 · open", or "Publishing to acme/api…" ([08](08-github-sync.md)).
 4. Properties as the pill row, in the panel and on the narrow full page.
 5. Description.
-6. Add bar: Attach file and Sub-issue. The Sub-issue button is hidden when the project turns sub-issues off, and the bar is hidden for guests. Relations, links and plans are added from their own sections.
+6. The attachment box, hidden for guests, and right below it the Attachments section, once there are any ([Attachments](#attachments)). Then the add bar with Sub-issue, hidden for guests and when the project turns sub-issues off. Relations, links and plans are added from their own sections.
 7. Plans ([07](07-plans.md#plans-on-the-issue)), shown to members even with no plans.
-8. Connections, in this order: Sub-issues, Relations, Links, Attachments, GitHub section for linked issues ([08](08-github-sync.md)), Status history once the issue has been in two or more statuses ([11](11-notifications-and-dashboards.md#status-history-on-an-issue)), and cycle history. On the wide full page they sit in the sidebar under the properties. Elsewhere they sit in one bordered box after Plans. Sub-issues and Attachments show only when not empty. Relations and Links show empty to members, with their add button in the heading. A single rule separates groups that show.
+8. Connections, in this order: Sub-issues, Relations, Links, GitHub section for linked issues ([08](08-github-sync.md)), Status history once the issue has been in two or more statuses ([11](11-notifications-and-dashboards.md#status-history-on-an-issue)), and cycle history. On the wide full page they sit in the sidebar under the properties. Elsewhere they sit in one bordered box after Plans. Sub-issues show only when not empty. Relations and Links show empty to members, with their add button in the heading. A single rule separates groups that show.
 9. Activity and comment composer.
 
 **Relations** list in groups, in this order: Blocked by, Blocks, Duplicate of, Duplicated by, Related. A group whose issues still block this one has a red heading with the blocked icon. Past four related issues, the first three show and "Show N more" opens the rest.
@@ -583,7 +586,7 @@ Each criterion starts with the milestone that delivers it ([16](16-testing-and-v
 13. [M1] A reply to a reply attaches to the top-level comment. Only the author can edit or delete a comment; another person's attempt fails with `NotCommentAuthor`. A comment whose body is only spaces fails with `CommentEmpty`.
 14. [M3] An internal comment on a GitHub-linked issue never appears on the GitHub issue; a non-internal one does, per 08. An edit or deletion of a synced comment on GitHub arrives as `APPLY_REMOTE_COMMENT_EDIT` or `APPLY_REMOTE_COMMENT_DELETE` signed by the bot.
 15. [M1] Ten label changes by one person within three minutes show as one expandable row in the activity; a comment between them splits the row.
-16. [M1] Pasting an image in the description dispatches `ADD_ATTACHMENT` before any byte is uploaded, then uploads, and inserts an image that renders. Removing it shows the history caveat, and the image renders "Removed attachment".
+16. [M1] Pasting an image in the description uploads it, shows it in the attachment box meanwhile, dispatches `ADD_ATTACHMENT` only once it is up, and inserts an image that renders. Removing it shows the history caveat, and the image renders "Removed attachment".
 17. [M3] Removing an auto-linked PR writes a tombstone, and automation doesn't add it back; adding it manually works.
 18. [M2] An issue that has been in Done for 28 days is archived by the daily job; a restored one isn't archived again until 28 days after the restore.
 19. [M1] Delete is offered only for issues with no GitHub link; it removes the issue, its number becomes `DELETED`, automation clears its children's parent and removes relations pointing at it, and the old key shows "IY-42 was deleted". From M4, automation also deletes its plans.
@@ -594,7 +597,7 @@ Each criterion starts with the milestone that delivers it ([16](16-testing-and-v
 25. [M1] The side panel is 720 px, opens from `?issue=`, closes on Escape, and Expand opens the same issue full page with the properties sidebar at ≥1280 px.
 26. [M3] Moving a GitHub-linked issue is refused with the stop-tracking message.
 27. [M8] Restricted projects are not offered as move targets, Move is disabled on their issues, and a key of a restricted project the reader can't see stays plain text.
-28. [M1] A file dropped into the new-issue dialog and then discarded with the draft causes no upload request. Creating the issue dispatches `INIT_ISSUE`, then `ADD_ATTACHMENT`, then uploads.
+28. [M1] Files dropped into the new-issue dialog go up while it is open. "Create issue" waits until all are up and then dispatches `INIT_ISSUE` and an `ADD_ATTACHMENT` for each. One that failed holds it back until it is tried again or removed, and discarding the draft ends every upload.
 29. [M1] `ADD_ATTACHMENT` with `sizeBytes` 0 fails with `AttachmentEmpty`, an image over 10 MiB fails with `AttachmentTooLarge`, a 101st attachment fails with `AttachmentLimit`, and the upload route refuses a body over the cap.
 30. [M1] A `sortKey` outside `^[0-9A-Za-z]{1,64}$` fails with `SortKeyInvalid`. Creating 100 issues at the top of one status gives 100 distinct keys, each smaller than the one before.
 31. [M1] Every operation in "Operation inputs and errors" has a reducer test per listed error and per listed no-op.

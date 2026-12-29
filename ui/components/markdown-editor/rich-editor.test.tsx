@@ -317,7 +317,7 @@ describe("typing helpers", () => {
     );
   });
 
-  it("inserts an uploaded file where the caret is once the upload ends", async () => {
+  it("puts a file that is up on a line of its own after the paragraph it was pasted in, not where the caret is by then", async () => {
     let finish: (snippets: string[]) => void = () => {};
     const onFiles = vi.fn(
       () =>
@@ -344,7 +344,91 @@ describe("typing helpers", () => {
       await Promise.resolve();
     });
     expect(onChange).toHaveBeenLastCalledWith(
-      "One two. Typed meanwhile.![shot.png](attachment://v1:aaa)\n",
+      "One two. Typed meanwhile.\n\n![shot.png](attachment://v1:aaa)\n",
+    );
+    expect(editor.state.selection.from).toBe(
+      after(editor.state.doc, "meanwhile."),
+    );
+  });
+
+  /** Drops `names` after `text`, and gives what ends each of their uploads. */
+  const pasteAfter = (value: string, text: string, names: string[]) => {
+    const ends = new Map<string, () => Promise<void>>();
+    const onFiles = vi.fn(
+      ([file]: File[]) =>
+        new Promise<string[]>((resolve) => {
+          ends.set(file.name, () =>
+            act(async () => {
+              resolve([`[${file.name}](attachment://v1:${file.name})`]);
+              await Promise.resolve();
+            }),
+          );
+        }),
+    );
+    const opened = open(value, 1000, onFiles);
+    act(() => {
+      opened.editor.commands.setTextSelection(
+        after(opened.editor.state.doc, text),
+      );
+    });
+    const clipboardData = new DataTransfer();
+    for (const name of names)
+      clipboardData.items.add(
+        new File(["x"], name, { type: "application/pdf" }),
+      );
+    act(() => {
+      fireEvent.paste(opened.box, { clipboardData });
+    });
+    return { ...opened, end: (name: string) => ends.get(name)!() };
+  };
+  const link = (name: string) => `[${name}](attachment://v1:${name})`;
+
+  it("keeps the order of files that were pasted together, whichever is up first", async () => {
+    const { end, onChange } = pasteAfter("One.\n\nTwo.\n", "One", [
+      "a.txt",
+      "b.txt",
+      "c.txt",
+    ]);
+    await end("b.txt");
+    expect(onChange).toHaveBeenLastCalledWith(
+      `One.\n\n${link("b.txt")}\n\nTwo.\n`,
+    );
+    await end("c.txt");
+    await end("a.txt");
+    expect(onChange).toHaveBeenLastCalledWith(
+      `One.\n\n${["a.txt", "b.txt", "c.txt"].map(link).join("\n\n")}\n\nTwo.\n`,
+    );
+  });
+
+  it("puts a file at the end when the paragraph it was pasted in is gone", async () => {
+    const { end, editor, onChange } = pasteAfter(
+      "One.\n\nTwo.\n\nThree.\n",
+      "Two",
+      ["a.txt"],
+    );
+    act(() => {
+      const from = after(editor.state.doc, "One.") + 1;
+      editor.commands.deleteRange({
+        from,
+        to: after(editor.state.doc, "Two.") + 1,
+      });
+    });
+    await end("a.txt");
+    expect(onChange).toHaveBeenLastCalledWith(
+      `One.\n\nThree.\n\n${link("a.txt")}\n`,
+    );
+  });
+
+  it("puts a file into the text also when the mode was changed meanwhile", async () => {
+    const { end, onChange } = pasteAfter("One.\n\nTwo.\n", "One", ["a.txt"]);
+    act(() => {
+      fireEvent.click(
+        screen.getByRole("button", { name: t("editor.markdownMode") }),
+      );
+    });
+    await end("a.txt");
+    expect(onChange).toHaveBeenLastCalledWith(
+      `One.\n\nTwo.\n\n${link("a.txt")}`,
     );
   });
 

@@ -7,12 +7,16 @@ import type {
   PlanDocument,
   ProjectDocument,
   Role,
+  IssueAction,
   IssueDocument,
   WorkspaceDocument,
 } from "../../lib/workspace.js";
 import type { PlanAction } from "../plan/editor.js";
 import { PlanScreen } from "../plan/page.js";
-import { AttachmentServiceProvider } from "../issue/attach.js";
+import {
+  AttachmentServiceProvider,
+  type AttachmentService,
+} from "../issue/attach.js";
 import type { IssueScope } from "../issue/scope.js";
 import { ALICE, AT, signed } from "./documents.js";
 import { renderInRouter } from "./render.js";
@@ -54,6 +58,8 @@ export function plan(
 export type PlanHarness = {
   plan: () => PlanDocument;
   dispatched: PlanAction[];
+  /** What was sent to the plan's issue; nothing applies it. */
+  toIssue: IssueAction[];
   /** Applies an action as `address`, as a change that synced in. */
   remote: (action: PlanAction, address: string) => void;
 };
@@ -67,9 +73,11 @@ export function renderPlan(options: {
   me?: string;
   api?: IndexApi;
   now?: Date;
+  service?: AttachmentService;
 }): PlanHarness {
   const me = options.me ?? ALICE;
   const dispatched: PlanAction[] = [];
+  const toIssue: IssueAction[] = [];
   let document = options.plan;
   let rerender: () => void = () => undefined;
   const apply = (actions: PlanAction[], address: string) => {
@@ -87,7 +95,10 @@ export function renderPlan(options: {
     }, []);
     const scope: IssueScope = {
       issue: options.issue,
-      dispatch: () => undefined,
+      dispatch: (actions, _onErrors, onSuccess) => {
+        toIssue.push(...[actions].flat());
+        onSuccess?.(options.issue, { rejected: [] });
+      },
       project: options.project,
       projects: [options.project],
       issues: [options.issue],
@@ -103,7 +114,7 @@ export function renderPlan(options: {
       api: options.api,
     };
     return (
-      <AttachmentServiceProvider service={noAttachments}>
+      <AttachmentServiceProvider service={options.service ?? noAttachments}>
         <PlanScreen
           scope={scope}
           plan={document}
@@ -128,6 +139,7 @@ export function renderPlan(options: {
   return {
     plan: () => document,
     dispatched,
+    toIssue,
     remote: (action, address) => apply([action], address),
   };
 }

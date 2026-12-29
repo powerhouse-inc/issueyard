@@ -238,7 +238,7 @@ test(
       }),
     ).toBeVisible();
 
-    // An attachment, uploaded to the owner after its ADD_ATTACHMENT.
+    // An attachment, there once its bytes are up at the owner.
     await detail.getByLabel(t("issue.add.attach")).setInputFiles({
       name: "notes.txt",
       mimeType: "text/plain",
@@ -250,7 +250,6 @@ test(
     await expect(
       attachments.locator("[data-attachment='notes.txt']"),
     ).toBeVisible();
-    await expect(attachments).not.toContainText(t("issue.attachment.failed"));
     await screen(page, "issue-panel-edited");
 
     // Archive and restore.

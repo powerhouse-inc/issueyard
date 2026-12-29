@@ -8,7 +8,6 @@ import {
   Link2,
   Maximize2,
   MoreHorizontal,
-  Paperclip,
   Plus,
   TriangleAlert,
   X,
@@ -55,7 +54,10 @@ import {
 import { ActivityView, useFailureMatching } from "./activity-view.js";
 import type { Operation } from "./activity.js";
 import { attachFiles, useAttachmentService } from "./attach.js";
+import { AttachmentBox } from "./attachment-box.js";
 import { AttachmentsSection } from "./attachments.js";
+import { CommentFilesProvider } from "./comment-files.js";
+import { takesFiles } from "./file-drop.js";
 import { agentPrompt } from "./copy-text.js";
 import { plansOfIssue } from "../plan/documents.js";
 import { planRef } from "../plan/model.js";
@@ -171,7 +173,7 @@ function IssueDetailBody(props: DetailProps) {
   const resumeTo = resumeTarget(scope);
   const publishTo = publishTarget(scope);
   const service = useAttachmentService();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
   const description = useRef<DescriptionHandle>(null);
   const state = scope.issue.state.global;
   const key = keyOf(scope, scope.issue);
@@ -207,12 +209,17 @@ function IssueDetailBody(props: DetailProps) {
     keyOf: (x) => keyOf(scope, x),
     members: scope.workspace.state.global.members,
   };
-  const attach = (files: File[]) =>
-    attachFiles(files, {
-      documentId: scope.issue.header.id,
-      service,
-      dispatch: (action) => edit.edit(action, { undoable: true }),
-    });
+  const attach =
+    can.edit && service.available
+      ? (files: File[], place?: string) =>
+          attachFiles(files, {
+            documentId: scope.issue.header.id,
+            place,
+            held: state.attachments.length,
+            service,
+            dispatch: (action) => edit.edit(action, { undoable: true }),
+          })
+      : undefined;
 
   const copy = (text: string, message: MessageKey = "issue.copied") =>
     void navigator.clipboard.writeText(text).then(() => toast(t(message)));
@@ -502,25 +509,6 @@ function IssueDetailBody(props: DetailProps) {
         }
       />
       <LinksSection scope={scope} edit={edit} onAdd={() => setDialog("link")} />
-      <AttachmentsSection
-        context={context}
-        attachments={state.attachments}
-        editable={can.edit}
-        onAddToDescription={
-          can.editText
-            ? (markdown) => description.current?.append(markdown) ?? false
-            : undefined
-        }
-        usedBy={(a) => {
-          const [plan] = plansUsing(issuePlans, a.ref);
-          return plan
-            ? planRef(key, plan.state.global.number, plan.header.id)
-            : undefined;
-        }}
-        onRemove={(a) =>
-          void edit.edit(Issue.actions.removeAttachment({ id: a.id, at: at() }))
-        }
-      />
       <StatusHistorySection
         issueId={scope.issue.header.id}
         workspaceId={scope.workspace.header.id}
@@ -535,83 +523,82 @@ function IssueDetailBody(props: DetailProps) {
 
   return (
     <PushStateContext.Provider value={{ state: pushState, reload: reloadPush }}>
-      <div
-        className="flex flex-col gap-6"
-        onDragOver={(e) =>
-          can.edit &&
-          e.dataTransfer.types.includes("Files") &&
-          e.preventDefault()
-        }
-        onDrop={(e) => {
-          if (!can.edit || e.dataTransfer.files.length === 0) return;
-          e.preventDefault();
-          void attach([...e.dataTransfer.files]);
-        }}
-      >
-        {header}
+      <CommentFilesProvider value={attach}>
         <div
-          className={cn("flex gap-10", props.wide ? "items-start" : "flex-col")}
+          ref={setRoot}
+          className="relative flex flex-col gap-6"
+          {...(can.edit ? takesFiles(attach) : {})}
         >
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
-            <Notices
-              scope={scope}
-              edit={edit}
-              blockers={blockers.map((b) => keyOf(scope, b))}
-              onRestore={archive}
-            />
-            <GitHubNotices scope={scope} edit={edit} now={props.now} />
-            <TitleField
-              title={state.title}
-              editable={can.editText}
-              onCommit={(title) =>
-                void edit
-                  .edit(Issue.actions.setTitle({ title, at: at() }))
-                  .catch(() => undefined)
-              }
-            />
-            {!props.wide && properties("pills")}
-            <DescriptionEditor
-              issue={scope.issue}
-              dispatch={scope.dispatch}
-              editable={can.editText}
-              context={context}
-              onNote={setNote}
-              onFiles={attach}
-              handle={description}
-            />
-            {can.edit && (
-              <div
-                className="-ms-2.5 -mt-4 flex flex-wrap gap-1"
-                aria-label={t("issue.addBar")}
-              >
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple
-                  hidden
-                  aria-label={t("issue.add.attach")}
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = "";
-                    void attach(files);
-                  }}
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  disabled={!service.available}
-                  title={
-                    service.available
-                      ? undefined
-                      : t("issue.attachment.offline")
+          {header}
+          <div
+            className={cn(
+              "flex gap-10",
+              props.wide ? "items-start" : "flex-col",
+            )}
+          >
+            <div className="flex min-w-0 flex-1 flex-col gap-6">
+              <Notices
+                scope={scope}
+                edit={edit}
+                blockers={blockers.map((b) => keyOf(scope, b))}
+                onRestore={archive}
+              />
+              <GitHubNotices scope={scope} edit={edit} now={props.now} />
+              <TitleField
+                title={state.title}
+                editable={can.editText}
+                onCommit={(title) =>
+                  void edit
+                    .edit(Issue.actions.setTitle({ title, at: at() }))
+                    .catch(() => undefined)
+                }
+              />
+              {!props.wide && properties("pills")}
+              <DescriptionEditor
+                issue={scope.issue}
+                dispatch={scope.dispatch}
+                editable={can.editText}
+                context={context}
+                onNote={setNote}
+                onFiles={attach}
+                handle={description}
+              />
+              <div className="flex flex-col gap-4 empty:hidden">
+                {can.edit && (
+                  <AttachmentBox
+                    documentId={scope.issue.header.id}
+                    onFiles={attach}
+                    root={root}
+                  />
+                )}
+                <AttachmentsSection
+                  context={context}
+                  attachments={state.attachments}
+                  editable={can.edit}
+                  onAddToDescription={
+                    can.editText
+                      ? (markdown) =>
+                          description.current?.append(markdown) ?? false
+                      : undefined
                   }
-                  onClick={() => fileInput.current?.click()}
+                  usedBy={(a) => {
+                    const [plan] = plansUsing(issuePlans, a.ref);
+                    return plan
+                      ? planRef(key, plan.state.global.number, plan.header.id)
+                      : undefined;
+                  }}
+                  onRemove={(a) =>
+                    void edit.edit(
+                      Issue.actions.removeAttachment({ id: a.id, at: at() }),
+                    )
+                  }
+                />
+              </div>
+              {can.edit && subIssues && (
+                <div
+                  className="-ms-2.5 -mt-4 flex flex-wrap gap-1"
+                  aria-label={t("issue.addBar")}
                 >
-                  <Paperclip aria-hidden />
-                  {t("issue.add.attach")}
-                </Button>
-                {subIssues && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -638,87 +625,87 @@ function IssueDetailBody(props: DetailProps) {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )}
-              </div>
+                </div>
+              )}
+              <PlansSection
+                scope={scope}
+                context={context}
+                container={props.container}
+              />
+              {!props.wide && agents}
+              {!props.wide && (
+                <div className="rounded-lg border p-4 has-[>div:empty]:hidden">
+                  {connections}
+                </div>
+              )}
+              <ActivityView
+                scope={scope}
+                edit={edit}
+                context={context}
+                operations={props.operations}
+                order={props.activityOrder}
+                onOrderChange={props.onActivityOrderChange}
+                now={props.now}
+              />
+            </div>
+            {props.wide && (
+              <aside
+                data-slot="issue-properties"
+                className="flex w-[340px] shrink-0 flex-col gap-4"
+              >
+                {properties("rows")}
+                <div className="border-t pt-4 empty:hidden">{agents}</div>
+                <div className="border-t pt-4 has-[>div:empty]:hidden">
+                  {connections}
+                </div>
+              </aside>
             )}
-            <PlansSection
-              scope={scope}
-              context={context}
-              container={props.container}
-            />
-            {!props.wide && agents}
-            {!props.wide && (
-              <div className="rounded-lg border p-4 has-[>div:empty]:hidden">
-                {connections}
-              </div>
-            )}
-            <ActivityView
+          </div>
+          {dialog === "stopTracking" && (
+            <StopTrackingDialog
               scope={scope}
               edit={edit}
-              context={context}
-              operations={props.operations}
-              order={props.activityOrder}
-              onOrderChange={props.onActivityOrderChange}
-              now={props.now}
+              onClose={() => setDialog(null)}
             />
-          </div>
-          {props.wide && (
-            <aside
-              data-slot="issue-properties"
-              className="flex w-[340px] shrink-0 flex-col gap-4"
-            >
-              {properties("rows")}
-              <div className="border-t pt-4 empty:hidden">{agents}</div>
-              <div className="border-t pt-4 has-[>div:empty]:hidden">
-                {connections}
-              </div>
-            </aside>
           )}
+          {dialog === "linkGithubIssue" && (
+            <LinkGitHubIssueDialog
+              scope={scope}
+              edit={edit}
+              onClose={() => setDialog(null)}
+            />
+          )}
+          <MoveDialog
+            scope={scope}
+            open={dialog === "move"}
+            onOpenChange={(o) => setDialog(o ? "move" : null)}
+          />
+          <DeleteDialog
+            scope={scope}
+            open={dialog === "delete"}
+            onOpenChange={(o) => setDialog(o ? "delete" : null)}
+            onArchive={archive}
+            onDeleted={() => props.onDeleted?.()}
+          />
+          <AddRelationDialog
+            scope={scope}
+            edit={edit}
+            open={dialog === "relation"}
+            onOpenChange={(o) => setDialog(o ? "relation" : null)}
+          />
+          <AddLinkDialog
+            scope={scope}
+            edit={edit}
+            open={dialog === "link"}
+            onOpenChange={(o) => setDialog(o ? "link" : null)}
+          />
+          <AddExistingSubIssue
+            scope={scope}
+            open={dialog === "existing"}
+            onOpenChange={(o) => setDialog(o ? "existing" : null)}
+          />
         </div>
-        {dialog === "stopTracking" && (
-          <StopTrackingDialog
-            scope={scope}
-            edit={edit}
-            onClose={() => setDialog(null)}
-          />
-        )}
-        {dialog === "linkGithubIssue" && (
-          <LinkGitHubIssueDialog
-            scope={scope}
-            edit={edit}
-            onClose={() => setDialog(null)}
-          />
-        )}
-        <MoveDialog
-          scope={scope}
-          open={dialog === "move"}
-          onOpenChange={(o) => setDialog(o ? "move" : null)}
-        />
-        <DeleteDialog
-          scope={scope}
-          open={dialog === "delete"}
-          onOpenChange={(o) => setDialog(o ? "delete" : null)}
-          onArchive={archive}
-          onDeleted={() => props.onDeleted?.()}
-        />
-        <AddRelationDialog
-          scope={scope}
-          edit={edit}
-          open={dialog === "relation"}
-          onOpenChange={(o) => setDialog(o ? "relation" : null)}
-        />
-        <AddLinkDialog
-          scope={scope}
-          edit={edit}
-          open={dialog === "link"}
-          onOpenChange={(o) => setDialog(o ? "link" : null)}
-        />
-        <AddExistingSubIssue
-          scope={scope}
-          open={dialog === "existing"}
-          onOpenChange={(o) => setDialog(o ? "existing" : null)}
-        />
-      </div>
+      </CommentFilesProvider>
     </PushStateContext.Provider>
   );
 }

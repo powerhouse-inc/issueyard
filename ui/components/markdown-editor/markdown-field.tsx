@@ -1,11 +1,5 @@
 import { FileCode2, FileText } from "lucide-react";
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type DragEvent,
-} from "react";
+import { useState, type ClipboardEvent, type DragEvent } from "react";
 import { cn } from "../../lib/utils.js";
 import {
   AttachmentThumb,
@@ -24,6 +18,7 @@ import {
 import { TextThumbnail } from "../../screens/issue/text-view.js";
 import { t } from "../../strings/index.js";
 import { Button } from "../ui/button.js";
+import { useLateFiles } from "./late-text.js";
 import { RichMarkdownEditor } from "./rich-editor.js";
 
 /**
@@ -49,21 +44,12 @@ export function MarkdownField(props: {
 }) {
   const [mode, setMode] = useState<"write" | "markdown">("write");
   const [unavailable, setUnavailable] = useState(false);
-  const value = useRef(props.value);
-  useLayoutEffect(() => {
-    value.current = props.value;
+  const late = useLateFiles({
+    value: props.value,
+    onText: props.onChange,
+    onFiles: props.onFiles,
+    maxLength: props.maxLength,
   });
-
-  const insert = async (files: File[], target: HTMLTextAreaElement) => {
-    if (!props.onFiles || files.length === 0) return;
-    const snippets = await props.onFiles(files);
-    if (snippets.length === 0) return;
-    const current = value.current;
-    const at = Math.min(target.selectionStart, current.length);
-    props.onChange(
-      `${current.slice(0, at)}${snippets.join("\n")}${current.slice(at)}`,
-    );
-  };
 
   const markdown = mode === "markdown" || unavailable;
   return (
@@ -105,16 +91,16 @@ export function MarkdownField(props: {
             onBlur={props.onBlur}
             onPaste={(e: ClipboardEvent<HTMLTextAreaElement>) => {
               const files = [...e.clipboardData.files];
-              if (files.length === 0) return;
+              if (!props.onFiles || files.length === 0) return;
               e.preventDefault();
-              void insert(files, e.currentTarget);
+              late.take(files, e.currentTarget);
             }}
             onDrop={(e: DragEvent<HTMLTextAreaElement>) => {
               const files = [...e.dataTransfer.files];
-              if (files.length === 0) return;
+              if (!props.onFiles || files.length === 0) return;
               e.preventDefault();
               e.stopPropagation();
-              void insert(files, e.currentTarget);
+              late.take(files, e.currentTarget);
             }}
           />
           <ReferencedAttachments
@@ -137,6 +123,7 @@ export function MarkdownField(props: {
           className={cn("pe-8", props.className, props.writeClassName)}
           onBlur={props.onBlur}
           onFiles={props.onFiles}
+          onLostFile={late.append}
           onOpenFailed={() => setUnavailable(true)}
         />
       )}

@@ -197,7 +197,7 @@ describe("where the limit is tight", () => {
     expect(
       helpWith({ ...no, made: 12 * MB, fits: 750, duration: 1156 }, 8 * MB),
     ).toBe(
-      "Made as small as it can be here, it would still have about 12 MB. About 12 of its 19 minutes would fit. Whoever runs this server can allow more than 8 MB (POWER_CHAT_MAX_FILE_MB).",
+      "Made as small as it can be here, it would still have about 12 MB. About 12 of its 19 minutes would fit. Keep a file of more than 8 MB elsewhere, and add a link to it.",
     );
   });
 

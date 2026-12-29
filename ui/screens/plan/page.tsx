@@ -47,7 +47,8 @@ import { atLeast, type PlanDocument } from "../../lib/workspace.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { actorLabel, useFailureMatching } from "../issue/activity-view.js";
 import type { Operation } from "../issue/activity.js";
-import { attachFiles, useAttachmentService } from "../issue/attach.js";
+import { AttachmentBox } from "../issue/attachment-box.js";
+import { takesFiles } from "../issue/file-drop.js";
 import { journal } from "../issue/journal.js";
 import type { MarkdownContext } from "../issue/markdown.js";
 import { keyOf, type IssueScope } from "../issue/scope.js";
@@ -57,6 +58,7 @@ import {
   type PlanAction,
   type PlanEditorHandle,
 } from "./editor.js";
+import { usePlanFiles } from "./files.js";
 import { DiffView, HistoryTab } from "./history.js";
 import { PlanMarkdown, type MarginBlock } from "./markdown.js";
 import { failedContent, planPathSegment, planRef } from "./model.js";
@@ -134,7 +136,7 @@ export function PlanScreen(props: {
   const [deleting, setDeleting] = useState(false);
   const editor = useRef<PlanEditorHandle>(null);
   const documentRef = useRef<HTMLDivElement>(null);
-  const service = useAttachmentService();
+  const [main, setMain] = useState<HTMLElement | null>(null);
 
   // The provisional route segment becomes the number once it arrives.
   const segment = planPathSegment(state.number, planId);
@@ -364,12 +366,15 @@ export function PlanScreen(props: {
     }
   };
 
-  const onFiles = (files: File[]) =>
-    attachFiles(files, {
-      documentId: scope.issue.header.id,
-      service,
-      dispatch: (action) => dispatchAsync(scope.dispatch, action),
-    });
+  const endEditing = () =>
+    void editor.current?.flush().then(() => setEditing(false));
+  const files = usePlanFiles({
+    scope,
+    planId,
+    isEditing: canEdit && editing,
+    editor,
+    onDone: endEditing,
+  });
 
   const panel = (
     <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
@@ -531,16 +536,21 @@ export function PlanScreen(props: {
           <Button
             size="sm"
             variant={editing ? "default" : "outline"}
+            disabled={editing && files.wait.isWaiting}
             onClick={() => {
               if (!editing) {
                 setDraft(null);
                 setEditing(true);
                 return;
               }
-              void editor.current?.flush().then(() => setEditing(false));
+              files.wait.submit();
             }}
           >
-            {editing ? t("plan.done") : t("plan.edit")}
+            {!editing
+              ? t("plan.edit")
+              : files.wait.isWaiting
+                ? t("uploads.wait.button", { count: files.wait.waitingFor })
+                : t("plan.done")}
           </Button>
         )}
         <DropdownMenu>
@@ -634,7 +644,11 @@ export function PlanScreen(props: {
       )}
 
       <div className="flex min-h-0 flex-1 flex-col gap-6 px-8 pb-8 lg:flex-row">
-        <main className="relative mx-auto w-full max-w-3xl min-w-0 flex-1">
+        <main
+          ref={setMain}
+          className="relative mx-auto w-full max-w-3xl min-w-0 flex-1"
+          {...(canEdit && editing ? takesFiles(files.add) : {})}
+        >
           <TitleInput
             title={state.title}
             editable={canEdit}
@@ -649,15 +663,30 @@ export function PlanScreen(props: {
             })}
           </p>
           {editing ? (
-            <PlanBodyEditor
-              plan={plan}
-              dispatch={props.dispatch}
-              context={context}
-              clock={clock}
-              handle={editor}
-              onDirty={setDirty}
-              onFiles={onFiles}
-            />
+            <div className="flex flex-col gap-4">
+              <PlanBodyEditor
+                plan={plan}
+                dispatch={props.dispatch}
+                context={context}
+                clock={clock}
+                handle={editor}
+                onDirty={setDirty}
+                onFiles={files.attach}
+              />
+              {canEdit && (
+                <AttachmentBox
+                  documentId={context.issueId}
+                  place={files.place}
+                  onFiles={files.add}
+                  root={main}
+                />
+              )}
+              {files.wait.why && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {files.wait.why}
+                </p>
+              )}
+            </div>
           ) : (
             <div
               ref={documentRef}

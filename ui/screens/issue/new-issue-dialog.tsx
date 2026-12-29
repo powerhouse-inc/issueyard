@@ -4,12 +4,17 @@ import {
   FolderPlus,
   GitFork,
   Hash,
-  Paperclip,
   Tag,
   UserRound,
   X,
 } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { PriorityIcon } from "../../components/priority-icon.js";
 import { StatusIcon } from "../../components/status-icon.js";
 import { Button } from "../../components/ui/button.js";
@@ -48,12 +53,11 @@ import {
 } from "../initiatives/new-issue-pill.js";
 import { useCreateProject } from "../project/create-project-host.js";
 import { t } from "../../strings/index.js";
-import {
-  sizeProblem,
-  type AttachmentService,
-  type Prepared,
-} from "./attach.js";
+import type { AttachmentService } from "./attach.js";
+import { AttachmentBox } from "./attachment-box.js";
+import { takesFiles } from "./file-drop.js";
 import { LabelPicker } from "./label-picker.js";
+import { useNewIssueFiles } from "./new-issue-files.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
 import { EstimatePicker, PRIORITIES, PRIORITY_LABEL } from "./properties.js";
 import { SimilarHint } from "./similar-hint.js";
@@ -122,9 +126,9 @@ export type CreatedIssue = { id: string; projectId: string };
  * The new-issue dialog (05 "New-issue dialog", "Prefill", "What creation
  * dispatches"). With no open project it shows the first-project empty
  * state instead of the draft. Enter in the title creates, ⌘Enter creates
- * from anywhere, Escape closes and keeps the draft. Dropped files are
- * hashed and listed from local blobs; nothing uploads until the issue
- * and its ADD_ATTACHMENT exist.
+ * from anywhere, Escape closes and keeps the draft with its files. Files
+ * go up while someone writes, and the issue is created once they are up
+ * (new-issue-files.ts).
  */
 export function NewIssueDialog(props: {
   open: boolean;
@@ -196,15 +200,23 @@ export function NewIssueDialog(props: {
   };
   const [draft, setDraftState] = useState<Draft>(initial);
   const [relatedTo, setRelatedTo] = useState(props.prefill.relatedTo);
-  const [lostFiles] = useState(() =>
-    props.prefill.fromLink ? [] : (readDraft(workspaceId)?.files ?? []),
+  const files = useNewIssueFiles({
+    workspaceId,
+    isFromLink: props.prefill.fromLink ?? false,
+    service: props.service,
+    onReady: () => void create(),
+  });
+  const [lostFiles, setLostFiles] = useState(() =>
+    props.prefill.fromLink
+      ? []
+      : (readDraft(workspaceId)?.files ?? []).filter(
+          (name) => !files.names.includes(name),
+        ),
   );
-  const [files, setFiles] = useState<{ file: File; prepared: Prepared }[]>([]);
   const [createMore, setCreateMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [root, setRoot] = useState<HTMLElement | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const createProject = useCreateProject();
   const linkInitiative = useLinkInitiativeProject();
@@ -255,7 +267,7 @@ export function NewIssueDialog(props: {
       };
       writeDraft(workspaceId, {
         ...next,
-        files: files.map((f) => f.file.name),
+        files: files.names,
       });
       return next;
     });
@@ -269,19 +281,22 @@ export function NewIssueDialog(props: {
         : [...d.labelIds, labelId],
     }));
 
-  const addFiles = async (list: File[]) => {
-    const prepared: { file: File; prepared: Prepared }[] = [];
-    for (const file of list) {
-      const p2 = await props.service.prepare(file, "");
-      if (sizeProblem(p2.sizeBytes, p2.mimeType)) continue;
-      prepared.push({ file, prepared: p2 });
-    }
-    setFiles((f) => [...f, ...prepared]);
-  };
+  // The names of the files are part of the saved draft.
+  const names = files.names.join("\n");
+  const saveNames = useEffectEvent(() => {
+    if (names || readDraft(workspaceId)) setDraft({});
+  });
+  const savedNames = useRef(names);
+  useEffect(() => {
+    if (savedNames.current === names) return;
+    savedNames.current = names;
+    saveNames();
+  }, [names]);
 
   const discard = () => {
+    files.clear();
+    setLostFiles([]);
     writeDraft(workspaceId, null);
-    setFiles([]);
     setDraftState({
       ...initial(),
       title: "",
@@ -294,6 +309,8 @@ export function NewIssueDialog(props: {
     });
   };
 
+  const canCreate = !!draft.title.trim() && !!p && !!props.writer && !busy;
+  const submit = () => canCreate && files.wait.submit();
   const create = async () => {
     const title = draft.title.trim();
     if (!title || !p || !project || !props.writer || busy) return;
@@ -333,15 +350,8 @@ export function NewIssueDialog(props: {
           initiativeId: draft.initiativeId,
           at: now,
         }),
-        ...files.map(({ prepared }) =>
-          Issue.actions.addAttachment({
-            id: newId(),
-            ref: prepared.ref,
-            name: prepared.name,
-            mimeType: prepared.mimeType,
-            sizeBytes: prepared.sizeBytes,
-            at: now,
-          }),
+        ...files.attached.map((file) =>
+          Issue.actions.addAttachment({ id: newId(), ...file, at: now }),
         ),
         ...(relatedTo
           ? [
@@ -373,10 +383,8 @@ export function NewIssueDialog(props: {
       // The final project joins the initiative only now, so a cancelled dialog leaves no link (09).
       if (draft.initiativeId && p.features.initiatives)
         await linkInitiative(draft.initiativeId, project.header.id);
-      for (const { prepared } of files)
-        void prepared.upload(() => undefined).catch(() => undefined);
       props.onCreated({ id, projectId: project.header.id });
-      setFiles([]);
+      files.clear();
       if (createMore) {
         setDraft({ title: "", description: "" });
         setRelatedTo(props.prefill.relatedTo);
@@ -395,7 +403,7 @@ export function NewIssueDialog(props: {
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      void create();
+      submit();
     }
   };
   const parentCandidates = props.issues.filter(
@@ -473,389 +481,356 @@ export function NewIssueDialog(props: {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
-        className="flex flex-col gap-4 p-6 sm:max-w-[640px]"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col p-0 sm:max-w-[640px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleInput.current?.focus();
         }}
         onKeyDown={onKey}
-        onDragOver={(e) => {
-          if (e.dataTransfer.types.includes("Files")) {
-            e.preventDefault();
-            setDragging(true);
-          }
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          void addFiles([...e.dataTransfer.files]);
-        }}
-        onPaste={(e) => {
-          if (e.clipboardData.files.length)
-            void addFiles([...e.clipboardData.files]);
-        }}
+        {...takesFiles(files.add)}
       >
-        <DialogHeader className="flex-row items-center gap-2 text-start">
-          <DialogTitle className="text-sm">{t("issue.new.title")}</DialogTitle>
-          <Picker
-            label={t("issue.new.project")}
-            items={open.map((pp) => ({
-              value: pp.header.id,
-              label: `${pp.state.global.key} ${pp.state.global.name}`,
-            }))}
-            selected={[draft.projectId]}
-            onPick={(projectId) => {
-              const next = props.projects.find(
-                (pp) => pp.header.id === projectId,
-              );
-              setDraft({
-                projectId,
-                statusId: next
-                  ? (defaultStatus(next.state.global.statuses, "UNSTARTED")
-                      ?.id ?? "")
-                  : "",
-                labelIds: [],
-                parentId: null,
-                cycleId: null,
-              });
-            }}
-            trigger={
-              <button
-                type="button"
-                className="rounded-sm bg-muted px-2 py-0.5 font-mono text-xs"
-                aria-label={t("issue.new.project")}
-              >
-                {projectKey}
-              </button>
-            }
-          />
-          {origin && (
-            <span className="text-xs text-muted-foreground">{origin}</span>
-          )}
-          {relatedTo && !props.prefill.relatedTo && (
-            <button
-              type="button"
-              aria-label={t("issue.new.unrelate")}
-              title={t("issue.new.unrelate")}
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => setRelatedTo(undefined)}
-            >
-              <X aria-hidden className="size-3" />
-            </button>
-          )}
-          {props.prefill.fromLink && (
-            <span className="text-xs text-muted-foreground">
-              {t("issue.new.fromLink")}
-            </span>
-          )}
-          <DialogDescription className="sr-only">
-            {t("issue.new.description")}
-          </DialogDescription>
-        </DialogHeader>
-        <input
-          ref={titleInput}
-          aria-label={t("issue.title")}
-          placeholder={t("issue.new.titlePlaceholder")}
-          value={draft.title}
-          maxLength={500}
-          className="bg-transparent px-2 py-1 text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
-          onChange={(e) => setDraft({ title: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-              e.preventDefault();
-              void create();
-            }
-          }}
-        />
-        {!relatedTo && !props.prefill.parentId ? (
-          <SimilarHint
-            title={draft.title}
-            issues={props.issues}
-            projects={props.projects}
-            onOpen={(key) => {
-              props.onOpenChange(false);
-              props.onOpenIssue?.(key);
-            }}
-            onRelate={(issue) => {
-              setRelatedTo(issue.header.id);
-              titleInput.current?.focus();
-            }}
-          />
-        ) : (
-          <div className="h-6" />
-        )}
-        <textarea
-          aria-label={t("issue.description.label")}
-          placeholder={t("issue.new.descriptionPlaceholder")}
-          value={draft.description}
-          maxLength={20_000}
-          className="field-sizing-content min-h-20 resize-none bg-transparent p-2 text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
-          onChange={(e) => setDraft({ description: e.target.value })}
-        />
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Picker
-            label={t("issue.property.status")}
-            items={
-              p
-                ? orderedStatuses(p.statuses).map((s) => ({
-                    value: s.id,
-                    label: s.name,
-                    icon: <StatusIcon category={s.category} color={s.color} />,
-                  }))
-                : []
-            }
-            selected={[draft.statusId]}
-            onPick={(statusId) => setDraft({ statusId })}
-            trigger={
-              <Pill label={t("issue.property.status")}>
-                {status && (
-                  <StatusIcon category={status.category} color={status.color} />
-                )}
-                {status?.name}
-              </Pill>
-            }
-          />
-          <Picker
-            label={t("issue.property.priority")}
-            items={PRIORITIES.map((value) => ({
-              value,
-              label: t(PRIORITY_LABEL[value]),
-              icon: <PriorityIcon priority={value} />,
-            }))}
-            selected={[draft.priority]}
-            onPick={(value) => setDraft({ priority: value as Priority })}
-            trigger={
-              <Pill
-                label={t("issue.property.priority")}
-                muted={draft.priority === "NONE"}
-              >
-                <PriorityIcon priority={draft.priority} />
-                {t(PRIORITY_LABEL[draft.priority])}
-              </Pill>
-            }
-          />
-          <Picker
-            label={t("issue.property.assignees")}
-            multiple
-            items={people.map((item) => ({
-              ...item,
-              disabled:
-                draft.assignees.length >= 10 &&
-                !draft.assignees.includes(item.value),
-            }))}
-            selected={draft.assignees}
-            onPick={(address) =>
-              setDraft({
-                assignees: draft.assignees.includes(address)
-                  ? draft.assignees.filter((a) => a !== address)
-                  : [...draft.assignees, address].slice(0, 10),
-              })
-            }
-            trigger={
-              <Pill
-                label={t("issue.property.assignees")}
-                muted={draft.assignees.length === 0}
-              >
-                <UserRound aria-hidden className="size-3.5" />
-                {draft.assignees.length === 1
-                  ? nameOf(draft.assignees[0])
-                  : draft.assignees.length
-                    ? t("issue.new.assigneeCount", {
-                        count: draft.assignees.length,
-                      })
-                    : t("issue.assignee.none")}
-              </Pill>
-            }
-          />
-          <LabelPicker
-            project={project}
-            selected={draft.labelIds}
-            canCreate={atLeast(props.role, "admin")}
-            onPick={toggleLabel}
-            trigger={
-              <Pill
-                label={t("issue.property.labels")}
-                muted={draft.labelIds.length === 0}
-              >
-                <Tag aria-hidden className="size-3.5" />
-                {draft.labelIds.length
-                  ? draft.labelIds
-                      .map((id) => p?.labels.find((l) => l.id === id)?.name)
-                      .filter(Boolean)
-                      .join(", ")
-                  : t("issue.labels.none")}
-              </Pill>
-            }
-          />
-          {p?.features.estimates && (
-            <EstimatePicker
-              value={draft.estimate}
-              onChange={(estimate) => setDraft({ estimate })}
-              trigger={
-                <Pill
-                  label={t("issue.property.estimate")}
-                  muted={draft.estimate == null}
-                >
-                  <Hash aria-hidden className="size-3.5" />
-                  {draft.estimate == null
-                    ? t("issue.estimate.none")
-                    : t("issue.estimate.points", { points: draft.estimate })}
-                </Pill>
-              }
-            />
-          )}
-          <DatePill
-            label={t("issue.property.startDate")}
-            value={draft.startDate}
-            max={draft.dueDate ?? undefined}
-            onChange={(startDate) => setDraft({ startDate })}
-          />
-          <DatePill
-            label={t("issue.property.dueDate")}
-            value={draft.dueDate}
-            min={draft.startDate ?? undefined}
-            onChange={(dueDate) => setDraft({ dueDate })}
-          />
-          {p?.features.cycles && (
-            <CyclePill
-              projectId={draft.projectId}
-              value={draft.cycleId}
-              onChange={(cycleId) => setDraft({ cycleId })}
-            />
-          )}
-          {p?.features.initiatives && (
-            <InitiativePill
-              projectId={draft.projectId}
-              value={draft.initiativeId}
-              onChange={(initiativeId) => setDraft({ initiativeId })}
-            />
-          )}
-          {(p?.features.subIssues ?? true) && (
-            <Picker
-              label={t("issue.property.parent")}
-              items={issueItems(parentCandidates, keyOfLocal)}
-              selected={draft.parentId ? [draft.parentId] : []}
-              onPick={(parentId) =>
-                setDraft({
-                  parentId: parentId === draft.parentId ? null : parentId,
-                })
-              }
-              trigger={
-                <Pill
-                  label={t("issue.property.parent")}
-                  muted={!draft.parentId}
-                >
-                  <GitFork aria-hidden className="size-3.5" />
-                  {draft.parentId
-                    ? keyOfLocal(
-                        props.issues.find(
-                          (x) => x.header.id === draft.parentId,
-                        )!,
-                      )
-                    : t("issue.parent.none")}
-                </Pill>
-              }
-            />
-          )}
-        </div>
-        {(files.length > 0 || lostFiles.length > 0) && (
-          <ul className="flex flex-wrap gap-1 text-xs">
-            {files.map(({ file, prepared }) => (
-              <li
-                key={prepared.ref}
-                className="inline-flex items-center gap-1 rounded-sm bg-muted px-2 py-0.5"
-                data-pending-file={file.name}
-              >
-                {file.name}
+        <div className="min-h-0 overflow-y-auto">
+          <div ref={setRoot} className="relative flex flex-col gap-4 p-6">
+            <DialogHeader className="flex-row items-center gap-2 text-start">
+              <DialogTitle className="text-sm">
+                {t("issue.new.title")}
+              </DialogTitle>
+              <Picker
+                label={t("issue.new.project")}
+                items={open.map((pp) => ({
+                  value: pp.header.id,
+                  label: `${pp.state.global.key} ${pp.state.global.name}`,
+                }))}
+                selected={[draft.projectId]}
+                onPick={(projectId) => {
+                  const next = props.projects.find(
+                    (pp) => pp.header.id === projectId,
+                  );
+                  setDraft({
+                    projectId,
+                    statusId: next
+                      ? (defaultStatus(next.state.global.statuses, "UNSTARTED")
+                          ?.id ?? "")
+                      : "",
+                    labelIds: [],
+                    parentId: null,
+                    cycleId: null,
+                  });
+                }}
+                trigger={
+                  <button
+                    type="button"
+                    className="rounded-sm bg-muted px-2 py-0.5 font-mono text-xs"
+                    aria-label={t("issue.new.project")}
+                  >
+                    {projectKey}
+                  </button>
+                }
+              />
+              {origin && (
+                <span className="text-xs text-muted-foreground">{origin}</span>
+              )}
+              {relatedTo && !props.prefill.relatedTo && (
                 <button
                   type="button"
-                  aria-label={t("issue.attachment.remove", {
-                    name: file.name,
-                  })}
-                  onClick={() =>
-                    setFiles((f) =>
-                      f.filter((x) => x.prepared.ref !== prepared.ref),
-                    )
-                  }
+                  aria-label={t("issue.new.unrelate")}
+                  title={t("issue.new.unrelate")}
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => setRelatedTo(undefined)}
                 >
                   <X aria-hidden className="size-3" />
                 </button>
-              </li>
-            ))}
-            {lostFiles.length > 0 && (
-              <li className="text-muted-foreground">
-                {t("issue.new.lostFiles", { names: lostFiles.join(", ") })}
-              </li>
-            )}
-          </ul>
-        )}
-        {error && (
-          <p role="alert" className="text-xs text-destructive-text">
-            {errorSentence(error)}
-          </p>
-        )}
-        <DialogFooter className="mt-4 items-center border-t pt-3 sm:justify-between">
-          <div className="flex items-center gap-2">
+              )}
+              {props.prefill.fromLink && (
+                <span className="text-xs text-muted-foreground">
+                  {t("issue.new.fromLink")}
+                </span>
+              )}
+              <DialogDescription className="sr-only">
+                {t("issue.new.description")}
+              </DialogDescription>
+            </DialogHeader>
             <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                const list = [...(e.target.files ?? [])];
-                e.target.value = "";
-                void addFiles(list);
+              ref={titleInput}
+              aria-label={t("issue.title")}
+              placeholder={t("issue.new.titlePlaceholder")}
+              value={draft.title}
+              maxLength={500}
+              className="bg-transparent px-2 py-1 text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+              onChange={(e) => setDraft({ title: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault();
+                  submit();
+                }
               }}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => fileInput.current?.click()}
-            >
-              <Paperclip aria-hidden />
-              {t("issue.add.attach")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={discard}>
-              {t("issue.new.discard")}
-            </Button>
-          </div>
-          <div className="flex items-center gap-3">
-            {publishTo && (
-              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Switch
-                  checked={publish}
-                  onCheckedChange={setPublish}
-                  aria-label={t("issue.new.publish", {
-                    repo: `${publishTo.owner}/${publishTo.name}`,
-                  })}
-                />
-                {t("issue.new.publish", {
-                  repo: `${publishTo.owner}/${publishTo.name}`,
-                })}
-              </label>
-            )}
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Switch
-                checked={createMore}
-                onCheckedChange={setCreateMore}
-                aria-label={t("issue.new.createMore")}
+            {!relatedTo && !props.prefill.parentId ? (
+              <SimilarHint
+                title={draft.title}
+                issues={props.issues}
+                projects={props.projects}
+                onOpen={(key) => {
+                  props.onOpenChange(false);
+                  props.onOpenIssue?.(key);
+                }}
+                onRelate={(issue) => {
+                  setRelatedTo(issue.header.id);
+                  titleInput.current?.focus();
+                }}
               />
-              {t("issue.new.createMore")}
-            </label>
-            <Button
-              disabled={!draft.title.trim() || busy || !props.writer || !p}
-              onClick={() => void create()}
-            >
-              {t("issue.new.create")}
-            </Button>
+            ) : (
+              <div className="h-6" />
+            )}
+            <textarea
+              aria-label={t("issue.description.label")}
+              placeholder={t("issue.new.descriptionPlaceholder")}
+              value={draft.description}
+              maxLength={20_000}
+              className="field-sizing-content min-h-20 resize-none bg-transparent p-2 text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+              onChange={(e) => setDraft({ description: e.target.value })}
+            />
+            <AttachmentBox
+              documentId={files.draftId}
+              onFiles={files.add}
+              root={root}
+              staysUp
+            />
+            {lostFiles.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {t("issue.new.lostFiles", { names: lostFiles.join(", ") })}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Picker
+                label={t("issue.property.status")}
+                items={
+                  p
+                    ? orderedStatuses(p.statuses).map((s) => ({
+                        value: s.id,
+                        label: s.name,
+                        icon: (
+                          <StatusIcon category={s.category} color={s.color} />
+                        ),
+                      }))
+                    : []
+                }
+                selected={[draft.statusId]}
+                onPick={(statusId) => setDraft({ statusId })}
+                trigger={
+                  <Pill label={t("issue.property.status")}>
+                    {status && (
+                      <StatusIcon
+                        category={status.category}
+                        color={status.color}
+                      />
+                    )}
+                    {status?.name}
+                  </Pill>
+                }
+              />
+              <Picker
+                label={t("issue.property.priority")}
+                items={PRIORITIES.map((value) => ({
+                  value,
+                  label: t(PRIORITY_LABEL[value]),
+                  icon: <PriorityIcon priority={value} />,
+                }))}
+                selected={[draft.priority]}
+                onPick={(value) => setDraft({ priority: value as Priority })}
+                trigger={
+                  <Pill
+                    label={t("issue.property.priority")}
+                    muted={draft.priority === "NONE"}
+                  >
+                    <PriorityIcon priority={draft.priority} />
+                    {t(PRIORITY_LABEL[draft.priority])}
+                  </Pill>
+                }
+              />
+              <Picker
+                label={t("issue.property.assignees")}
+                multiple
+                items={people.map((item) => ({
+                  ...item,
+                  disabled:
+                    draft.assignees.length >= 10 &&
+                    !draft.assignees.includes(item.value),
+                }))}
+                selected={draft.assignees}
+                onPick={(address) =>
+                  setDraft({
+                    assignees: draft.assignees.includes(address)
+                      ? draft.assignees.filter((a) => a !== address)
+                      : [...draft.assignees, address].slice(0, 10),
+                  })
+                }
+                trigger={
+                  <Pill
+                    label={t("issue.property.assignees")}
+                    muted={draft.assignees.length === 0}
+                  >
+                    <UserRound aria-hidden className="size-3.5" />
+                    {draft.assignees.length === 1
+                      ? nameOf(draft.assignees[0])
+                      : draft.assignees.length
+                        ? t("issue.new.assigneeCount", {
+                            count: draft.assignees.length,
+                          })
+                        : t("issue.assignee.none")}
+                  </Pill>
+                }
+              />
+              <LabelPicker
+                project={project}
+                selected={draft.labelIds}
+                canCreate={atLeast(props.role, "admin")}
+                onPick={toggleLabel}
+                trigger={
+                  <Pill
+                    label={t("issue.property.labels")}
+                    muted={draft.labelIds.length === 0}
+                  >
+                    <Tag aria-hidden className="size-3.5" />
+                    {draft.labelIds.length
+                      ? draft.labelIds
+                          .map((id) => p?.labels.find((l) => l.id === id)?.name)
+                          .filter(Boolean)
+                          .join(", ")
+                      : t("issue.labels.none")}
+                  </Pill>
+                }
+              />
+              {p?.features.estimates && (
+                <EstimatePicker
+                  value={draft.estimate}
+                  onChange={(estimate) => setDraft({ estimate })}
+                  trigger={
+                    <Pill
+                      label={t("issue.property.estimate")}
+                      muted={draft.estimate == null}
+                    >
+                      <Hash aria-hidden className="size-3.5" />
+                      {draft.estimate == null
+                        ? t("issue.estimate.none")
+                        : t("issue.estimate.points", {
+                            points: draft.estimate,
+                          })}
+                    </Pill>
+                  }
+                />
+              )}
+              <DatePill
+                label={t("issue.property.startDate")}
+                value={draft.startDate}
+                max={draft.dueDate ?? undefined}
+                onChange={(startDate) => setDraft({ startDate })}
+              />
+              <DatePill
+                label={t("issue.property.dueDate")}
+                value={draft.dueDate}
+                min={draft.startDate ?? undefined}
+                onChange={(dueDate) => setDraft({ dueDate })}
+              />
+              {p?.features.cycles && (
+                <CyclePill
+                  projectId={draft.projectId}
+                  value={draft.cycleId}
+                  onChange={(cycleId) => setDraft({ cycleId })}
+                />
+              )}
+              {p?.features.initiatives && (
+                <InitiativePill
+                  projectId={draft.projectId}
+                  value={draft.initiativeId}
+                  onChange={(initiativeId) => setDraft({ initiativeId })}
+                />
+              )}
+              {(p?.features.subIssues ?? true) && (
+                <Picker
+                  label={t("issue.property.parent")}
+                  items={issueItems(parentCandidates, keyOfLocal)}
+                  selected={draft.parentId ? [draft.parentId] : []}
+                  onPick={(parentId) =>
+                    setDraft({
+                      parentId: parentId === draft.parentId ? null : parentId,
+                    })
+                  }
+                  trigger={
+                    <Pill
+                      label={t("issue.property.parent")}
+                      muted={!draft.parentId}
+                    >
+                      <GitFork aria-hidden className="size-3.5" />
+                      {draft.parentId
+                        ? keyOfLocal(
+                            props.issues.find(
+                              (x) => x.header.id === draft.parentId,
+                            )!,
+                          )
+                        : t("issue.parent.none")}
+                    </Pill>
+                  }
+                />
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="text-xs text-destructive-text">
+                {errorSentence(error)}
+              </p>
+            )}
+            {files.wait.why && (
+              <p
+                role="status"
+                className={cn(
+                  "text-xs",
+                  files.wait.isWaiting
+                    ? "text-muted-foreground"
+                    : "text-destructive-text",
+                )}
+              >
+                {files.wait.why}
+              </p>
+            )}
+            <DialogFooter className="items-center border-t pt-3 sm:justify-between">
+              <Button variant="ghost" size="sm" onClick={discard}>
+                {t("issue.new.discard")}
+              </Button>
+              <div className="flex items-center gap-3">
+                {publishTo && (
+                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Switch
+                      checked={publish}
+                      onCheckedChange={setPublish}
+                      aria-label={t("issue.new.publish", {
+                        repo: `${publishTo.owner}/${publishTo.name}`,
+                      })}
+                    />
+                    {t("issue.new.publish", {
+                      repo: `${publishTo.owner}/${publishTo.name}`,
+                    })}
+                  </label>
+                )}
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Switch
+                    checked={createMore}
+                    onCheckedChange={setCreateMore}
+                    aria-label={t("issue.new.createMore")}
+                  />
+                  {t("issue.new.createMore")}
+                </label>
+                <Button
+                  disabled={!canCreate || files.wait.isWaiting}
+                  onClick={submit}
+                >
+                  {files.wait.isWaiting
+                    ? t("uploads.wait.button", { count: files.wait.waitingFor })
+                    : t("issue.new.create")}
+                </Button>
+              </div>
+            </DialogFooter>
           </div>
-        </DialogFooter>
-        {dragging && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-background/90 text-sm">
-            {t("issue.new.drop")}
-          </div>
-        )}
+        </div>
       </DialogContent>
     </Dialog>
   );
