@@ -18,7 +18,7 @@ type Remote = {
     config?: { url?: unknown };
     inbox: { items: readonly unknown[] };
     outbox: { items: readonly { documentId: string }[] };
-    getConnectionState(): { state: string };
+    getConnectionState(): { state: string; receivingPages?: boolean };
   };
 };
 
@@ -212,25 +212,45 @@ async function actionsHere(
   return known;
 }
 
-/** The scopes in which this browser has less of a document than the Switchboard, its creation first. */
-async function behind(
+const breath = () => new Promise<void>((done) => setTimeout(done));
+
+/** What this browser has of a document, by scope: nothing of one that isn't here. */
+const revisionsHere = (
   client: SyncedReactor["client"],
   id: string,
-  there: Revisions,
-): Promise<string[]> {
-  const here: Revisions = await client.get(id).then(
+): Promise<Revisions> =>
+  client.get(id).then(
     (document) => document.header.revision,
     () => ({}),
   );
-  return Object.keys(there)
+
+/** The scopes in which `here` has less than `there`, a document's creation first. */
+const behind = (here: Revisions, there: Revisions): string[] =>
+  Object.keys(there)
     .filter((scope) => (here[scope] ?? 0) < (there[scope] ?? 0))
     .sort((a, b) => Number(b === "document") - Number(a === "document"));
+
+/** Those of `there` that this browser has less of, with what it has. */
+async function lateOnes(
+  client: SyncedReactor["client"],
+  there: ReadonlyMap<string, Revisions>,
+  ids: Iterable<string>,
+): Promise<Map<string, Revisions>> {
+  const late = new Map<string, Revisions>();
+  for (const id of ids) {
+    const here = await revisionsHere(client, id);
+    if (behind(here, there.get(id) ?? {}).length > 0) late.set(id, here);
+    // The database answers on the page's thread: let the page go on in between.
+    await breath();
+  }
+  return late;
 }
 
 /**
  * Loads the changes of a drive that its Switchboard has and this browser
  * lacks, and returns how many those were. What the sync is only now bringing
- * is left to it: a document counts when it is still behind after `pause`.
+ * is left to it: while anything still arrives between two looks, with a
+ * `pause` between them, this waits.
  */
 export async function loadMissedChanges(options: {
   driveId: string;
@@ -242,17 +262,20 @@ export async function loadMissedChanges(options: {
   const { driveId, remote, ask } = options;
   const { client, reactor } = options.reactor;
   const there = await revisionsThere(ask, driveId);
-  const late: string[] = [];
-  for (const [id, revisions] of there)
-    if ((await behind(client, id, revisions)).length > 0) late.push(id);
-  if (late.length === 0) return 0;
-  await options.pause();
+  let late = await lateOnes(client, there, there.keys());
+  for (let before = ""; late.size > 0;) {
+    const now = JSON.stringify([...late]);
+    if (now === before) break;
+    before = now;
+    await options.pause();
+    late = await lateOnes(client, there, late.keys());
+  }
   let loaded = 0;
-  for (const id of late) {
+  for (const [id, here] of late) {
     // The Switchboard answers with the newer state once it has these.
     if (remote.channel.outbox.items.some((item) => item.documentId === id))
       continue;
-    for (const scope of await behind(client, id, there.get(id) ?? {})) {
+    for (const scope of behind(here, there.get(id) ?? {})) {
       const known = await actionsHere(client, id, scope);
       const missing = (await operationsThere(ask, id, scope)).filter(
         ({ action }) => !known.has(action.id),
@@ -297,6 +320,14 @@ export const SETTLE_MS = 4000;
 /** The drives that were compared since the page loaded. */
 const compared = new Set<string>();
 
+/** Whether the Switchboard has answered and nothing of it waits to be applied. */
+function isAtRest({ channel }: Remote): boolean {
+  const { state, receivingPages } = channel.getConnectionState();
+  return (
+    state === "connected" && !receivingPages && channel.inbox.items.length === 0
+  );
+}
+
 /** Compares the drive once, when its sync has come to rest. Returns how to stop waiting for that. */
 export function completeDrive(driveId: string): () => void {
   if (compared.has(driveId)) return () => undefined;
@@ -314,8 +345,7 @@ export function completeDrive(driveId: string): () => void {
       !remote ||
       typeof url !== "string" ||
       document.visibilityState === "hidden" ||
-      remote.channel.getConnectionState().state !== "connected" ||
-      remote.channel.inbox.items.length > 0
+      !isAtRest(remote)
     )
       return;
     clearInterval(timer);

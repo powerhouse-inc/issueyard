@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { ContentSkeleton } from "../shell/content-skeleton.js";
+import { useCalmSync } from "./calm-sync.js";
 import { rememberWorkspace } from "./links.js";
 import { WORKSPACE_ROUTE_ID } from "./mount.js";
 import { useRecordRecentIssue } from "./recent-issues.js";
@@ -90,6 +91,7 @@ function WorkspaceLoader(props: {
     [files],
   );
   const views = useDocuments(viewIds);
+  useCalmSync(props.driveId, data?.workspace.header.id);
   const { onLoad, driveId } = props;
   useEffect(
     () => onLoad({ driveId, data, views, files }),

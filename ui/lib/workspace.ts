@@ -17,7 +17,14 @@ import type { Plan } from "document-models/plan";
 import type { Project } from "document-models/project";
 import type { Issue } from "document-models/issue";
 import type { Workspace } from "document-models/workspace";
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
+import { coalesce } from "./coalesce.js";
 
 export const WORKSPACE_TYPE = "issueyard/workspace";
 export const PROJECT_TYPE = "issueyard/project";
@@ -378,6 +385,9 @@ export type DriveEdge = {
   metadata?: unknown;
 };
 
+const isChildEdge = (edge: DriveEdge) =>
+  edge.relationshipType === DRIVE_CHILD || edge.relationshipType === "child";
+
 /**
  * The file nodes of a drive from its outgoing relationships. A
  * reactor-drive links each document as `drive/child` with the document type
@@ -389,11 +399,7 @@ export async function filesFromEdges(
   edges: readonly DriveEdge[],
   typeOf: (ids: string[]) => Promise<Map<string, string>>,
 ): Promise<FileNode[]> {
-  const children = edges.filter(
-    (edge) =>
-      edge.relationshipType === DRIVE_CHILD ||
-      edge.relationshipType === "child",
-  );
+  const children = edges.filter(isChildEdge);
   const declared = (edge: DriveEdge) => {
     const type = (edge.metadata as { documentType?: unknown } | undefined)
       ?.documentType;
@@ -419,11 +425,147 @@ export async function filesFromEdges(
   );
 }
 
-const driveListeners = new Map<string, Set<() => void>>();
+/** How often a stream of changes, such as a first sync, lists a drive at most. */
+export const RELIST_MS = 1000;
+
+type FullClient = NonNullable<ReturnType<typeof getFullReactorClient>>;
+type GetDocuments = ReturnType<typeof useGetDocuments>;
+
+/** One drive's listing, shared by everything that shows the drive. */
+type Listing = {
+  files: FileNode[] | undefined;
+  users: Set<() => void>;
+  /** Lists the drive now. */
+  load: () => void;
+  stop: () => void;
+};
+
+const listings = new WeakMap<FullClient, Map<string, Listing>>();
+const openListings = new Map<string, Set<Listing>>();
 
 /** Tells the listings of `driveId` that this tab added or moved a document in it. */
 export function notifyDriveChanged(driveId: string) {
-  for (const listener of driveListeners.get(driveId) ?? []) listener();
+  for (const listing of openListings.get(driveId) ?? []) listing.load();
+}
+
+const signature = (list: FileNode[] | undefined) =>
+  list?.map((f) => `${f.id}:${f.documentType}`).join() ?? "";
+
+/**
+ * Starts listing a drive. The reactor answers one listing with two queries
+ * for each document of the drive, one after the other and on the page's own
+ * thread, so listing it for every change of every issue stops the page: for
+ * seconds while changes stream in. So a change inside a document doesn't
+ * list the drive again, and what adds or removes one does so once per
+ * `RELIST_MS` at most.
+ */
+function startListing(
+  client: FullClient,
+  getDocuments: GetDocuments,
+  driveId: string,
+): Listing {
+  let stopped = false;
+  let loading = false;
+  let again = false;
+  // Whether a listed document had not arrived yet. Its arrival can be a
+  // change inside it, so until all are here every change counts.
+  let incomplete = false;
+  const listing: Listing = {
+    files: undefined,
+    users: new Set(),
+    load: () => undefined,
+    stop: () => undefined,
+  };
+  // A `child` edge carries no type. The cache loads the listed documents
+  // anyway, in one `getMany`, and answers the next listing itself.
+  const typeOf = async (ids: string[]) => {
+    const documents = await getDocuments(ids).catch(() => []);
+    return new Map(
+      documents.map((document) => [
+        document.header.id,
+        document.header.documentType,
+      ]),
+    );
+  };
+  const publish = (found: FileNode[]) => {
+    if (stopped) return;
+    if (listing.files && signature(listing.files) === signature(found)) return;
+    listing.files = found;
+    for (const user of listing.users) user();
+  };
+  const list = async () => {
+    const edges: DriveEdge[] = [];
+    let page = await client.getOutgoingRelationshipEdges(driveId);
+    for (;;) {
+      edges.push(...page.results);
+      if (!page.next) break;
+      page = await page.next();
+    }
+    const found = await filesFromEdges(edges, typeOf);
+    // The cache holds every listed document before its id is published, so
+    // the suspending reads below never wait on one. A read that waits
+    // swaps the whole workspace for the route's Suspense skeleton and
+    // remounts every dialog open in it; deferring the list doesn't prevent
+    // it, because a cache change during the deferred render makes React
+    // redo that render synchronously.
+    const documents = await getDocuments(found.map((file) => file.id)).catch(
+      () => [],
+    );
+    incomplete =
+      documents.filter(hasArrived).length < edges.filter(isChildEdge).length;
+    publish(found);
+  };
+  listing.load = () => {
+    if (loading) {
+      again = true;
+      return;
+    }
+    loading = true;
+    void list()
+      // A drive that can't be read has no files; a listing that is here stays.
+      .catch(() => listing.files === undefined && publish([]))
+      .finally(() => {
+        loading = false;
+        if (!again || stopped) return;
+        again = false;
+        listing.load();
+      });
+  };
+  const relist = coalesce(() => listing.load(), RELIST_MS);
+  const unsubscribe = client.subscribe({ parentId: driveId }, (event) => {
+    if (incomplete || (event.type as string) !== "updated") relist.change();
+  });
+  listing.stop = () => {
+    stopped = true;
+    relist.stop();
+    unsubscribe();
+  };
+  listing.load();
+  return listing;
+}
+
+/** Uses the drive's listing, started by its first user and stopped by its last. */
+function joinListing(
+  client: FullClient,
+  getDocuments: GetDocuments,
+  driveId: string,
+  user: () => void,
+): () => void {
+  const ofClient = listings.get(client) ?? new Map<string, Listing>();
+  listings.set(client, ofClient);
+  const listing =
+    ofClient.get(driveId) ?? startListing(client, getDocuments, driveId);
+  ofClient.set(driveId, listing);
+  const open = openListings.get(driveId) ?? new Set();
+  openListings.set(driveId, open.add(listing));
+  listing.users.add(user);
+  return () => {
+    listing.users.delete(user);
+    if (listing.users.size > 0) return;
+    listing.stop();
+    ofClient.delete(driveId);
+    open.delete(listing);
+  };
 }
 
 /**
@@ -439,59 +581,22 @@ export function useDriveFiles(driveId: string): FileNode[] | undefined {
   // The hook's client narrows the reads to the hooks' own; the full client
   // is the same reactor, with the relationship reads.
   const browserClient = useReactorClient();
+  const client = browserClient && getFullReactorClient();
   const getDocuments = useGetDocuments();
-  const [files, setFiles] = useState<FileNode[]>();
+  // The listing outlives this render, so it reads through the newest one.
+  const newest = useRef(getDocuments);
   useEffect(() => {
-    const client = browserClient && getFullReactorClient();
-    if (!client) return;
-    let current = true;
-    // A `child` edge carries no type. The cache loads the listed documents
-    // anyway, in one `getMany`, and answers the next listing itself.
-    const typeOf = async (ids: string[]) => {
-      const documents = await getDocuments(ids).catch(() => []);
-      return new Map(
-        documents.map((document) => [
-          document.header.id,
-          document.header.documentType,
-        ]),
-      );
-    };
-    const load = async () => {
-      const edges: DriveEdge[] = [];
-      let page = await client.getOutgoingRelationshipEdges(driveId);
-      for (;;) {
-        edges.push(...page.results);
-        if (!page.next) break;
-        page = await page.next();
-      }
-      const found = await filesFromEdges(edges, typeOf);
-      // The cache holds every listed document before its id is published, so
-      // the suspending reads below never wait on one. A read that waits
-      // swaps the whole workspace for the route's Suspense skeleton and
-      // remounts every dialog open in it; deferring the list doesn't prevent
-      // it, because a cache change during the deferred render makes React
-      // redo that render synchronously.
-      await getDocuments(found.map((file) => file.id)).catch(() => undefined);
-      const signature = (list: FileNode[] | undefined) =>
-        list?.map((f) => `${f.id}:${f.documentType}`).join() ?? "";
-      if (current)
-        setFiles((previous) =>
-          signature(previous) === signature(found) && previous
-            ? previous
-            : found,
-        );
-    };
-    void load().catch(() => current && setFiles([]));
-    const reload = () => void load().catch(() => undefined);
-    const unsubscribe = client.subscribe({ parentId: driveId }, reload);
-    const local = driveListeners.get(driveId) ?? new Set();
-    local.add(reload);
-    driveListeners.set(driveId, local);
-    return () => {
-      current = false;
-      unsubscribe();
-      local.delete(reload);
-    };
-  }, [browserClient, getDocuments, driveId]);
-  return files;
+    newest.current = getDocuments;
+  }, [getDocuments]);
+  const join = useCallback(
+    (user: () => void) =>
+      client
+        ? joinListing(client, (ids) => newest.current(ids), driveId, user)
+        : () => undefined,
+    [client, driveId],
+  );
+  return useSyncExternalStore(
+    join,
+    () => client && listings.get(client)?.get(driveId)?.files,
+  );
 }

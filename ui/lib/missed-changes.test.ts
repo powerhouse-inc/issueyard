@@ -171,6 +171,26 @@ it("leaves to the sync what it brings in the meantime", async () => {
   expect(loads).toEqual([]);
 });
 
+it("waits as long as a slow sync still brings something, and then loads only what stays away", async () => {
+  const there = {
+    drive,
+    first: { document: ["c1"], global: ["t1"] },
+    second: { document: ["c2"], global: ["t2"] },
+    lost: { document: ["c3"], global: ["t3"] },
+  };
+  const { run, loads, here } = pair(there, { drive: { ...drive } });
+  let pauses = 0;
+  const loaded = await run(() => {
+    pauses += 1;
+    if (pauses === 1) here.first = structuredClone(there.first);
+    if (pauses === 2) here.second = structuredClone(there.second);
+    return Promise.resolve();
+  });
+  expect(loads.map(({ id }) => id)).toEqual(["lost", "lost"]);
+  expect(loaded).toBe(2);
+  expect(pauses).toBe(3);
+});
+
 it("leaves a document alone that has changes on their way to the Switchboard", async () => {
   const { run, loads, unsent } = pair(
     { drive, issue: { document: ["c"], global: ["t", "u"] } },
