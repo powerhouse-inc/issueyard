@@ -474,10 +474,6 @@ async function planComment(ctx: Ctx, args: Args): Promise<Perform> {
   if (isToolError(found)) return fail(found);
   const archived = archivedDenial(found, true);
   if (archived) return fail(archived);
-  if (found.plan.state.status === "ARCHIVED")
-    return fail(
-      denied("archived", "This plan is archived. Restore it to comment."),
-    );
   const parentId = str(args.parentCommentId);
   const quote = str(args.quote);
   if (parentId && quote !== undefined)

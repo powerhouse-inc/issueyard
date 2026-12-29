@@ -24,7 +24,15 @@ export function copyText(
     case "title":
       return row.title;
     case "prompt":
-      return t("views.menu.agentPrompt", { key, title: row.title });
+      return [
+        t("views.menu.agentPrompt", { key }),
+        "",
+        "<issue>",
+        `key: ${key}`,
+        `title: ${row.title}`,
+        `url: ${pageUrl(`/${data.slug}/issue/${key}`)}`,
+        "</issue>",
+      ].join("\n");
   }
 }
 

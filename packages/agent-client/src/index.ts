@@ -17,6 +17,7 @@ export {
   type CommitTiming,
   type ToolResult,
 } from "./client.js";
+export { MCP_INSTRUCTIONS } from "./instructions.js";
 export {
   apiBase,
   claimPairing,

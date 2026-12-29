@@ -42,6 +42,7 @@ import { linkTarget } from "./links.js";
 import {
   activeCycles,
   cycleLines,
+  projectInitiatives,
   resolveCycle,
   resolveInitiative,
   resolveLinkedInitiative,
@@ -77,6 +78,7 @@ import {
 } from "./tools.js";
 import type { BatchBody } from "./writes.js";
 import {
+  GITHUB_ISSUE,
   isToolError,
   loadProject,
   loadIssue,
@@ -86,6 +88,7 @@ import {
   issueRef,
   type ProjectRecord,
   type IssueRecord,
+  type WorkspaceRecord,
 } from "./world.js";
 import { PACKAGE_API } from "../../packages/agent-client/src/api-path.js";
 
@@ -290,6 +293,7 @@ async function projectGet(ctx: Ctx, args: Args): Promise<Perform> {
         ? { group: groups.get(label.groupId) }
         : {}),
     })),
+    labelGroups: project.labelGroups.map((group) => group.name),
     canCreateLabels: await mayCreateLabels(ctx, project),
     members: ctx.session.workspace.members.map((member) => ({
       name: memberLabel(member),
@@ -303,6 +307,11 @@ async function projectGet(ctx: Ctx, args: Args): Promise<Perform> {
     })),
     settingsUrl: `${base(ctx)}/${ctx.session.workspace.slug}/${encodeURIComponent(project.key)}/settings/repositories`,
     cycles: cycleLines(project),
+    initiatives: await projectInitiatives(
+      ctx.deps.index,
+      ctx.session.workspace.id,
+      project.id,
+    ),
     automation: {
       ...(automation.agentStartedStatusId
         ? { agentStartedStatusId: automation.agentStartedStatusId }
@@ -430,8 +439,9 @@ async function search(ctx: Ctx, args: Args): Promise<Perform> {
   const seen = new Set<string>();
   // A query that parses as a reference puts that issue first.
   const asRef = REF_QUERY.exec(query);
-  if (asRef && kinds.has("issue")) {
-    const context = await issueContext(ctx, asRef[1]);
+  const refQuery = asRef?.[1] ?? (GITHUB_ISSUE.test(query) ? query : undefined);
+  if (refQuery && kinds.has("issue")) {
+    const context = await issueContext(ctx, refQuery);
     if (
       !isToolError(context) &&
       (!projectId || context.project.id === projectId)
@@ -745,21 +755,20 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
     createdAt: comment.createdAt,
   });
   // Threads: a page of top-level comments, each with its replies (one level).
-  const comments = issue.state.comments
-    .filter(
-      (comment, index) =>
-        !comment.deletedAt &&
-        !comment.parentId &&
-        (cut < 0 || index < cut) &&
-        (!beforeAt || comment.createdAt < beforeAt),
-    )
-    .slice(-commentsLimit)
-    .map((comment) => ({
-      ...line(comment),
-      replies: issue.state.comments
-        .filter((reply) => reply.parentId === comment.id && !reply.deletedAt)
-        .map(line),
-    }));
+  const topLevel = issue.state.comments.filter(
+    (comment, index) =>
+      !comment.deletedAt &&
+      !comment.parentId &&
+      (cut < 0 || index < cut) &&
+      (!beforeAt || comment.createdAt < beforeAt),
+  );
+  const pageComments = topLevel.slice(-commentsLimit);
+  const comments = pageComments.map((comment) => ({
+    ...line(comment),
+    replies: issue.state.comments
+      .filter((reply) => reply.parentId === comment.id && !reply.deletedAt)
+      .map(line),
+  }));
 
   const activityLimit =
     typeof args.activityLimit === "number" ? args.activityLimit : 20;
@@ -822,7 +831,7 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
     return {
       type: row.type,
       at: new Date(row.at).toISOString(),
-      summary: `${who}: ${row.type.replace(/_/g, " ")}`,
+      summary: `${who}: ${activitySummary(row.type, row.summary, context.project, workspace)}`,
     };
   });
 
@@ -849,12 +858,148 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
       comments,
       activity,
     },
+    ...(topLevel.length > commentsLimit && pageComments[0]
+      ? { commentsNextBefore: pageComments[0].id }
+      : {}),
     ...(activityRows.length > activityLimit && activityPage[0]
       ? {
           activityNextBefore: `${new Date(activityPage[0].at).toISOString()}~${activityPage[0].id}`,
         }
       : {}),
   });
+}
+
+/** Human-readable text for an indexed `activity.summary` JSON payload. */
+function activitySummary(
+  type: string,
+  raw: unknown,
+  project: ProjectRecord,
+  workspace: WorkspaceRecord,
+): string {
+  const fallback = type.replace(/_/g, " ");
+  if (typeof raw === "string") {
+    const text = raw;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return text || fallback;
+    }
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const data = raw as Record<string, unknown>;
+  const statusName = (id: unknown) =>
+    typeof id === "string"
+      ? (project.statuses.find((s) => s.id === id)?.name ?? id)
+      : "";
+  const labelName = (id: unknown) =>
+    typeof id === "string"
+      ? (project.labels.find((l) => l.id === id)?.name ?? id)
+      : "";
+  const cycleName = (id: unknown) =>
+    typeof id === "string"
+      ? (project.cycles.find((c) => c.id === id)?.name ?? id)
+      : "none";
+
+  switch (type) {
+    case "set_status": {
+      const from = statusName(data.from);
+      const to = statusName(data.to);
+      return from && to
+        ? `status ${from} -> ${to}`
+        : to
+          ? `status -> ${to}`
+          : fallback;
+    }
+    case "add_label":
+    case "remove_label": {
+      const name = labelName(data.labelId);
+      return name
+        ? `${type === "add_label" ? "added" : "removed"} label ${name}`
+        : fallback;
+    }
+    case "add_assignee":
+    case "remove_assignee": {
+      const target =
+        typeof data.address === "string"
+          ? personName(workspace, data.address)
+          : typeof data.githubLogin === "string"
+            ? `@${data.githubLogin}`
+            : "";
+      return target
+        ? `${type === "add_assignee" ? "assigned" : "unassigned"} ${target}`
+        : fallback;
+    }
+    case "add_comment":
+    case "import_remote_comment": {
+      const excerpt = typeof data.excerpt === "string" ? data.excerpt : "";
+      return excerpt ? `commented: ${excerpt}` : fallback;
+    }
+    case "add_link":
+    case "remove_link": {
+      const key = typeof data.key === "string" ? data.key : "";
+      const kind =
+        typeof data.kind === "string"
+          ? data.kind.toLowerCase().replace(/_/g, " ")
+          : "link";
+      return key
+        ? `${type === "add_link" ? "linked" : "unlinked"} ${kind} ${key}`
+        : fallback;
+    }
+    case "pull_request_merged":
+    case "pull_request_closed": {
+      const key = typeof data.key === "string" ? data.key : "";
+      return key ? `${fallback} ${key}` : fallback;
+    }
+    case "add_relation":
+    case "remove_relation": {
+      const kind =
+        typeof data.kind === "string" ? data.kind.toLowerCase() : "relation";
+      return `${type === "add_relation" ? "added" : "removed"} ${kind} relation`;
+    }
+    case "set_agent":
+    case "agent_working":
+    case "agent_finished": {
+      const note = typeof data.note === "string" ? data.note : "";
+      return note ? `${fallback} (${note})` : fallback;
+    }
+    case "apply_remote": {
+      const fields = Array.isArray(data.fields)
+        ? data.fields.filter((f): f is string => typeof f === "string")
+        : [];
+      return fields.length > 0
+        ? `updated from GitHub (${fields.join(", ")})`
+        : fallback;
+    }
+    default: {
+      if (Array.isArray(data.changes) && data.changes.length > 0) {
+        const parts = data.changes
+          .map((entry) => {
+            if (!entry || typeof entry !== "object") return "";
+            const { field, from, to } = entry as Record<string, unknown>;
+            if (typeof field !== "string") return "";
+            const format = (v: unknown) =>
+              v === null || v === undefined
+                ? "none"
+                : field === "cycleId"
+                  ? cycleName(v)
+                  : field === "priority" && typeof v === "string"
+                    ? v.toLowerCase()
+                    : String(v);
+            const label = field === "cycleId" ? "cycle" : field;
+            return from !== null && from !== undefined
+              ? `${label} ${format(from)} -> ${format(to)}`
+              : `${label} -> ${format(to)}`;
+          })
+          .filter(Boolean);
+        if (parts.length > 0) return parts.join(", ");
+      }
+      if (typeof data.title === "string" && data.title)
+        return `${fallback} "${data.title}"`;
+      if (typeof data.reviewStatus === "string" && data.reviewStatus)
+        return `${fallback} (${data.reviewStatus.toLowerCase()})`;
+      return fallback;
+    }
+  }
 }
 
 // ---- Issue writes ----
@@ -960,8 +1105,18 @@ export async function issueCreate(
   if (isToolError(dueDate)) return fail(dueDate);
   let parentId: string | null = null;
   if (str(args.parent)) {
-    const parent = await issueContext(ctx, str(args.parent)!);
+    const parentRef = str(args.parent)!;
+    if (externalRef && parentRef.trim() === `${EXT_PREFIX}${externalRef}`)
+      return fail(invalid("parent", "An issue can't be its own parent."));
+    const parent = await issueContext(ctx, parentRef);
     if (isToolError(parent)) return fail(parent);
+    if (parent.project.id !== project.id)
+      return fail(
+        invalid(
+          "parent",
+          `The parent must be in ${project.key}. ${parent.project.key} is another project.`,
+        ),
+      );
     parentId = parent.issue.id;
   }
   let cycleId: string | null = null;
@@ -1284,6 +1439,15 @@ async function issueUpdate(ctx: Ctx, args: Args): Promise<Perform> {
     if (args.parent !== null) {
       const parent = await issueContext(ctx, str(args.parent)!);
       if (isToolError(parent)) return fail(parent);
+      if (parent.issue.id === issue.id)
+        return fail(invalid("parent", "An issue can't be its own parent."));
+      if (parent.project.id !== project.id)
+        return fail(
+          invalid(
+            "parent",
+            `The parent must be in ${project.key}. ${parent.project.key} is another project.`,
+          ),
+        );
       parentId = parent.issue.id;
     }
     if (parentId !== (state.parentId ?? null)) {
@@ -1565,7 +1729,7 @@ function archivedTarget({
   if (issue.state.archivedAt)
     return denied(
       "archived",
-      "The target issue is archived. A member can restore it in Connect.",
+      "The target issue is archived. A member can restore it in Issueyard.",
     );
   return undefined;
 }
@@ -1857,7 +2021,7 @@ async function commentAdd(ctx: Ctx, args: Args): Promise<Perform> {
 }
 
 async function commentEdit(ctx: Ctx, args: Args): Promise<Perform> {
-  const context = await issueContext(ctx, str(args.issue)!);
+  const context = await writableIssue(ctx, args, true);
   if (isToolError(context)) return fail(context);
   const comment = context.issue.state.comments.find(
     (entry) => entry.id === str(args.commentId) && !entry.deletedAt,

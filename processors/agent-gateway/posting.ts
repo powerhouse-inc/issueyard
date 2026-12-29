@@ -70,7 +70,7 @@ export function postingDenial(check: PostingCheck): ToolError | undefined {
     if (mayPost(check.agent)) return undefined;
     return denied(
       "github_posting",
-      'This agent may not post to GitHub, so it can only add internal comments to this issue. Leave out internal: false, or ask a member to turn on "may post to GitHub" in Settings → Agents.',
+      'This agent may not post to GitHub, so it can only add internal comments to this issue. Leave out internal: false, or ask a member to turn on "Post to GitHub" in Settings → Your agents.',
     );
   }
   if (check.tool !== "iy_issue_update") return undefined;
@@ -102,7 +102,7 @@ export function postingDenial(check: PostingCheck): ToolError | undefined {
   if (fields.length === 0) return undefined;
   return denied(
     "github_posting",
-    `This agent may not post to GitHub, and ${fields.join(", ")} would reach the issue. Nothing was changed. Leave out ${fields.join(", ")}, or ask a member to turn on "may post to GitHub" in Settings → Agents.`,
+    `This agent may not post to GitHub, and ${fields.join(", ")} would reach the issue. Nothing was changed. Leave out ${fields.join(", ")}, or ask a member to turn on "Post to GitHub" in Settings → Your agents.`,
     { fields },
   );
 }
@@ -138,7 +138,7 @@ export function publishDecision(
   if (requested === true)
     return denied(
       "github_posting",
-      'This agent may not post to GitHub, so it can\'t publish an issue. Call again without publish, or ask a member to turn on "may post to GitHub" in Settings → Agents.',
+      'This agent may not post to GitHub, so it can\'t publish an issue. Call again without publish, or ask a member to turn on "Post to GitHub" in Settings → Your agents.',
     );
   return {
     publish: false,

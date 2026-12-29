@@ -230,7 +230,7 @@ export function resolveProject(
 
 const KEY = /^([A-Za-z][A-Za-z0-9]{0,9})-(\d+)$/;
 const PROVISIONAL = /^([A-Za-z][A-Za-z0-9]{0,9})-·([0-9A-Za-z_-]+)$/;
-const GITHUB_ISSUE =
+export const GITHUB_ISSUE =
   /^(?:([a-z0-9.-]+)\/)?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)#(\d+)$/i;
 
 /**
@@ -366,15 +366,27 @@ export function resolveStatus(
   ref: string,
 ): StatusRecord | ToolError {
   const lower = ref.toLowerCase();
+  const found = project.statuses.find(
+    (status) => status.id === ref || status.name.toLowerCase() === lower,
+  );
+  if (found) return found;
   const byCategory = project.statuses.filter(
     (status) => status.category.toLowerCase() === lower,
   );
   if (byCategory.length > 0)
     return byCategory.find((status) => status.isDefault) ?? byCategory[0];
-  const found = project.statuses.find(
-    (status) => status.id === ref || status.name.toLowerCase() === lower,
+  const statuses = project.statuses.map((status) => ({
+    name: status.name,
+    category: status.category.toLowerCase(),
+  }));
+  const list = statuses
+    .map((status) => `${status.name} (${status.category})`)
+    .join(", ");
+  return toolError(
+    "NOT_FOUND",
+    { kind: "status", ref, statuses },
+    `There is no status "${ref}" in ${project.key}. Its statuses are: ${list}.`,
   );
-  return found ?? toolError("NOT_FOUND", { kind: "status", ref });
 }
 
 /** `me`, an address, a GitHub login, or a display name that matches one member. */

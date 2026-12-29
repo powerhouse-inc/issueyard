@@ -60,6 +60,26 @@ export async function activeCycles(
     .execute();
 }
 
+/** Initiatives linked to this project, ordered by title. */
+export async function projectInitiatives(
+  index: Indexes,
+  workspaceId: string,
+  projectId: string,
+): Promise<{ id: string; title: string }[]> {
+  return index
+    .selectFrom("initiatives")
+    .innerJoin(
+      "initiative_projects",
+      "initiative_projects.initiative_id",
+      "initiatives.id",
+    )
+    .select(["initiatives.id", "initiatives.title"])
+    .where("initiatives.workspace_id", "=", workspaceId)
+    .where("initiative_projects.project_id", "=", projectId)
+    .orderBy("initiatives.title", "asc")
+    .execute();
+}
+
 /** An initiative of the workspace, by id. */
 export async function resolveInitiative(
   index: Indexes,

@@ -302,10 +302,17 @@ function outcomesOfJob(
     if (result?.kind === "applied") return base;
     if (result?.kind === "reducer-error") {
       const code = result.code ?? "INVALID_INPUT";
+      const catalogCode = code
+        .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+        .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+        .toUpperCase();
       return {
         ...base,
-        code: mcpCode(code),
-        message: result.message || sentence(code),
+        code: mcpCode(catalogCode),
+        message:
+          !result.message || result.message === result.code
+            ? sentence(catalogCode)
+            : result.message,
       };
     }
     if (result)

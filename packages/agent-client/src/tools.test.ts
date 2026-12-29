@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { MCP_INSTRUCTIONS } from "./instructions.js";
 import { inputError, modelTools, tools as specs, toolsAt } from "./schema.js";
 import catalog from "./tools.json" with { type: "json" };
 
@@ -98,12 +99,15 @@ describe("tools.json", () => {
     };
     collect(tools, "tools");
     expect(marked.length).toBeGreaterThan(0);
-    expect(new Set(marked)).toEqual(new Set(["cycle", "initiative", "cycles"]));
+    expect(new Set(marked)).toEqual(
+      new Set(["cycle", "initiative", "cycles", "initiatives"]),
+    );
 
     const m4 = JSON.stringify(toolsAt(4));
     expect(m4).not.toContain('"cycle"');
     expect(m4).not.toContain('"initiative"');
     expect(m4).not.toContain('"cycles"');
+    expect(m4).not.toContain('"initiatives"');
     expect(JSON.stringify(toolsAt(5))).toBe(JSON.stringify(tools));
   });
 
@@ -184,6 +188,93 @@ describe("tools.json", () => {
     expect(many.outputSchema.properties.results.items.properties.issue).toEqual(
       one.outputSchema.properties.issue,
     );
+  });
+
+  it("accepts ref and branch links on iy_issue_create and rejects invalid titles, descriptions, assignees and labels", () => {
+    expect(
+      inputError("iy_issue_create", {
+        title: "Link PR and branch",
+        links: [
+          { kind: "pull_request", ref: "acme/api#30" },
+          { kind: "branch", repository: "acme/api", name: "feat/x" },
+        ],
+      }),
+    ).toBeUndefined();
+
+    expect(
+      inputError("iy_issue_create", { title: "Line 1\nLine 2" }),
+    ).toMatchObject({ field: "title" });
+    expect(
+      inputError("iy_issue_update", { issue: "IY-1", title: "Line 1\rLine 2" }),
+    ).toMatchObject({ field: "title" });
+    expect(
+      inputError("iy_issue_create", {
+        title: "Long",
+        description: "x".repeat(100_001),
+      }),
+    ).toMatchObject({
+      field: "description",
+      message: expect.stringContaining("100000"),
+    });
+    expect(
+      inputError("iy_issue_create", {
+        title: "Many assignees",
+        assignees: Array.from({ length: 11 }, (_, i) => `u${i}`),
+      }),
+    ).toMatchObject({
+      field: "assignees",
+      message: expect.stringContaining("10"),
+    });
+    expect(
+      inputError("iy_issue_create", {
+        title: "Many labels",
+        labels: Array.from({ length: 51 }, (_, i) => `l${i}`),
+      }),
+    ).toMatchObject({
+      field: "labels",
+      message: expect.stringContaining("50"),
+    });
+  });
+
+  it("describes issue.agent as last updated and documents core input fields", () => {
+    const raw = JSON.stringify(tools);
+    expect(raw).not.toContain("The first agent session still working");
+    expect(raw).toContain("The working agent session updated last, if any.");
+
+    const list = tools.find((tool) => tool.name === "iy_issue_list")!;
+    const listProps = (
+      list.inputSchema as {
+        properties: Record<string, { description?: string }>;
+      }
+    ).properties;
+    expect(listProps.project.description).toContain("*");
+    expect(listProps.status.description).toContain("backlog");
+
+    const update = tools.find((tool) => tool.name === "iy_issue_update")!;
+    expect(update.description).toContain("cycle and initiative");
+    const updateProps = (
+      update.inputSchema as {
+        properties: Record<string, { description?: string }>;
+      }
+    ).properties;
+    expect(updateProps.startDate.description).toContain("YYYY-MM-DD");
+    expect(updateProps.addAssignees.description).toContain("me");
+  });
+});
+
+describe("MCP_INSTRUCTIONS", () => {
+  it("names only tools that exist in tools.json and stays within 2,000 characters", () => {
+    expect(MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(2_000);
+    const known = new Set(tools.map((tool) => tool.name));
+    const mentioned = [...MCP_INSTRUCTIONS.matchAll(/\biy_[a-z0-9_]+\b/g)].map(
+      (match) => match[0],
+    );
+    expect(mentioned.length).toBeGreaterThan(0);
+    for (const name of mentioned) {
+      expect(known.has(name), `unknown tool in MCP_INSTRUCTIONS: ${name}`).toBe(
+        true,
+      );
+    }
   });
 });
 

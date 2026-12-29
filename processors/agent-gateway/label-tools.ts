@@ -56,7 +56,7 @@ async function labelCreate(ctx: Ctx, args: Args): Promise<Perform> {
     return fail(
       denied(
         "archived",
-        "This project is archived. An admin can restore it in Connect.",
+        "This project is archived. An admin can restore it in Issueyard.",
       ),
     );
   const name = str(args.name)!.trim();

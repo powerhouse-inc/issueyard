@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
   CLIENT_NAME,
   CLIENT_VERSION,
+  MCP_INSTRUCTIONS,
   type AgentClient,
   type CallContext,
   type CallOrigin,
@@ -230,6 +231,7 @@ export async function serveStdio(
             protocolVersion: message.params?.protocolVersion ?? "2025-06-18",
             capabilities: { tools: { listChanged: true } },
             serverInfo: { name: CLIENT_NAME, version: CLIENT_VERSION },
+            instructions: MCP_INSTRUCTIONS,
           });
         case "ping":
           return reply(id, {});

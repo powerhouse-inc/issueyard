@@ -371,12 +371,12 @@ export function archivedDenial(
   if (project.archivedAt)
     return denied(
       "archived",
-      "This issue's project is archived. A member can restore the project in Connect.",
+      "This issue's project is archived. A member can restore the project in Issueyard.",
     );
   if (issue.state.archivedAt && !commentsAllowed)
     return denied(
       "archived",
-      "This issue is archived. A member can restore it in Connect; you can still comment.",
+      "This issue is archived. A member can restore it in Issueyard; you can still comment.",
     );
   return undefined;
 }

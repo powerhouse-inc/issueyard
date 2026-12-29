@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import type { CallOrigin } from "../../agent-client/src/index.js";
+import {
+  MCP_INSTRUCTIONS,
+  type CallOrigin,
+} from "../../agent-client/src/index.js";
 import { conversationOf, keptStore, type KeptStore } from "./kept-store.js";
 import { originOf, serveStdio, type ToolSource } from "./serve.js";
 
@@ -74,7 +77,8 @@ describe("serveStdio and the client's roots", () => {
       method: "initialize",
       params: { capabilities: { roots: { listChanged: true } } },
     });
-    await client.next((message) => message.id === 1);
+    const init = await client.next((message) => message.id === 1);
+    expect(init.result?.instructions).toBe(MCP_INSTRUCTIONS);
     client.send({ method: "notifications/initialized" });
     const ask = await client.next((message) => message.method === "roots/list");
     client.send({

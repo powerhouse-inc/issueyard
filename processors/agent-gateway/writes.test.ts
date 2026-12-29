@@ -262,4 +262,84 @@ describe("commitBatch", () => {
     expect(await first).toMatchObject({ ok: false, code: "prepare_expired" });
     expect(batch.executed()).toBe(0);
   });
+
+  it("maps PascalCase reducer error names to catalog sentences and MCP codes", async () => {
+    relational = createTestRelationalDb();
+    const db = (await relational.createNamespace(
+      "AgentGateway",
+    )) as unknown as Kysely<DB>;
+    await up(db as never);
+    const titleAction = { ...action, id: "a-title", type: "SET_TITLE" };
+    const staleAction = { ...action, id: "a-stale", type: "SET_DESCRIPTION" };
+    const read = {
+      get: () => Promise.resolve(revision(1)),
+      waitForJob: () =>
+        Promise.resolve({
+          status: "COMPLETED",
+          result: {
+            actions: [
+              {
+                actionId: titleAction.id,
+                kind: "reducer-error",
+                code: "TitleInvalid",
+                message: "TitleInvalid",
+              },
+              {
+                actionId: staleAction.id,
+                kind: "reducer-error",
+                code: "StaleRevision",
+                message: "StaleRevision",
+              },
+            ],
+          },
+        }),
+    } as unknown as ReadApi;
+    const dispatch = {
+      execute: () => Promise.resolve({ id: "job-1" }),
+    } as never;
+    const now = new Date();
+    const { prepareId } = await prepareBatch(db, read, {
+      workspaceId: "acme",
+      appKey: signer.appKey,
+      body: {
+        tool: "iy_issue_update",
+        args: {},
+        created: [],
+        sign: [
+          { documentId: "issue-1", action: titleAction },
+          { documentId: "issue-1", action: staleAction },
+        ],
+      },
+      now,
+    });
+    const result = await commitBatch(
+      db,
+      { read, dispatch },
+      {
+        prepareId,
+        workspaceId: "acme",
+        signer,
+        items: [titleAction, staleAction].map((item) => ({
+          id: item.id,
+          signature: JSON.stringify(["sig"]),
+        })),
+        now,
+      },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      outcomes: [
+        {
+          operation: "SET_TITLE",
+          code: "invalid_input",
+          message: "Enter a title on one line, of the allowed length.",
+        },
+        {
+          operation: "SET_DESCRIPTION",
+          code: "stale_revision",
+          message: expect.stringContaining("changed"),
+        },
+      ],
+    });
+  });
 });

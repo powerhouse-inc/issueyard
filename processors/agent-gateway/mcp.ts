@@ -27,6 +27,7 @@ import {
   clientTooOld,
   workspaceMoving,
 } from "../shared/index.js";
+import { MCP_INSTRUCTIONS } from "../../packages/agent-client/src/instructions.js";
 import { CLIENT_VERSION } from "../../packages/agent-client/src/version.js";
 import { denied, invalid, sentence, type ToolError } from "./errors.js";
 import { consumeSearch, consumeWrite, searchCost } from "./rate.js";
@@ -314,6 +315,7 @@ async function answer(
       protocolVersion: message.params?.protocolVersion ?? PROTOCOL,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "issueyard", version: CLIENT_VERSION },
+      instructions: MCP_INSTRUCTIONS,
     });
   if (message.method !== "tools/list" && message.method !== "tools/call")
     return rpcError(message.id, -32601, `Unknown method ${message.method}.`);
