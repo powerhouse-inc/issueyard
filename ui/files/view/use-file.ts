@@ -1,5 +1,8 @@
 /** What components use to get at the bytes of an attachment (bytes.ts). */
-import { useAttachments } from "@powerhousedao/reactor-browser";
+import {
+  useAttachments,
+  useDefaultDrivesUrl,
+} from "@powerhousedao/reactor-browser";
 import {
   useCallback,
   useEffect,
@@ -16,6 +19,7 @@ import {
   type Still,
 } from "../files.js";
 import { stillFor, stillKey } from "../stills.js";
+import { switchboardOrigin } from "../../lib/use-index-api.js";
 import { named, type ShownAttachment } from "./attachment.js";
 import {
   bytesOnce,
@@ -26,6 +30,7 @@ import {
   type Held,
   type Load,
 } from "./bytes.js";
+import { fromServer, signsNone } from "./from-server.js";
 
 type Client = NonNullable<ReturnType<typeof useAttachments>>;
 type Ref = `attachment://v${number}:${string}`;
@@ -36,7 +41,10 @@ const IDLE = { is: "idle" } as const;
 const OFFLINE = { is: "offline" } as const;
 const LOADING: Held = { is: "loading", tries: 0 };
 
-export const loadFrom =
+/** The servers that sign no addresses, so that each is asked for one only once. */
+const unsigned = new Set<string>();
+
+const throughClient =
   (client: Client, documentId: string, ref: string): Load =>
   async (signal, onProgress) => {
     const { blob } = await client.downloadBlob(
@@ -53,15 +61,34 @@ export const loadFrom =
     return blob;
   };
 
+export const loadFrom =
+  (
+    client: Client,
+    origin: string | undefined,
+    documentId: string,
+    ref: string,
+  ): Load =>
+  async (signal, onProgress) => {
+    if (!origin || !unsigned.has(origin))
+      try {
+        return await throughClient(client, documentId, ref)(signal, onProgress);
+      } catch (error) {
+        if (!origin || !signsNone(error)) throw error;
+        unsigned.add(origin);
+      }
+    return fromServer(origin, documentId, ref)(signal, onProgress);
+  };
+
 /** The bytes of `ref`; null loads nothing, as for what isn't in sight. */
 export function useBytes(documentId: string, ref: string | null): Bytes {
   const client = useAttachments();
+  const origin = switchboardOrigin(useDefaultDrivesUrl());
   const subscribe = useCallback(
     (tell: () => void) =>
       ref && client
-        ? watchBytes(ref, loadFrom(client, documentId, ref), tell)
+        ? watchBytes(ref, loadFrom(client, origin, documentId, ref), tell)
         : () => undefined,
-    [client, documentId, ref],
+    [client, origin, documentId, ref],
   );
   const read = () => (ref ? heldOf(ref) : undefined);
   const held = useSyncExternalStore(subscribe, read, read);
@@ -79,12 +106,13 @@ export function useFailed(ref: string): boolean {
 /** All bytes of an attachment for a button, or why there are none. */
 export function useBytesOnce(documentId: string) {
   const client = useAttachments();
+  const origin = switchboardOrigin(useDefaultDrivesUrl());
   return useCallback(
     (ref: string): Promise<Blob> =>
       client
-        ? bytesOnce(ref, loadFrom(client, documentId, ref))
+        ? bytesOnce(ref, loadFrom(client, origin, documentId, ref))
         : Promise.reject(new Error("No attachment client")),
-    [client, documentId],
+    [client, origin, documentId],
   );
 }
 

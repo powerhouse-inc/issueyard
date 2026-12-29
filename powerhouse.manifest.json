@@ -100,12 +100,6 @@
       "required": true
     },
     {
-      "name": "PH_ATTACHMENT_URL_SIGNING_SECRET",
-      "type": "secret",
-      "description": "Signs the short-lived addresses that attachments are loaded from: 32 characters or more, with no space at the start or the end. Without it, a deployed Switchboard that keeps files in its own storage hands out none, and pictures and videos on issues never show. Several Switchboards that share their storage need the same value. With PH_ATTACHMENT_STORAGE=s3 it isn't used.",
-      "required": true
-    },
-    {
       "name": "PUBLIC_URL",
       "type": "var",
       "description": "The address of this Switchboard, such as https://switchboard.example.org, without /graphql. A workspace saves it when it is set up, and browsers and agents reach its server there.",

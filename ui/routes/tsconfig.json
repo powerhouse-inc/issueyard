@@ -33,6 +33,7 @@
     "../shell",
     "../assets",
     "../components",
+    "../files",
     "../hooks",
     "../strings",
     "../lib",
