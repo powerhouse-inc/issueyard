@@ -301,12 +301,13 @@ export function DuePill(props: {
 
 export function StatusAgePill(props: { row: IssueRow; now: Date }) {
   if (!props.row.statusEnteredAt) return null;
+  const days = daysSince(props.row.statusEnteredAt, props.now);
+  // Less than a day says nothing yet.
+  if (days < 1) return null;
   return (
     <Pill title={t("views.property.statusAge")}>
       <Hourglass />
-      {t("views.card.days", {
-        count: daysSince(props.row.statusEnteredAt, props.now),
-      })}
+      {t("views.card.days", { count: days })}
     </Pill>
   );
 }

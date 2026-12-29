@@ -3,6 +3,7 @@ import {
   CalendarDays,
   FolderPlus,
   GitFork,
+  Hash,
   Paperclip,
   Tag,
   UserRound,
@@ -54,7 +55,7 @@ import {
 } from "./attachments.js";
 import { LabelPicker } from "./label-picker.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
-import { PRIORITIES, PRIORITY_LABEL } from "./properties.js";
+import { EstimatePicker, PRIORITIES, PRIORITY_LABEL } from "./properties.js";
 import { SimilarHint } from "./similar-hint.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
 import type { IssueWriter } from "./writer.js";
@@ -87,6 +88,7 @@ type Draft = {
   priority: Priority;
   assignees: string[];
   labelIds: string[];
+  estimate: number | null;
   startDate: string | null;
   dueDate: string | null;
   parentId: string | null;
@@ -176,6 +178,7 @@ export function NewIssueDialog(props: {
       labelIds:
         props.prefill.labelIds ??
         (saved?.projectId === projectId ? (saved.labelIds ?? []) : []),
+      estimate: saved?.estimate ?? null,
       startDate:
         props.prefill.startDate ??
         (props.prefill.dueDate ? null : saved?.startDate) ??
@@ -285,6 +288,7 @@ export function NewIssueDialog(props: {
       description: "",
       assignees: [],
       labelIds: [],
+      estimate: null,
       startDate: null,
       dueDate: null,
     });
@@ -321,6 +325,7 @@ export function NewIssueDialog(props: {
           source: "NATIVE",
           assignees: draft.assignees.map((address) => ({ address })),
           labelIds: draft.labelIds,
+          estimate: p.features.estimates ? draft.estimate : null,
           startDate: draft.startDate,
           dueDate: draft.dueDate,
           parentId: draft.parentId,
@@ -683,6 +688,23 @@ export function NewIssueDialog(props: {
               </Pill>
             }
           />
+          {p?.features.estimates && (
+            <EstimatePicker
+              value={draft.estimate}
+              onChange={(estimate) => setDraft({ estimate })}
+              trigger={
+                <Pill
+                  label={t("issue.property.estimate")}
+                  muted={draft.estimate == null}
+                >
+                  <Hash aria-hidden className="size-3.5" />
+                  {draft.estimate == null
+                    ? t("issue.estimate.none")
+                    : t("issue.estimate.points", { points: draft.estimate })}
+                </Pill>
+              }
+            />
+          )}
           <DatePill
             label={t("issue.property.startDate")}
             value={draft.startDate}

@@ -14,6 +14,7 @@ import { MemberAvatar } from "../../views/issue-bits.js";
 import { useViewsWorkspace } from "../../views/data/use-workspace.js";
 import { useDashboardsApi, type ActivityRow } from "../api.js";
 import { NoMatchNote, StateView } from "../state-view.js";
+import { activityWords } from "./activity-words.js";
 import { useWidgetData } from "../use-widget-data.js";
 import { keyOf, queryOf, type WidgetProps } from "./shared.js";
 
@@ -128,10 +129,7 @@ export function ActivityFeedWidget(props: WidgetProps) {
                       {avatarOf(row)}
                       <span className="min-w-0 flex-1 truncate">
                         <span className="font-medium">{nameOf(row)}</span>{" "}
-                        {t(
-                          `dashboards.activity.verb.${row.family}` as MessageKey,
-                        )}{" "}
-                        {row.issueKey ?? ""}{" "}
+                        {activityWords(row, data ?? undefined)}{" "}
                         <span className="text-muted-foreground">
                           {row.issueTitle}
                         </span>

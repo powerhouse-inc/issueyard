@@ -1777,7 +1777,7 @@
             "minLength": 1,
             "maxLength": 500,
             "pattern": "^[^\\r\\n]+$",
-            "description": "One line, 1 to 500 characters."
+            "description": "One line, up to 500 characters; about ten words that name the problem or the result."
           },
           "project": {
             "type": "string",
@@ -1785,7 +1785,8 @@
           },
           "description": {
             "type": "string",
-            "maxLength": 100000
+            "maxLength": 100000,
+            "description": "Markdown. What is wrong or needed and whom it affects, then \"## Done when\" with a checklist."
           },
           "status": {
             "type": "string",
@@ -1793,7 +1794,8 @@
           },
           "priority": {
             "type": "string",
-            "enum": ["urgent", "high", "medium", "low", "none"]
+            "enum": ["urgent", "high", "medium", "low", "none"],
+            "description": "Only when somebody named one. Default none."
           },
           "assignees": {
             "type": "array",
@@ -1808,7 +1810,8 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 50
+            "maxItems": 50,
+            "description": "Names or ids of the project's labels; see iy_project_get."
           },
           "estimate": {
             "anyOf": [
@@ -2482,7 +2485,7 @@
                   "minLength": 1,
                   "maxLength": 500,
                   "pattern": "^[^\\r\\n]+$",
-                  "description": "One line, 1 to 500 characters."
+                  "description": "One line, up to 500 characters; about ten words that name the problem or the result."
                 },
                 "project": {
                   "type": "string",
@@ -2490,7 +2493,8 @@
                 },
                 "description": {
                   "type": "string",
-                  "maxLength": 100000
+                  "maxLength": 100000,
+                  "description": "Markdown. What is wrong or needed and whom it affects, then \"## Done when\" with a checklist."
                 },
                 "status": {
                   "type": "string",
@@ -2498,7 +2502,8 @@
                 },
                 "priority": {
                   "type": "string",
-                  "enum": ["urgent", "high", "medium", "low", "none"]
+                  "enum": ["urgent", "high", "medium", "low", "none"],
+                  "description": "Only when somebody named one. Default none."
                 },
                 "assignees": {
                   "type": "array",
@@ -2513,7 +2518,8 @@
                   "items": {
                     "type": "string"
                   },
-                  "maxItems": 50
+                  "maxItems": 50,
+                  "description": "Names or ids of the project's labels; see iy_project_get."
                 },
                 "estimate": {
                   "anyOf": [

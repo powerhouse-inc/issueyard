@@ -142,7 +142,7 @@ describe("tools.json", () => {
       enum: ["pull_request", "github_issue", "branch", "url"],
     });
     for (const priority of priorities)
-      expect(priority).toEqual({
+      expect(priority).toMatchObject({
         type: "string",
         enum: ["urgent", "high", "medium", "low", "none"],
       });

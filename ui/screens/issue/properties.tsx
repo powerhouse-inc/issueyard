@@ -446,6 +446,66 @@ export function LabelsControl(props: {
   );
 }
 
+const isEstimate = (n: number) =>
+  n >= 0 && n <= 1000 && Math.round(n * 100) / 100 === n;
+
+/** The usual points, and a field for any other (05 "Estimate"). */
+export function EstimatePicker(props: {
+  value: number | null;
+  disabled?: boolean;
+  onChange: (value: number | null) => void;
+  trigger: React.ReactNode;
+}) {
+  const [custom, setCustom] = useState("");
+  const typed = Number(custom.trim().replace(",", "."));
+  const wrong = custom.trim() !== "" && !isEstimate(typed);
+  return (
+    <Picker
+      label={t("issue.property.estimate")}
+      items={[
+        { value: "none", label: t("common.none") },
+        ...ESTIMATES.map((e) => ({
+          value: String(e),
+          label: t("issue.estimate.points", { points: e }),
+        })),
+      ]}
+      selected={[props.value == null ? "none" : String(props.value)]}
+      disabled={props.disabled}
+      onPick={(value) =>
+        props.onChange(value === "none" ? null : Number(value))
+      }
+      footer={
+        <form
+          className="flex flex-col gap-1 border-t p-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (custom.trim() === "" || wrong) return;
+            props.onChange(typed);
+            setCustom("");
+          }}
+        >
+          <Input
+            inputMode="decimal"
+            aria-label={t("issue.estimate.custom")}
+            aria-invalid={wrong || undefined}
+            placeholder={t("issue.estimate.custom")}
+            value={custom}
+            className="h-8"
+            onChange={(e) => setCustom(e.target.value)}
+          />
+          {wrong && (
+            <p role="alert" className="text-xs text-destructive-text">
+              {t("issue.estimate.wrong")}
+            </p>
+          )}
+        </form>
+      }
+      trigger={props.trigger}
+    />
+  );
+}
+
 export function EstimateControl(props: {
   scope: IssueScope;
   edit: Edit;
@@ -454,42 +514,15 @@ export function EstimateControl(props: {
   const { scope, edit, layout } = props;
   const can = permissions(scope);
   const estimate = scope.issue.state.global.estimate;
-  const [custom, setCustom] = useState("");
-  const set = (value: number | null) =>
-    void edit.edit(Issue.actions.setEstimate({ estimate: value, at: at() }));
   return (
     <Row layout={layout} label={t("issue.property.estimate")}>
-      <Picker
-        label={t("issue.property.estimate")}
-        items={[
-          { value: "none", label: t("common.none") },
-          ...ESTIMATES.map((e) => ({
-            value: String(e),
-            label: t("issue.estimate.points", { points: e }),
-          })),
-        ]}
-        selected={[estimate == null ? "none" : String(estimate)]}
+      <EstimatePicker
+        value={estimate ?? null}
         disabled={!can.edit}
-        onPick={(value) => set(value === "none" ? null : Number(value))}
-        footer={
-          <form
-            className="border-t p-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const n = Number(custom);
-              if (custom.trim() !== "" && Number.isFinite(n)) set(n);
-              setCustom("");
-            }}
-          >
-            <Input
-              inputMode="decimal"
-              aria-label={t("issue.estimate.custom")}
-              placeholder={t("issue.estimate.custom")}
-              value={custom}
-              className="h-8"
-              onChange={(e) => setCustom(e.target.value)}
-            />
-          </form>
+        onChange={(value) =>
+          void edit.edit(
+            Issue.actions.setEstimate({ estimate: value, at: at() }),
+          )
         }
         trigger={
           <Trigger

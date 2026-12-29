@@ -4,6 +4,7 @@ import { GripVertical, MoreHorizontal, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ColorInput, CommitInput } from "../../components/commit-input.js";
 import { StatusIcon } from "../../components/status-icon.js";
+import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
 import {
   Dialog,
@@ -15,6 +16,7 @@ import {
 } from "../../components/ui/dialog.js";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -24,7 +26,6 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
 import { Input } from "../../components/ui/input.js";
-import { RadioGroup, RadioGroupItem } from "../../components/ui/radio-group.js";
 import {
   Select,
   SelectContent,
@@ -32,7 +33,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select.js";
-import { Switch } from "../../components/ui/switch.js";
 import { at, dispatchAsync, newId, type Dispatch } from "../../lib/dispatch.js";
 import type { IndexApi, StatusCategory } from "../../lib/index-api.js";
 import { CATEGORIES } from "../../lib/statuses.js";
@@ -179,7 +179,6 @@ function CategorySection(props: {
   const [name, setName] = useState("");
   const [dragged, setDragged] = useState<string>();
   const ids = props.statuses.map((s) => s.id);
-  const defaultId = props.statuses.find((s) => s.isDefault)?.id;
   const move = (id: string, to: number) => {
     const next = ids.filter((x) => x !== id);
     next.splice(Math.max(0, Math.min(to, next.length)), 0, id);
@@ -210,15 +209,7 @@ function CategorySection(props: {
         )
       }
     >
-      <RadioGroup
-        value={defaultId}
-        disabled={!props.canEdit}
-        onValueChange={(id) => props.onUpdate(id, { isDefault: true })}
-        className="gap-0"
-        aria-label={t("settings.project.statuses.defaultOf", {
-          category: t(CATEGORY_LABEL[props.category]),
-        })}
-      >
+      <div className="flex flex-col">
         {props.statuses.map((status, index) => (
           <div
             key={status.id}
@@ -280,24 +271,16 @@ function CategorySection(props: {
                 </SelectContent>
               </Select>
             )}
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Switch
-                disabled={!props.canEdit}
-                checked={status.collapsedByDefault}
-                aria-label={t("settings.project.statuses.collapsed", {
-                  name: status.name,
-                })}
-                onCheckedChange={(on) =>
-                  props.onUpdate(status.id, { collapsedByDefault: on })
-                }
-              />
-            </label>
-            <RadioGroupItem
-              value={status.id}
-              aria-label={t("settings.project.statuses.default", {
-                name: status.name,
-              })}
-            />
+            {status.collapsedByDefault && (
+              <Badge variant="outline">
+                {t("settings.project.statuses.isCollapsed")}
+              </Badge>
+            )}
+            {status.isDefault && props.statuses.length > 1 && (
+              <Badge variant="secondary">
+                {t("settings.project.statuses.isDefault")}
+              </Badge>
+            )}
             {props.canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -313,6 +296,25 @@ function CategorySection(props: {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    disabled={status.isDefault}
+                    onSelect={() =>
+                      props.onUpdate(status.id, { isDefault: true })
+                    }
+                  >
+                    {t("settings.project.statuses.makeDefault", {
+                      category: t(CATEGORY_LABEL[props.category]),
+                    })}
+                  </DropdownMenuItem>
+                  <DropdownMenuCheckboxItem
+                    checked={status.collapsedByDefault}
+                    onCheckedChange={(on) =>
+                      props.onUpdate(status.id, { collapsedByDefault: on })
+                    }
+                  >
+                    {t("settings.project.statuses.collapse")}
+                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={index === 0}
                     onSelect={() => move(status.id, index - 1)}
@@ -359,7 +361,7 @@ function CategorySection(props: {
             )}
           </div>
         ))}
-      </RadioGroup>
+      </div>
       {adding && (
         <div className="flex items-center gap-2 py-2">
           <Input

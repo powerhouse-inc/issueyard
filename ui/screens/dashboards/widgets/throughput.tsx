@@ -250,7 +250,7 @@ function Throughput(props: {
           <span aria-hidden className="size-2.5 rounded-[2px] bg-foreground" />
           {t("dashboards.throughput.completed")}
         </span>
-        {average !== null && (
+        {average !== null && average > 0 && (
           <span className="ms-auto whitespace-nowrap tabular-nums">
             {t(
               daily

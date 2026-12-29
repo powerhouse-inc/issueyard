@@ -83,6 +83,8 @@ export const issueStrings = {
   "issue.estimate.none": "No estimate",
   "issue.estimate.points": "{points} pts",
   "issue.estimate.custom": "Another number",
+  "issue.estimate.wrong":
+    "Enter a number from 0 to 1,000, with up to two decimals.",
   "issue.date.today": "Today",
   "issue.date.tomorrow": "Tomorrow",
   "issue.date.nextMonday": "Next Monday",
