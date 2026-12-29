@@ -163,6 +163,6 @@ describe("Settings → Workspace → Move workspace", () => {
     await user.click(
       screen.getByRole("button", { name: t("move.dialog.cancel") }),
     );
-    await screen.findByText(/can't be cancelled/);
+    await screen.findByText(t("move.final", { home: "home.test" }));
   });
 });

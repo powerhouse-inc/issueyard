@@ -4,7 +4,6 @@ export const settingsStrings = {
   "common.delete": "Delete",
   "common.save": "Save",
   "common.add": "Add",
-  "common.close": "Close",
   "common.none": "None",
   "common.off": "Off",
   "common.copied": "Copied",
@@ -32,7 +31,7 @@ export const settingsStrings = {
   "settings.group.workspace": "Workspace",
   "settings.group.member": "You in {name}",
   "settings.group.account": "Account",
-  "settings.group.device": "This computer",
+  "settings.group.device": "This device",
   "settings.group.project": "Project {key}",
   "settings.cross.account":
     "Your preferences, notifications, agents and devices",
@@ -46,16 +45,16 @@ export const settingsStrings = {
   "settings.scope.thisWorkspace": "this workspace",
   "settings.saving": "Saving…",
   "settings.saved": "Saved",
-  "settings.retry": "Retry",
+  "settings.retry": "Try again",
   "settings.adminsOnly": "Only owners and admins can change these settings.",
 
   "settings.workspace.general.description":
     "The workspace's name and look, and the defaults its members start with.",
   "settings.workspace.details": "Workspace",
   "settings.workspace.name": "Name",
-  "settings.workspace.slug": "Slug",
+  "settings.workspace.slug": "Workspace address",
   "settings.workspace.slug.description":
-    "Changing it arrives with cloud homes.",
+    "Used in links to this workspace. It can't be changed here yet.",
   "settings.workspace.appearance": "Icon and color",
   "settings.workspace.appearance.description":
     "One or two characters on the workspace color, or an uploaded logo.",
@@ -72,7 +71,7 @@ export const settingsStrings = {
   "settings.workspace.members.count":
     "{count, plural, one {# member} other {# members}}",
   "settings.workspace.members.moveToInvite":
-    "Move this workspace to a cloud home to invite people.",
+    "Move this workspace to a home server to invite people.",
   "settings.workspace.projects.description":
     "Every project you can read, archived ones included.",
   "settings.workspace.projects.count":
@@ -89,7 +88,7 @@ export const settingsStrings = {
 
   "settings.account.preferences.description":
     "How you appear to the people you work with, and the preferences that follow your account to every device.",
-  "settings.account.preferences.theme": "Theme is set on each computer.",
+  "settings.account.preferences.theme": "Theme is set on each device.",
   "settings.account.profile": "Profile",
   "settings.account.name": "Name",
   "settings.account.name.description":
@@ -110,17 +109,17 @@ export const settingsStrings = {
     "Where the newest activity on an issue shows.",
   "settings.account.activityOrder.oldest": "Oldest first",
   "settings.account.activityOrder.newest": "Newest first",
-  "settings.appearance.description": "How Issueyard looks on this computer.",
+  "settings.appearance.description": "How Issueyard looks on this device.",
   "settings.appearance.theme": "Theme",
   "settings.appearance.theme.description":
-    "System follows your computer's light or dark setting.",
+    "System follows this device's light or dark setting.",
 
   "settings.account.about.description":
     "Versions, updates, and a diagnostics file you can send yourself.",
   "settings.account.about.versions": "Versions",
   "settings.account.about.version": "This app",
-  "settings.account.about.server": "Switchboard",
-  "settings.account.about.minimum": "Oldest app the Switchboard accepts",
+  "settings.account.about.server": "Server",
+  "settings.account.about.minimum": "Oldest app the server accepts",
   "settings.account.about.unreachable": "Can't be reached",
   "settings.account.about.diagnostics": "Diagnostics",
   "settings.account.about.diagnostics.description":
@@ -149,20 +148,19 @@ export const settingsStrings = {
     "Back up again. If it keeps failing, put the error details in a bug report.",
   "settings.backup.folder": "Folder",
   "settings.backup.notRequested": "The backup didn't start",
-  "settings.backup.noAnswer":
-    "Issueyard's local server didn't answer. Try again.",
+  "settings.backup.noAnswer": "Issueyard's server didn't answer. Try again.",
   "settings.backup.pending":
     "Waiting for the app to restart, to back up into {destination}",
   "settings.backup.unavailable": "Can't be read",
   "settings.backup.now": "Back up now",
   "settings.backup.confirm.title": "Back up this computer?",
   "settings.backup.confirm.restart":
-    "Issueyard restarts its local server to copy the data with its stores closed, so sync and agents pause for a moment. There is {size} to copy.",
+    "Issueyard restarts its server to copy the data with its stores closed, so sync and agents pause for a moment. There is {size} to copy.",
   "settings.backup.confirm.private":
     "The backup holds this app's signing key, so keep it as private as this computer. It doesn't hold the GitHub token key, which stays in this computer's keychain: restored on another computer, GitHub is connected again.",
   "settings.backup.confirm.choose": "Choose folder…",
   "settings.backup.restarting":
-    "Backing up. Issueyard is restarting its local server…",
+    "Backing up. Issueyard is restarting its server…",
   "settings.backup.notRestarted": "Issueyard couldn't restart",
   "settings.backup.notRestarted.text":
     "Your backup is ready to run. Quit Issueyard and open it again to start it.",
@@ -185,6 +183,18 @@ export const settingsStrings = {
   "settings.restore.failed.other":
     "The app kept the data it had. Restore again. If it keeps failing, put the error details in a bug report.",
   "settings.restore.refused": "This backup can't be restored",
+  "settings.restore.refusal.notFound":
+    "This folder doesn't contain an Issueyard backup. Pick the backup folder itself.",
+  "settings.restore.refusal.formatUnknown":
+    "This backup uses a format this version of Issueyard can't read. Update Issueyard and try again.",
+  "settings.restore.refusal.incomplete":
+    "This backup is incomplete or damaged and can't be restored. Pick another backup.",
+  "settings.restore.refusal.tooNew":
+    "This backup was made with a newer version of Issueyard. Update Issueyard and try again.",
+  "settings.restore.refusal.otherOwner":
+    "This backup belongs to another account. Only that account can restore it.",
+  "settings.restore.refusal.noSpace":
+    "There isn't enough free space on this device to restore this backup.",
   "settings.restore.notRequested": "The restore didn't start",
   "settings.restore.pending":
     "Waiting for the app to restart, to restore {source}",
@@ -195,12 +205,12 @@ export const settingsStrings = {
   "settings.restore.confirm.checking": "Checking the backup…",
   "settings.restore.confirm.backup": "The backup of {when} · {size}",
   "settings.restore.confirm.replace":
-    "This computer's workspaces go back to that time: what was made since is no longer in the app. The data the app has now moves to a new folder in the data folder, and this page shows which. Issueyard restarts its local server, so sync and agents pause for a moment.",
+    "This device's workspaces go back to that time: what was made since is no longer in the app. The data the app has now moves to a new folder in the data folder, and this page shows which. Issueyard restarts its server, so sync and agents pause for a moment.",
   "settings.restore.confirm.otherKey":
     "This backup is from another computer or another data folder. Its signing key replaces this app's, so don't run Issueyard on that data again: two apps with one key sign as one bot. Each GitHub connection shows Reconnect needed until you connect it again.",
   "settings.restore.confirm.submit": "Restore and restart",
   "settings.restore.restarting":
-    "Restoring. Issueyard is restarting its local server…",
+    "Restoring. Issueyard is restarting its server…",
   "settings.restore.notRestarted.text":
     "The restore is ready to run. Quit Issueyard and open it again to start it.",
 
@@ -209,7 +219,7 @@ export const settingsStrings = {
   "settings.project.name": "Name",
   "settings.project.key": "Key",
   "settings.project.key.description":
-    "Starts every issue key. It can change until the first issue gets its number.",
+    "Starts every issue ID. It can change until the first issue gets its number.",
   "settings.project.key.fixed":
     "Fixed: issues of this project already have numbers.",
   "settings.project.description": "Description",
@@ -221,8 +231,7 @@ export const settingsStrings = {
   "logo.current": "Current logo",
   "logo.notImage":
     "{name} isn't an image. Pick a PNG, JPEG, WebP, GIF, SVG or ICO file.",
-  "logo.tooLarge":
-    "{name} is too large for a logo. Pick an image under 10 MiB.",
+  "logo.tooLarge": "{name} is too large for a logo. Pick an image under 10 MB.",
   "logo.unreadable": "{name} couldn't be read as an image.",
   "settings.project.lead": "Lead",
   "settings.project.access": "Access",
@@ -230,7 +239,7 @@ export const settingsStrings = {
     "Every member of the workspace can read and edit this project's issues.",
   "settings.project.archive": "Archive project",
   "settings.project.archive.description":
-    "An archived project is read-only and hidden from the sidebar and workspace views. Its keys still resolve.",
+    "An archived project is read-only and hidden from the sidebar and workspace views. Its IDs still resolve.",
   "settings.project.archive.confirmTitle": "Archive {name}?",
   "settings.project.archive.confirmBody":
     "Its issues become read-only and leave All issues, My issues and search. You can restore it later.",
@@ -267,7 +276,8 @@ export const settingsStrings = {
   "settings.project.labels.newGroup": "New group",
   "settings.project.labels.newGroupName": "New group",
   "settings.project.labels.ungrouped": "Without a group",
-  "settings.project.labels.empty": "No labels yet.",
+  "settings.project.labels.empty":
+    "No labels yet. Click New label to create one.",
   "settings.project.labels.groupName": "Group name",
   "settings.project.labels.groupColor": "Color of {name}",
   "settings.project.labels.deleteGroup": "Delete group {name}",
@@ -288,7 +298,7 @@ export const settingsStrings = {
     "Turning a feature off hides its controls. Issues keep their values.",
   "settings.project.features.subIssues": "Sub-issues",
   "settings.project.features.subIssues.description":
-    "Issues can have a parent and children.",
+    "Issues can have a parent and sub-issues.",
   "settings.project.features.estimates": "Estimates",
   "settings.project.features.estimates.description":
     "Points on issues, summed in group headers.",
@@ -329,7 +339,7 @@ export const settingsStrings = {
   "project.archived": "Archived",
   "project.create.open": "New project",
   "project.create.title": "New project",
-  "project.create.description": "Its key starts every issue key, like IY-42.",
+  "project.create.description": "Its key starts every issue ID, like IY-42.",
   "project.create.name": "Name",
   "project.create.key": "Key",
   "project.create.keyHint":

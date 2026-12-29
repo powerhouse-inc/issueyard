@@ -4,7 +4,7 @@
 // a field had before, which 05 says the history alone can't give, because
 // the replay starts from the creation input.
 import { webhookDoing } from "../../../document-models/shared/webhook-label.js";
-import { ruleText } from "../../../packages/activity/src/index.js";
+import { t } from "../../strings/index.js";
 import {
   V1_AGENT_ROW_ID,
   applySetAgent,
@@ -211,33 +211,42 @@ export function activityEntries(
         fields.statusId = input.statusId;
         break;
       case "SET_PRIORITY":
-        field("priority", "priority", (v) => names.priority(str(v)));
+        field("priority", t("issue.activity.field.priority"), (v) =>
+          names.priority(str(v)),
+        );
         break;
       case "SET_ESTIMATE":
-        field("estimate", "estimate", str);
+        field("estimate", t("issue.activity.field.estimate"), str);
         break;
       case "SET_DATES":
-        field("startDate", "start date", (v) => names.date(str(v)));
-        field("dueDate", "due date", (v) => names.date(str(v)));
+        field("startDate", t("issue.activity.field.startDate"), (v) =>
+          names.date(str(v)),
+        );
+        field("dueDate", t("issue.activity.field.dueDate"), (v) =>
+          names.date(str(v)),
+        );
         break;
       case "SET_CYCLE":
-        field("cycleId", "cycle", str);
+        field("cycleId", t("issue.activity.field.cycle"), str);
         break;
       case "SET_INITIATIVE":
-        field("initiativeId", "initiative", str);
+        field("initiativeId", t("issue.activity.field.initiative"), str);
         break;
       case "SET_PARENT": {
         const sentence = botReason(operation, names)
-          ? ruleText({
-              type: "set_parent",
-              family: "FIELDS",
-              summary: { reason: input.reason },
-            })
+          ? input.reason === "LOOP"
+            ? t("issue.activity.rule.parentLoop")
+            : input.reason === "DEPTH"
+              ? t("issue.activity.rule.parentDepth")
+              : null
           : null;
         if (sentence && str(fields.parentId) !== str(input.parentId)) {
           fields.parentId = input.parentId;
           push("fields", "rule", { text: sentence });
-        } else field("parentId", "parent", (v) => names.issue(str(v)));
+        } else
+          field("parentId", t("issue.activity.field.parent"), (v) =>
+            names.issue(str(v)),
+          );
         break;
       }
       case "ADD_ASSIGNEE": {
@@ -387,17 +396,14 @@ export function activityEntries(
       }
       case "ARCHIVE": {
         const statusId = str(fields.statusId);
-        const sentence = botReason(operation, names)
-          ? ruleText({
-              type: "archive",
-              family: "ARCHIVE",
-              summary: {
-                reason: input.reason,
-                days: names.autoArchiveDays?.(statusId) ?? 0,
-                status: names.status(statusId),
-              },
-            })
-          : null;
+        const days = names.autoArchiveDays?.(statusId) ?? 0;
+        const status = names.status(statusId);
+        const sentence =
+          botReason(operation, names) && input.reason === "AUTO_ARCHIVE"
+            ? days > 0 && status
+              ? t("issue.activity.rule.autoArchiveDays", { days, status })
+              : t("issue.activity.rule.autoArchive")
+            : null;
         if (sentence) push("archive", "rule", { text: sentence });
         else push("archive", "archived");
         break;

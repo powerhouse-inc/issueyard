@@ -188,7 +188,7 @@ Steps for the operator:
 5. Decide who may create accounts and workspaces: `ISSUEYARD_ALLOWED_ACCOUNTS` is a comma-separated list of addresses. Empty means every authenticated account may create an account and workspaces on this Switchboard, which suits only a deployment that nobody else can reach. The allowlist doesn't limit invitations: an invited address joins a workspace without being listed, and can't create one.
 6. Set `ISSUEYARD_ALLOWED_ORIGINS` to the origins that may call this Switchboard from a browser: the hosted Connect's origin and the desktop app's origin ([14 §2](14-security.md#origin)). The start fails without it, and also fails without `PH_REACTOR_DATABASE_URL` or `DATABASE_URL` (`hosts/switchboard/plugins/hosted-guard.js`). `ISSUEYARD_DEV=1` opts out of that guard in development.
 7. Start the Switchboard and wait for `/ready`. Start Connect with `ISSUEYARD_HOME_URL` and `PH_CONNECT_CONFIG_JSON`.
-8. Open the hosted Connect, sign in with an allowlisted address and create a workspace, or connect a desktop with **Connect to a home Switchboard** and that URL ([04](04-identity-and-access.md#first-run)).
+8. Open the hosted Connect, sign in with an allowlisted address and create a workspace, or connect a desktop with **Connect to a home server** and that URL ([04](04-identity-and-access.md#first-run)).
 9. Schedule the backups of [Backup and restore](#backup-and-restore) and wire the alerts of [Monitoring](#monitoring).
 
 A person who already has a solo workspace on a desktop keeps it by moving it ([Move a workspace to a cloud home](#move-a-workspace-to-a-cloud-home)).

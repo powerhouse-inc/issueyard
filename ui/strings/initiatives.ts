@@ -1,14 +1,14 @@
 /** Initiatives (09, 12 §5.6): this lane's messages only; the shell's stay in en.ts. */
 export const initiativeStrings = {
-  "initiatives.title": "Initiatives",
   "initiatives.new": "New initiative",
   "initiatives.empty.title": "No initiatives yet",
   "initiatives.empty.body":
     "An initiative groups issues from several projects under one goal.",
-  "initiatives.empty.filtered": "No initiatives here",
+  "initiatives.empty.filtered":
+    "No initiatives match this tab. Switch tabs or create a new initiative.",
   "initiatives.loading": "Loading initiatives",
-  "initiatives.loadError": "Initiatives couldn't be loaded.",
-  "initiatives.retry": "Retry",
+  "initiatives.loadError": "Initiatives couldn't be loaded. Try again.",
+  "initiatives.retry": "Try again",
   "initiatives.loadMore": "Show more",
   "initiatives.tabs.label": "Initiative status",
   "initiatives.tab.all": "All",
@@ -66,7 +66,7 @@ export const initiativeStrings = {
   "initiatives.create.projects": "Projects",
   "initiatives.create.submit": "Create initiative",
   "initiatives.create.cancel": "Cancel",
-  "initiatives.create.failed": "The initiative couldn't be created.",
+  "initiatives.create.failed": "The initiative couldn't be created. Try again.",
   "initiatives.create.created": "Initiative created",
   "initiatives.create.open": "Open",
   "initiatives.create.dateRange": "The target date can't be before the start.",
@@ -85,7 +85,8 @@ export const initiativeStrings = {
     "{count, plural, =0 {No issues are linked to it.} one {# issue is linked to it and will show No initiative.} other {# issues are linked to it and will show No initiative.}}",
   "initiatives.detail.deleteConfirm": "Delete initiative",
   "initiatives.detail.deleted": "Initiative deleted",
-  "initiatives.detail.deleteFailed": "The initiative couldn't be deleted.",
+  "initiatives.detail.deleteFailed":
+    "The initiative couldn't be deleted. Try again.",
   "initiatives.detail.notFound": "This initiative doesn't exist.",
   "initiatives.detail.titleLabel": "Initiative title",
   "initiatives.detail.status": "Status",
@@ -117,10 +118,10 @@ export const initiativeStrings = {
     "No start date: time counts from {created}, when the initiative was created.",
   "initiatives.dates.noTarget":
     "No target date: health needs one to compare progress with time.",
-  "initiatives.detail.saveFailed": "That change couldn't be saved.",
+  "initiatives.detail.saveFailed": "That change couldn't be saved. Try again.",
 
-  "initiatives.star.add": "Add to favorites",
-  "initiatives.star.remove": "Remove from favorites",
+  "initiatives.star.add": "Star",
+  "initiatives.star.remove": "Unstar",
 
   "initiatives.description.saving": "Saving…",
   "initiatives.description.saved": "Saved",
@@ -138,9 +139,6 @@ export const initiativeStrings = {
   "initiatives.updates.cancel": "Cancel",
   "initiatives.updates.latest": "Latest update",
   "initiatives.updates.earlier": "Earlier updates",
-  "initiatives.updates.deleteConfirm": "Delete this update?",
-  "initiatives.updates.failed": "The update couldn't be saved.",
-  "initiatives.updates.author": "Update by {name}",
 
   "initiatives.removeProject.title": "Unlink {name}?",
   "initiatives.removeProject.body":
@@ -169,7 +167,6 @@ export const initiativeStrings = {
   "initiatives.progress.total":
     "{total, plural, one {# issue} other {# issues}}",
 
-  "initiatives.issues.empty": "No issues in this initiative yet.",
   "initiatives.issues.tab": "Issues of this initiative",
 
   "initiatives.picker.label": "Initiative",

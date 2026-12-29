@@ -59,7 +59,7 @@ export const membersStrings = {
     "You're the only owner of {name}. Make someone else an owner before you leave, or delete the workspace.",
   "members.lastOwner":
     "A workspace needs at least one owner. Make someone else an owner first.",
-  "workspace.leave.confirm": "Leave",
+  "workspace.leave.confirm": "Leave workspace",
   "workspace.leave.working": "Leaving…",
   "workspace.delete.title": "Delete workspace",
   "workspace.delete.description":

@@ -36,6 +36,7 @@ export {
   formatMonth,
   formatRange,
   formatRelative,
+  formatTime,
   formatWeekday,
 } from "./dates.js";
 
@@ -93,6 +94,7 @@ export const AREAS = {
   initiatives: initiativeStrings,
   notifications: notificationStrings,
   dashboards: dashboardStrings,
+  webhooks: webhookStrings,
   update: updateStrings,
   members: membersStrings,
   invites: invitesStrings,

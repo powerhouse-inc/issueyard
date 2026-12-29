@@ -748,11 +748,19 @@ describe("Tabs", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: t("dashboards.tab.rename") }),
     );
+    expect(
+      await screen.findByRole("heading", {
+        name: t("dashboards.rename.title"),
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: t("dashboards.cancel") }),
+    ).toBeTruthy();
     const input = await screen.findByLabelText(t("dashboards.name"));
     await user.clear(input);
     await user.type(input, "Renamed");
     await user.click(
-      screen.getByRole("button", { name: t("dashboards.save") }),
+      screen.getByRole("button", { name: t("dashboards.rename.submit") }),
     );
     await waitFor(() =>
       expect(view.written.some((w) => w.type === "SET_DASHBOARD_DETAILS")).toBe(

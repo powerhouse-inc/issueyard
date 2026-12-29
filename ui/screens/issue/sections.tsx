@@ -683,7 +683,12 @@ export function LinksSection(props: {
               </span>
               {link.state && (
                 <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs">
-                  {link.state}
+                  {link.state === "open" ||
+                  link.state === "draft" ||
+                  link.state === "merged" ||
+                  link.state === "closed"
+                    ? t(`views.value.prState.${link.state}` as MessageKey)
+                    : link.state}
                 </span>
               )}
               {link.source === "AUTOMATION" && (

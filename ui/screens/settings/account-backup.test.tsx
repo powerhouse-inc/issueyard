@@ -300,7 +300,11 @@ describe("This computer → Backup & restore", () => {
         name: t("settings.restore.confirm.choose"),
       }),
     );
-    expect(await screen.findByText(reason)).toBeTruthy();
+    expect(
+      await screen.findByText(t("settings.restore.refusal.incomplete")),
+    ).toBeTruthy();
+    expect(screen.queryByText(reason)).toBeNull();
+    await expectOnlyCopied(reason);
     expect(
       screen.queryByRole("button", {
         name: t("settings.restore.confirm.submit"),
@@ -494,8 +498,11 @@ describe("This computer → Backup & restore", () => {
     ]);
     // The pre-restore folder says what it holds.
     expect(rows[0]?.textContent).toContain("Data from before the restore of");
-    // A refused backup says why and offers no Restore.
-    expect(rows[2]?.textContent).toContain("The backup lacks read-storage.");
+    // A refused backup says why in plain English and offers no Restore.
+    expect(rows[2]?.textContent).toContain(
+      t("settings.restore.refusal.incomplete"),
+    );
+    expect(rows[2]?.textContent).not.toContain("read-storage");
     expect(
       within(rows[2]).queryByRole("button", { name: /^Restore/ }),
     ).toBeNull();

@@ -100,7 +100,7 @@ export const issueStrings = {
   "issue.details.webhook": "Through the webhook {name}",
   "issue.details.source": "Source",
   "issue.details.native": "Native",
-  "issue.details.former": "Previous keys",
+  "issue.details.former": "Previous IDs",
 
   "issue.description.label": "Description",
   "issue.description.placeholder": "Add description…",
@@ -173,7 +173,7 @@ export const issueStrings = {
 
   "issue.attachment.uploading": "Uploading… {percent}%",
   "issue.attachment.failed": "Upload didn't finish",
-  "issue.attachment.retry": "Retry the upload",
+  "issue.attachment.retry": "Try uploading again",
   "issue.attachment.loading": "Loading…",
   "issue.attachment.unavailable": "Available when online",
   "issue.attachment.notText":
@@ -182,14 +182,14 @@ export const issueStrings = {
   "issue.image.remote": "Load image from {host}",
   "issue.preview.label": "{key} preview",
   "issue.preview.pinned": "Pinned",
-  "issue.preview.copyKey": "Copy key",
-  "issue.preview.copyFailed": "Couldn't copy the key",
+  "issue.preview.copyKey": "Copy ID",
+  "issue.preview.copyFailed": "Couldn't copy the ID",
   "issue.preview.open": "Open issue",
   "issue.attachment.offline":
     "Attachments need a connection to the workspace server",
   "issue.attachment.empty": "{name} is empty.",
   "issue.attachment.tooLarge":
-    "{name} is over the size limit: 10 MiB for images, 50 MiB for other files.",
+    "{name} is over the size limit: 10 MB for images, 50 MB for other files.",
   "issue.attachment.download": "Download {name}",
   "issue.attachment.actions": "Actions for {name}",
   "issue.attachment.dragHint":
@@ -232,7 +232,7 @@ export const issueStrings = {
   "issue.comment.redacted": "[redacted]",
   "issue.comment.redactTitle": "Redact this comment?",
   "issue.comment.redactBody":
-    "Its text is replaced by [redacted] and dropped from search. Earlier operations keep the original text until a privacy request purges them.",
+    "Its text is replaced by [redacted] and dropped from search. Earlier history keeps the original text until a privacy request removes it.",
   "issue.comment.internal": "Internal",
   "issue.comment.internalHint":
     "If this issue is published later, only new comments post to GitHub.",
@@ -275,6 +275,18 @@ export const issueStrings = {
   "issue.activity.removedAttachment": "removed {name}",
   "issue.activity.archived": "archived",
   "issue.activity.rule": "· {text}",
+  "issue.activity.rule.parentLoop": "Parent removed: it would have made a loop",
+  "issue.activity.rule.parentDepth": "Parent removed: more than 8 levels",
+  "issue.activity.rule.autoArchive": "Archived automatically",
+  "issue.activity.rule.autoArchiveDays":
+    "Archived automatically after {days, plural, one {# day} other {# days}} in {status}",
+  "issue.activity.field.priority": "priority",
+  "issue.activity.field.estimate": "estimate",
+  "issue.activity.field.startDate": "start date",
+  "issue.activity.field.dueDate": "due date",
+  "issue.activity.field.cycle": "cycle",
+  "issue.activity.field.initiative": "initiative",
+  "issue.activity.field.parent": "parent",
   "issue.activity.restored": "restored",
   "issue.activity.movedProject": "moved to {project}",
   "issue.family.created": "creation",

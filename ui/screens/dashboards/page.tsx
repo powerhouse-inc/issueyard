@@ -394,7 +394,7 @@ function DashboardTabs(props: {
           <DialogHeader>
             <DialogTitle>
               {naming?.kind === "rename"
-                ? t("dashboards.tab.rename")
+                ? t("dashboards.rename.title")
                 : t("dashboards.new")}
             </DialogTitle>
             <DialogDescription>{t("dashboards.nameHint")}</DialogDescription>
@@ -417,15 +417,18 @@ function DashboardTabs(props: {
               <option value="">{t("dashboards.icon.none")}</option>
               {VIEW_ICONS.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {t(`dashboards.icon.${option}`)}
                 </option>
               ))}
             </select>
           )}
           <DialogFooter>
+            <Button variant="outline" onClick={() => setNaming(null)}>
+              {t("dashboards.cancel")}
+            </Button>
             <Button disabled={!name.trim()} onClick={() => void submit()}>
               {naming?.kind === "rename"
-                ? t("dashboards.save")
+                ? t("dashboards.rename.submit")
                 : t("dashboards.create")}
             </Button>
           </DialogFooter>

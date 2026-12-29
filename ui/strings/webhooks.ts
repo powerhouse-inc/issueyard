@@ -33,9 +33,9 @@ export const webhookStrings = {
   "webhooks.last.failed": "Last one failed {when}",
   "webhooks.last.waiting": "Trying again since {when}",
   "webhooks.stopped.maker":
-    "It worked for {name}, who isn't an owner or admin any more. Take it over, and it sends what you can open.",
+    "It worked for {name}, who isn't an owner or admin anymore. Take it over, and it sends what you can open.",
   "webhooks.stopped.address":
-    "Its address can't be read any more, because the server's key changed. Enter it again.",
+    "Its address can't be read anymore, because the server's key changed. Enter it again.",
   "webhooks.takeOver": "Take over",
   "webhooks.enterAddress": "Enter address",
 
@@ -53,7 +53,7 @@ export const webhookStrings = {
 
   "webhooks.remove.title": "Remove {name}?",
   "webhooks.remove.body":
-    "Nothing is sent to {host} any more. Its deliveries are deleted too.",
+    "Nothing is sent to {host} anymore. Its deliveries are deleted too.",
   "webhooks.remove.confirm": "Remove webhook",
 
   "webhooks.dialog.add": "Add outgoing webhook",
@@ -140,11 +140,11 @@ export const webhookStrings = {
   "incoming.result.NOTHING": "nothing to do",
   "incoming.result.REFUSED": "refused",
   "incoming.stopped.maker":
-    "{name} answered for it, who isn't an owner or admin any more. Take it over, and you answer for what comes in.",
+    "{name} answered for it, who isn't an owner or admin anymore. Take it over, and you answer for what comes in.",
   "incoming.stopped.project":
     "Its project was deleted, archived or restricted. Pick another one.",
   "incoming.stopped.secret":
-    "Its secret can't be read any more, because the server's key changed. Enter it again.",
+    "Its secret can't be read anymore, because the server's key changed. Enter it again.",
   "incoming.pickProject": "Pick project",
   "incoming.enterSecret": "Enter secret",
   "incoming.howTo": "How to use it",
@@ -185,7 +185,7 @@ export const webhookStrings = {
 
   "incoming.guide.title": "Use {name}",
   "incoming.guide.description":
-    "Put its address where these say {address}. If you don't have it any more, make a new one.",
+    "Put its address where these say {address}. If you don't have it anymore, make a new one.",
   "incoming.guide.script": "Script",
   "incoming.guide.service": "Service",
   "incoming.guide.agent": "Coding agent",
@@ -212,7 +212,7 @@ export const webhookStrings = {
     "Its address stops working at once, and its deliveries are deleted. The issues it added stay.",
 
   "incoming.deliveries.empty": "Nothing came yet.",
-  "incoming.deliveries.count": "{count} times",
+  "incoming.deliveries.count": "{count, plural, one {# time} other {# times}}",
   "incoming.delivery.ADDED": "Added",
   "incoming.delivery.COMMENTED": "Commented",
   "incoming.delivery.SOLVED": "Solved",

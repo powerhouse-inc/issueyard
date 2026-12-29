@@ -123,7 +123,7 @@ describe("Settings → Invites & roles", () => {
       screen.getByRole("button", { name: t("invites.dialog.submit") }),
     );
     const link = await screen.findByLabelText<HTMLInputElement>(
-      t("invites.dialog.copy"),
+      t("invites.dialog.link"),
     );
     expect(link.value).toMatch(/^https:\/\/app\.test\/invite\//);
     expect(api.calls.find((c) => c.method === "createInvite")?.input).toEqual({
@@ -162,7 +162,7 @@ describe("Settings → Invites & roles", () => {
     await userEvent.click(
       screen.getByRole("button", { name: t("invites.dialog.submit") }),
     );
-    await screen.findByLabelText(t("invites.dialog.copy"));
+    await screen.findByLabelText(t("invites.dialog.link"));
     expect(
       api.calls.find((c) => c.method === "createInvite")?.input,
     ).toMatchObject({ projectIds: ["pr-secret"] });

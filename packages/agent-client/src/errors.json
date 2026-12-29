@@ -362,7 +362,7 @@
       "code": "REPOSITORY_TAKEN",
       "raisedBy": ["ADD_REPOSITORY"],
       "sentence": {
-        "en": "This repository is already bound to the project."
+        "en": "This repository is already added to the project."
       }
     },
     {
@@ -376,7 +376,7 @@
       "code": "REPOSITORY_NOT_FOUND",
       "raisedBy": ["UPDATE_REPOSITORY", "REMOVE_REPOSITORY", "SET_SYNC_STATUS"],
       "sentence": {
-        "en": "This repository isn't bound to the project anymore."
+        "en": "This repository isn't added to the project anymore."
       }
     },
     {
@@ -654,7 +654,7 @@
       "code": "PREFERENCE_INVALID",
       "raisedBy": ["SET_PREFERENCE"],
       "sentence": {
-        "en": "This setting couldn't be saved."
+        "en": "This setting couldn't be saved. Try again."
       }
     },
     {
@@ -718,7 +718,7 @@
       "code": "DUPLICATE_ID",
       "raisedBy": ["SET_AGENT"],
       "sentence": {
-        "en": "This agent session id is already taken."
+        "en": "This agent session ID is already taken."
       },
       "mcp": {
         "code": "invalid_input"
@@ -1028,7 +1028,7 @@
       "code": "ACCOUNT_NOT_ALLOWED",
       "raisedBy": ["createAccount", "createWorkspace", "moveWorkspace"],
       "sentence": {
-        "en": "This server doesn't accept your account."
+        "en": "This server doesn't accept your account. Ask its operator to add your address."
       }
     },
     {
@@ -1040,7 +1040,7 @@
         "registerDevice"
       ],
       "sentence": {
-        "en": "This server holds no account for you."
+        "en": "This server has no account for you. Sign in on your home server or create an account first."
       }
     },
     {
@@ -1096,7 +1096,7 @@
       "code": "DOCUMENT_KIND_UNSUPPORTED",
       "raisedBy": ["deleteWorkspaceDocument"],
       "sentence": {
-        "en": "This kind of document can't be deleted here."
+        "en": "This kind of file can't be deleted here."
       }
     },
     {
@@ -1179,7 +1179,7 @@
         "incomingDeliveries"
       ],
       "sentence": {
-        "en": "This webhook doesn't exist any more."
+        "en": "This webhook doesn't exist anymore."
       }
     },
     {
@@ -1281,7 +1281,7 @@
       "code": "HOST_NOT_ALLOWED",
       "raisedBy": ["addGitHubConnection"],
       "sentence": {
-        "en": "That GitHub host isn't allowed."
+        "en": "That GitHub host isn't allowed on this server. Ask your server operator to allow it."
       }
     },
     {

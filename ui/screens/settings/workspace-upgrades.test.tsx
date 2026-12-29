@@ -130,7 +130,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
     });
     expect(await screen.findByText("Issues waiting to upgrade")).toBeTruthy();
     expect(
-      screen.getByText("Documents waiting to upgrade (issueyard/plan)"),
+      screen.getByText("Files waiting to upgrade (issueyard/plan)"),
     ).toBeTruthy();
   });
 
@@ -163,7 +163,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
       fake.failNext("pendingUpgrades", "QUERY_TIMEOUT"),
     );
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Issueyard couldn't check for documents that wait to upgrade.",
+      "Issueyard couldn't check for files that wait to upgrade. Try again.",
     );
     await click("Try again");
     await screen.findByText("Bob's phone");
@@ -181,7 +181,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
       api.pendingUpgrades = () => new Promise((resolve) => (answer = resolve));
     });
     expect((await screen.findByRole("status")).textContent).toBe(
-      "Checking for documents that wait to upgrade…",
+      "Checking for files that wait to upgrade…",
     );
     answer([]);
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
@@ -222,7 +222,7 @@ describe("the sentences about waiting documents", () => {
       "This issue won't open on Old laptop until Issueyard 1.0.12 or later runs there. This can't be undone.",
     );
     expect(say("upgrades.force.body", 2, "issueyard/plan")).toBe(
-      "These 2 documents won't open on Old laptop until Issueyard 1.0.12 or later runs there. This can't be undone.",
+      "These 2 files won't open on Old laptop until Issueyard 1.0.12 or later runs there. This can't be undone.",
     );
     expect(say("upgrades.force.description", 1)).toBe(
       "The devices above can't open the issue after it upgrades, until they update.",

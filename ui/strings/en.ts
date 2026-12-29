@@ -53,12 +53,10 @@ export const en = {
   "notFound.body": "Nothing lives at this address.",
   "notFound.home": "Go home",
 
-  "onboarding.noWorkspace.title": "No workspace yet",
-  "onboarding.noWorkspace.body": "Workspaces arrive in the next milestone.",
   "onboarding.where.label": "Where your account lives",
   "onboarding.where.thisDevice": "This device only",
   "onboarding.where.thisDevice.body":
-    "Your account and workspaces stay on this computer. You can connect a home later and move a workspace to it.",
+    "Your account and workspaces stay on this device. You can connect a home server later and move a workspace to it.",
   "onboarding.signIn": "Sign in with Renown",
   "onboarding.checking": "Checking the connection…",
   "onboarding.signingIn": "Signing in…",
@@ -66,7 +64,7 @@ export const en = {
   "onboarding.offline.title": "Sign-in needs a connection once",
   "onboarding.offline.body":
     "After the first sign-in, Issueyard works offline.",
-  "onboarding.retry": "Retry",
+  "onboarding.retry": "Try again",
   "onboarding.taken.title": "This install belongs to {owner}",
   "onboarding.taken.body":
     "Sign out and sign in with that account, or reset this install to start over.",
@@ -79,7 +77,7 @@ export const en = {
   "onboarding.hostKey.checking": "Checking this device's key…",
   "onboarding.hostKey.title": "Let this device act for you",
   "onboarding.hostKey.body":
-    "Issueyard on this computer numbers your issues and makes other changes for you. Approve its key on Renown with the wallet you signed in with, {address}.",
+    "Issueyard on this device numbers your issues and makes other changes for you. Approve its key on Renown with the wallet you signed in with, {address}.",
   "onboarding.hostKey.approve": "Approve on Renown",
   "onboarding.hostKey.waiting": "Waiting for your approval…",
   "onboarding.hostKey.startOver": "Start over",
@@ -117,7 +115,7 @@ export const en = {
   "login.other": "Use another account",
   "login.other.back": "Back",
   "login.other.title": "Sign in with another account",
-  "login.other.body": "Enter the home Switchboard that account lives on.",
+  "login.other.body": "Enter the home server that account lives on.",
   "login.other.url": "Home URL",
   "login.other.url.placeholder": "https://",
   "login.backAgain": "Signed in. You're back where you left off",
@@ -130,11 +128,11 @@ export const en = {
   "banner.dismiss": "Dismiss",
   "banner.signInAgain": "Sign in again",
   "hostKey.banner":
-    "Issueyard's key on this computer has expired. New issues don't get a number.",
+    "Issueyard's key on this device has expired. New issues don't get a number.",
   "hostKey.bannerAction": "Approve",
   "hostKey.title": "Approve Issueyard's key again",
   "hostKey.body":
-    "Renown approves Issueyard's key on this computer for 7 days at a time, and that time is up. Until you approve it again, new issues don't get a number and agents can't be renewed.",
+    "Renown approves Issueyard's key on this device for 7 days at a time, and that time is up. Until you approve it again, new issues don't get a number and agents can't be renewed.",
   "hostKey.starting": "Opening Renown…",
   "hostKey.inRenown":
     "Approve the key on the Renown page that opened. This then finishes on its own.",
@@ -143,26 +141,17 @@ export const en = {
   "hostKey.failed": "The key wasn't approved",
   "hostKey.failed.text": "Try again. If it keeps failing, restart Issueyard.",
 
-  "invite.title": "Invite",
-  "invite.body": "Accepting invites arrives in a later milestone.",
-
   "screen.workspace": "Workspace",
   "screen.myIssues": "My issues",
   "screen.allIssues": "All issues",
   "screen.savedView": "Saved view",
   "screen.inbox": "Inbox",
-  "screen.dashboards": "Dashboards",
-  "screen.overview": "Overview",
-  "screen.dashboard": "Dashboard",
-  "screen.initiatives": "Initiatives",
-  "screen.initiative": "Initiative",
   "screen.issue": "Issue",
   "screen.plan": "Plan",
-  "screen.file": "Attachment",
-  "screen.project": "Project",
+  "screen.dashboards": "Dashboards",
+  "screen.initiatives": "Initiatives",
   "screen.cycles": "Cycles",
-  "screen.cycle": "Cycle",
-  "screen.placeholder": "This screen arrives in a later milestone.",
+  "screen.placeholder": "Open a workspace to view this page.",
 
   "settings.general": "General",
   "settings.members": "Members",

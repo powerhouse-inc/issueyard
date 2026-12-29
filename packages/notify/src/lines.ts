@@ -19,7 +19,7 @@ export function inboxLine(
     case "assigned":
       return `${who(names)} assigned you`;
     case "mentioned": {
-      const place = text(payload.in, "comment").replace("_", " ");
+      const place = text(payload.in, "comment").replaceAll("_", " ");
       return `${who(names)} mentioned you in ${/^[aeiou]/.test(place) ? "an" : "a"} ${place}${excerpt}`;
     }
     case "commented":
@@ -31,22 +31,22 @@ export function inboxLine(
     case "reacted":
       return `${who(names)} reacted ${text(payload.emoji)} to your comment`;
     case "plan_ready":
-      return `${who(names)} marked ${names.plan ?? names.issue} ready for review`;
+      return `${who(names)} marked ${names.plan ?? names.issue ?? "a plan"} ready for review`;
     case "plan_commented":
-      return `${who(names)} commented on ${names.plan ?? names.issue}${excerpt}`;
+      return `${who(names)} commented on ${names.plan ?? names.issue ?? "a plan"}${excerpt}`;
     case "agent_started":
-      return `${who(names)} started working on ${names.issue}`;
+      return `${who(names)} started working on ${names.issue ?? "an issue"}`;
     case "github_conflict":
       return `${listFields(payload.fields)} changed on GitHub and here`;
     case "sync_error":
       // The error can be raw text, so it shows only in the opened item (12 §4.8).
-      return `Sync with ${String(payload.repository)} failed`;
+      return `Sync with ${text(payload.repository, "a repository")} failed`;
     case "edit_not_applied":
-      return `Your edit to ${names.plan ?? names.issue} didn't apply because the ${payload.target === "plan" ? "plan" : "description"} changed`;
+      return `Your edit to ${names.plan ?? names.issue ?? (payload.target === "plan" ? "a plan" : "an issue")} didn't apply because the ${payload.target === "plan" ? "plan" : "description"} changed`;
     case "forged_operation":
-      return `A forged system operation on ${names.issue ?? "a document"} was ignored`;
+      return `An unauthorized automatic change on ${names.issue ?? "a file"} was blocked`;
     case "sync_stuck":
-      return `${names.issue ?? "A document"} can't sync: a change is stuck`;
+      return `${names.issue ?? "A file"} can't sync: a change is stuck`;
     default:
       return type;
   }
@@ -55,6 +55,9 @@ export function inboxLine(
 function listFields(fields: unknown): string {
   const list = Array.isArray(fields) ? fields.map(String) : [];
   if (list.length === 0) return "Fields";
-  const text = list.join(" and ").replace(/, /g, ", ");
+  const text =
+    list.length === 1
+      ? list[0]!
+      : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

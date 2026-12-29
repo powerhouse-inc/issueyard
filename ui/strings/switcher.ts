@@ -27,7 +27,7 @@ export const switcher = {
   "switcher.openFailed.title": "Couldn't open {workspace}",
   "switcher.openFailed.body":
     "Issueyard couldn't finish opening this workspace.",
-  "switcher.retry": "Retry",
+  "switcher.retry": "Try again",
   "sidebar.projectMenu": "{name} actions",
   "sidebar.starProject": "Star",
   "sidebar.unstarProject": "Unstar",

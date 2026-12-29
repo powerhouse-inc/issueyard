@@ -2,16 +2,16 @@
 export const embeddedStrings = {
   "embedded.drive.signIn.title": "Sign in to open Issueyard",
   "embedded.drive.signIn.body":
-    "The first person to open this drive sets up its workspace.",
-  "embedded.drive.readOnly.title": "This drive isn't set up yet",
+    "The first person to open this workspace sets it up.",
+  "embedded.drive.readOnly.title": "This workspace isn't set up yet",
   "embedded.drive.readOnly.body":
-    "You can only read this drive. Ask someone who can edit it to open it first.",
+    "You can only read this workspace. Ask someone who can edit it to open it first.",
   "embedded.drive.noAccess.title": "You don't have access to this workspace",
   "embedded.drive.noAccess.body":
     "Ask an owner or an admin of the workspace to add you.",
-  "embedded.drive.failed.title": "Issueyard couldn't open this drive",
+  "embedded.drive.failed.title": "Issueyard couldn't open this workspace",
   "embedded.drive.failed.body": "Try again. If it keeps failing, reload.",
-  "embedded.drive.failed.drive": "Drive",
+  "embedded.drive.failed.drive": "Workspace",
   "embedded.members.browser":
-    "This drive is only in your browser, so nobody else can open it.",
+    "This workspace is stored only in your browser, so nobody else can open it.",
 } as const;

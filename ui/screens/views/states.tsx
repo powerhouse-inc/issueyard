@@ -141,7 +141,11 @@ export function ListState(props: {
     );
   if (props.empty && props.myIssuesEmpty)
     return (
-      <Empty art="rest" title={t(`views.state.my.${props.myIssuesEmpty}`)} />
+      <Empty
+        art="rest"
+        title={t(`views.state.my.${props.myIssuesEmpty}`)}
+        body={t(`views.state.my.${props.myIssuesEmpty}.body`)}
+      />
     );
   if (props.empty && props.filtered)
     return (

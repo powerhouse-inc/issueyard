@@ -652,7 +652,7 @@ export async function deleteWorkspace(
   const { state } = await requireLive(context, args.workspaceId, "OWNER");
   await requireServer(context);
   if (args.confirmSlug !== state.slug)
-    fail("CONFIRMATION_MISMATCH", "Type the workspace's slug to delete it.");
+    fail("CONFIRMATION_MISMATCH", "Type the workspace's address to delete it.");
   const drive = await driveOf(context, args.workspaceId);
   await revokeAgents(context, args.workspaceId, state.agents);
   await revokeInvitesOf(await sharing(), args.workspaceId, context.now());

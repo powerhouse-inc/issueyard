@@ -1,11 +1,15 @@
-import { LOCALE } from "../../../strings/dates.js";
 import { Bot } from "lucide-react";
 import { Fragment } from "react";
 import { memberLabel } from "../../../../document-models/shared/handles.js";
 import type { FilterSet } from "../../../../packages/filters/src/index.js";
 import { GitHubMark } from "../../../components/github-mark.js";
 import { useOpenIssue } from "../../../lib/links.js";
-import { formatDate, t, type MessageKey } from "../../../strings/index.js";
+import {
+  formatDate,
+  formatTime,
+  t,
+  type MessageKey,
+} from "../../../strings/index.js";
 import { MemberAvatar } from "../../views/issue-bits.js";
 import { useViewsWorkspace } from "../../views/data/use-workspace.js";
 import { useDashboardsApi, type ActivityRow } from "../api.js";
@@ -27,11 +31,7 @@ export function dayHeading(at: string, now = new Date()): string {
   return formatDate(date, now);
 }
 
-const timeOfDay = (at: string) =>
-  new Date(at).toLocaleTimeString(LOCALE, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const timeOfDay = (at: string) => formatTime(at);
 
 export function ActivityFeedWidget(props: WidgetProps) {
   const { values, context, actions } = props;

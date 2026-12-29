@@ -1,7 +1,6 @@
 // How fresh the page is (11 "Freshness and offline"): each widget reports
 // when its data was read, and the toolbar shows the oldest of them, or the
 // offline line while any widget shows data it couldn't refresh.
-import { LOCALE } from "../../strings/dates.js";
 import { RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -17,7 +16,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../components/ui/tooltip.js";
-import { formatDate, formatRelative, t } from "../../strings/index.js";
+import {
+  formatDate,
+  formatRelative,
+  formatTime,
+  t,
+} from "../../strings/index.js";
 import type { WidgetData } from "./use-widget-data.js";
 
 export type Freshness = { at: Date; offline: boolean };
@@ -108,16 +112,22 @@ function useNow(ms: number) {
   return now;
 }
 
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/** The offline label for cached data read at `at`, adding the date when it isn't today. */
+export function offlineUpdated(at: Date, now = new Date()): string {
+  const time = formatTime(at);
+  return sameDay(at, now)
+    ? t("dashboards.offline", { time })
+    : t("dashboards.offline.dated", { date: formatDate(at, now), time });
+}
+
 /** The text the toolbar shows for `value` at `now`. */
 export function freshnessText(value: Freshness, now: Date): string {
-  if (value.offline)
-    return t("dashboards.offline", {
-      time: value.at.toLocaleTimeString(LOCALE, {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      date: formatDate(value.at),
-    });
+  if (value.offline) return offlineUpdated(value.at, now);
   return now.getTime() - value.at.getTime() < 60_000
     ? t("dashboards.fresh.justNow")
     : t("dashboards.fresh.updated", { time: formatRelative(value.at, now) });

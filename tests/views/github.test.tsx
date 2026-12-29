@@ -89,7 +89,7 @@ describe("GitHub in the views", () => {
       ),
     ).toHaveLength(1);
     expect(reactor.writes).toHaveLength(0);
-    fireEvent.click(within(dialog).getByText(t("issue.github.stateContinue")));
+    fireEvent.click(within(dialog).getByText(t("issue.github.stateClose")));
     await act(() => done);
     await waitFor(() => expect(reactor.writes).toHaveLength(3));
     expect(screen.queryByRole("dialog")).toBeNull();

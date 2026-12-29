@@ -146,7 +146,13 @@ export function useGitHubStateConfirm(): {
             {t("issue.github.stateCancel")}
           </Button>
           <Button onClick={() => answer(true)}>
-            {t("issue.github.stateContinue")}
+            {t(
+              pending?.length && pending.every((c) => c.closes)
+                ? "issue.github.stateClose"
+                : pending?.length && pending.every((c) => !c.closes)
+                  ? "issue.github.stateReopen"
+                  : "issue.github.stateContinue",
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -10,7 +10,7 @@ export const invitesStrings = {
   "invites.page.accepting": "Joining…",
   "invites.page.desktop": "Open in the desktop app",
   "invites.page.retry": "Try again",
-  "invites.page.noSwitchboard.title": "This page can't reach a Switchboard",
+  "invites.page.noSwitchboard.title": "This page can't reach a server",
   "invites.page.noSwitchboard.body":
     "Open the invitation link from the browser the inviter sent it for, or ask for a new one.",
   "invites.page.noAccount.title": "Set up your account first",
@@ -25,24 +25,26 @@ export const invitesStrings = {
     "Ask the person who invited you for a new link.",
   "invites.page.state.revoked.title": "This invitation isn't valid",
   "invites.page.state.revoked.body":
-    "The link was revoked, or it doesn't belong to this Switchboard.",
-  "invites.owner.title": "Contact this Switchboard?",
+    "The link was revoked, or it doesn't belong to this server.",
+  "invites.owner.title": "Contact this server?",
   "invites.owner.body":
     "This invitation asks the app to contact {owner} and to show you who invited you. Nothing is sent until you continue.",
   "invites.owner.continue": "Continue",
   "invites.owner.invalid.title": "This invitation names an unsafe address",
   "invites.owner.invalid.body":
-    "The app only contacts an https address or this computer. Ask for a new link.",
+    "The app only contacts an https address or this device. Ask for a new link.",
 
   "invites.settings.description":
     "Links that let people join this workspace. A link works once unless you allow more uses.",
   "invites.settings.desktopOwned":
-    "Move this workspace to a cloud home to invite people.",
+    "Move this workspace to a home server to invite people.",
   "invites.settings.adminsOnly": "Only admins and owners manage invitations.",
   "invites.settings.list": "Invite links",
-  "invites.settings.empty": "No invite links yet.",
+  "invites.settings.empty":
+    "No invite links yet. Click Create invite to make one.",
   "invites.settings.create": "Create invite",
-  "invites.settings.loadFailed": "The invite links couldn't be loaded.",
+  "invites.settings.loadFailed":
+    "The invite links couldn't be loaded. Try again.",
   "invites.column.role": "Role",
   "invites.column.projects": "Restricted projects",
   "invites.column.expires": "Expires",
@@ -69,6 +71,7 @@ export const invitesStrings = {
   "invites.dialog.submit": "Create link",
   "invites.dialog.cancel": "Cancel",
   "invites.dialog.created": "Copy the link now. It isn't shown again.",
+  "invites.dialog.link": "Invite link",
   "invites.dialog.copy": "Copy link",
   "invites.dialog.copied": "Copied",
   "invites.dialog.done": "Done",

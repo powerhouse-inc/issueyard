@@ -325,7 +325,7 @@ function CreateInviteDialog(props: {
             <p className="text-xs text-muted-foreground">
               {t("invites.dialog.created")}
             </p>
-            <Input readOnly aria-label={t("invites.dialog.copy")} value={url} />
+            <Input readOnly aria-label={t("invites.dialog.link")} value={url} />
             <DialogFooter>
               <Button
                 variant="outline"

@@ -3,7 +3,8 @@ export const agentStrings = {
   "settings.agents.description":
     "Agents that act for members in this workspace. To pair an agent or change what it may do, go to Account → Your agents.",
   "settings.agents.list": "Your workspace's agents",
-  "settings.agents.empty": "No agent is paired with this workspace.",
+  "settings.agents.empty":
+    "No agent is paired with this workspace yet. Pair one in Account → Your agents.",
   "settings.agents.pair": "Pair agent",
   "settings.agents.label": "Name",
   "settings.agents.labelHint":
@@ -25,7 +26,7 @@ export const agentStrings = {
   "settings.agents.keyDays": "Key lasts",
   "settings.agents.keyDaysHint": "Renew it under Your agents when it ends.",
   "settings.agents.keyDays.day": "1 day",
-  "settings.agents.keyDays.days": "{count} days",
+  "settings.agents.keyDays.days": "{count, plural, one {# day} other {# days}}",
   "settings.agents.keyDays.year": "1 year",
   "settings.agents.keyDays.custom": "Custom",
   "settings.agents.keyDays.count": "Days",
@@ -54,7 +55,7 @@ export const agentStrings = {
   "settings.agents.typedCodeWrong": "Enter the 10 characters the agent shows.",
   "settings.agents.connect": "Connect",
   "settings.agents.connectLabel": "Claude Code on {hostname}",
-  "settings.agents.connectStarting": "Starting the pairing on this computer…",
+  "settings.agents.connectStarting": "Starting the pairing on this device…",
   "settings.agents.connectFinishing": "Adding Issueyard to Claude Code…",
   "settings.agents.connected":
     "Claude Code can use Issueyard now. Restart Claude Code, or run /mcp, to load it.",
@@ -78,7 +79,7 @@ export const agentStrings = {
   "settings.agents.approving":
     "Approve the key in Renown, then come back here…",
   "settings.agents.approvingServer":
-    "Issueyard's own key on this computer has expired. Approve it in Renown first…",
+    "Issueyard's own key on this device has expired. Approve it in Renown first…",
   "settings.agents.reject": "Reject",
   "settings.agents.approved": "{label} can now act for you.",
   "settings.agents.rejected": "The pairing was rejected.",
@@ -91,17 +92,17 @@ export const agentStrings = {
   "settings.agents.pairFailed.text":
     "Try again. If it keeps failing, restart Issueyard.",
   "settings.agents.pairWhere": "Where does the agent run?",
-  "settings.agents.pairHere": "Claude Code on this computer",
+  "settings.agents.pairHere": "Claude Code on this device",
   "settings.agents.pairHereHint": "Issueyard sets it up for you.",
-  "settings.agents.pairOther": "Another computer",
+  "settings.agents.pairOther": "Another device",
   "settings.agents.pairOtherHint":
     "Run one command there. For Claude Code, Codex or Cursor.",
   "settings.agents.pairCode": "Use a pairing code",
   "settings.agents.pairCodeHint":
     "For any other agent, or when an agent shows you a code.",
-  "settings.agents.pairOtherTitle": "Pair an agent on another computer",
+  "settings.agents.pairOtherTitle": "Pair an agent on another device",
   "settings.agents.pairOtherText":
-    "Paste this command in a terminal on the other computer. It must be on your tailnet. Issueyard then asks you here to approve the agent.",
+    "Paste this command in a terminal on the other device. It must be on your tailnet. Issueyard then asks you here to approve the agent.",
   "settings.agents.pairOtherWaiting": "Waiting for the agent…",
   "settings.agents.pairClient": "Agent to set up",
   "settings.agents.pairNoCode":
@@ -125,7 +126,7 @@ export const agentStrings = {
   "settings.agents.renewInRenown":
     "Approve the agent's key on the Renown page that opened. The renewal then finishes on its own.",
   "settings.agents.renewServer":
-    "Issueyard's own key on this computer has expired too. Approve it first on the Renown page that opened. The renewal then continues on its own.",
+    "Issueyard's own key on this device has expired too. Approve it first on the Renown page that opened. The renewal then continues on its own.",
   "settings.agents.renewedUntil": "Renewed. It can act for you until {when}.",
   "settings.agents.renewDone": "Done",
   "settings.agents.renewFailed": "The agent wasn't renewed",
@@ -142,8 +143,7 @@ export const agentStrings = {
     "Pair an agent once, then choose what it may do in each workspace.",
   "settings.myAgents.server": "Agents pair with {server}.",
   "settings.myAgents.copyServer": "Copy server address",
-  "settings.myAgents.noServer":
-    "No Switchboard to pair with. Connect to one first.",
+  "settings.myAgents.noServer": "No server to pair with. Connect to one first.",
   "settings.myAgents.loading": "Loading your agents",
   "settings.myAgents.empty": "No paired agents",
   "settings.myAgents.emptyHint":
@@ -152,18 +152,19 @@ export const agentStrings = {
     "{access, select, issues {Can edit} other {Can view}} {what} in {where}",
   "settings.myAgents.summary.issues": "issues",
   "settings.myAgents.summary.someProjects": "some projects",
-  "settings.myAgents.summary.workspaces": "{count} workspaces",
+  "settings.myAgents.summary.workspaces":
+    "{count, plural, one {# workspace} other {# workspaces}}",
   "settings.myAgents.summary.unknownWorkspace":
     "a workspace you can no longer open",
   "settings.myAgents.summary.github": "{access} · Posts to GitHub",
   "settings.myAgents.summary.different":
-    "Different access in {count} workspaces",
+    "Different access in {count, plural, one {# workspace} other {# workspaces}}",
   "settings.myAgents.workspace": "Workspace",
   "settings.myAgents.workspaces": "Workspaces",
   "settings.myAgents.selectAll": "Select all",
   "settings.myAgents.selectNone": "Select none",
   "settings.myAgents.noWorkspaces":
-    "You aren't a member of a workspace on this Switchboard.",
+    "You aren't a member of a workspace on this server.",
   "settings.myAgents.key": "Key …{fingerprint}",
   "settings.myAgents.keyExpires": "Key …{fingerprint} expires {when}",
   "settings.myAgents.keyEnded": "Key …{fingerprint} expired {when}",
@@ -183,7 +184,8 @@ export const agentStrings = {
   "settings.myAgents.revokeTitle": "Revoke {label}?",
   "settings.myAgents.revokeText":
     "It loses access to {where} right away. To use it again, you pair it again.",
-  "settings.myAgents.revokeText.all": "all {count} workspaces",
+  "settings.myAgents.revokeText.all":
+    "all {count, plural, one {# workspace} other {# workspaces}}",
   "settings.myAgents.revokedToast": "{label} is revoked.",
   "settings.myAgents.removing": "Removing…",
   "settings.myAgents.removeFailed": "The agent still has access",
@@ -198,11 +200,11 @@ export const agentStrings = {
   "settings.myAgents.loadFailed.text":
     "Try again. If it keeps failing, restart Issueyard.",
   "settings.myAgents.tailnet.unavailable":
-    "Tailscale isn't running on this computer, so other machines can't reach Issueyard.",
+    "Tailscale isn't running on this device, so other devices can't reach Issueyard.",
   "settings.myAgents.tailnet.stopped":
-    "Tailscale is stopped on this computer. Start it to let other machines reach Issueyard.",
+    "Tailscale is stopped on this device. Start it to let other devices reach Issueyard.",
   "settings.myAgents.tailnet.notServed":
-    "Tailscale Serve doesn't share Issueyard yet. Share {paths} of this app's Switchboard.",
+    "Tailscale Serve doesn't share Issueyard yet. Share {paths} of this app's server.",
   "agentRequest.title": "{label} wants to act for you",
   "agentRequest.device": "{device} · your Tailscale device · {os}",
   "agentRequest.grant": "{access} · {projects} · {github}",

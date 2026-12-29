@@ -124,7 +124,7 @@ describe("GitHub-linked issues", () => {
 
     user = await pickStatus("Done");
     await user.click(await screen.findByText(t("issue.github.dontAsk")));
-    await user.click(screen.getByText(t("issue.github.stateContinue")));
+    await user.click(screen.getByText(t("issue.github.stateClose")));
     await waitFor(() =>
       expect(harness.issue().state.global.statusId).toBe("iy-done"),
     );

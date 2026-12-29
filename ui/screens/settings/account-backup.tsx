@@ -40,7 +40,7 @@ import { plainSentence, rawError } from "../../lib/errors.js";
 import { localSwitchboardOrigin } from "../../lib/first-run.js";
 import { folderName, parentFolder, pathEnd } from "../../lib/short-names.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
-import { formatDateTime, t } from "../../strings/index.js";
+import { formatDateTime, t, type MessageKey } from "../../strings/index.js";
 import { backupOffered } from "./backup-offered.js";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./layout.js";
 
@@ -161,14 +161,27 @@ function backupFailure(last: Failed<BackupOutcome>) {
   };
 }
 
-/** Why the last restore failed. Only RESTORE_FAILED holds a raw error (restore.js). */
+const RESTORE_REFUSAL: Readonly<Record<string, MessageKey>> = {
+  BACKUP_NOT_FOUND: "settings.restore.refusal.notFound",
+  BACKUP_FORMAT_UNKNOWN: "settings.restore.refusal.formatUnknown",
+  BACKUP_INCOMPLETE: "settings.restore.refusal.incomplete",
+  BACKUP_TOO_NEW: "settings.restore.refusal.tooNew",
+  BACKUP_OTHER_OWNER: "settings.restore.refusal.otherOwner",
+  RESTORE_NO_SPACE: "settings.restore.refusal.noSpace",
+};
+
+function restoreRefusal(code: string): string | null {
+  const key = RESTORE_REFUSAL[code];
+  return key ? t(key) : null;
+}
+
+/** Why the last restore failed. Known refusal codes map to plain sentences; raw errors stay in details. */
 function restoreFailure(last: Failed<RestoreOutcome>) {
-  if (last.code !== "RESTORE_FAILED")
-    return {
-      text: t("settings.restore.failed.reason", { reason: last.reason }),
-    };
+  const mapped = restoreRefusal(last.code);
   return {
-    text: t("settings.restore.failed.other"),
+    text: mapped
+      ? t("settings.restore.failed.reason", { reason: mapped })
+      : t("settings.restore.failed.other"),
     details: [
       [t("failure.error"), last.reason],
       [t("settings.backup.folder"), last.source],
@@ -177,20 +190,37 @@ function restoreFailure(last: Failed<RestoreOutcome>) {
   };
 }
 
-/** Why the local Switchboard didn't take a request: its sentence, or no answer at all. */
+/** Why the local Switchboard didn't take a request: its plain sentence, or no answer at all. */
 function callFailure(
   call: Failed<BackupCall<unknown>>,
   kind: "backup" | "restore",
 ): DialogFailure {
-  if (call.message && call.code !== "UNREACHABLE")
-    return {
-      title: t(
-        kind === "backup"
-          ? "settings.backup.notRequested"
-          : "settings.restore.refused",
-      ),
-      text: call.message,
-    };
+  if (kind === "restore") {
+    const mapped = restoreRefusal(call.code);
+    if (mapped)
+      return {
+        title: t("settings.restore.refused"),
+        text: mapped,
+        details: call.message
+          ? [
+              [t("failure.error"), call.message],
+              [t("failure.time"), formatDateTime(new Date())],
+            ]
+          : undefined,
+      };
+  }
+  if (call.message && call.code !== "UNREACHABLE") {
+    const sentence = plainSentence(call.message);
+    if (sentence)
+      return {
+        title: t(
+          kind === "backup"
+            ? "settings.backup.notRequested"
+            : "settings.restore.refused",
+        ),
+        text: sentence,
+      };
+  }
   return {
     title: t(`settings.${kind}.notRequested`),
     text: t("settings.backup.noAnswer"),
@@ -422,7 +452,9 @@ function BackupList(props: {
                   />
                   {backup.refusal && (
                     <p className="text-xs text-destructive-text">
-                      {backup.refusal.reason}
+                      {restoreRefusal(backup.refusal.code) ??
+                        plainSentence(backup.refusal.reason) ??
+                        t("settings.restore.refused")}
                     </p>
                   )}
                 </div>
