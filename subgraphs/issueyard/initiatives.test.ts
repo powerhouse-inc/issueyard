@@ -460,6 +460,74 @@ describe("initiatives", () => {
     );
     expect(second.rows.map((row) => row.id)).toEqual(["m-c", "m-d"]);
   });
+
+  it("sorts NONE priority last in both ASC and DESC directions", async () => {
+    const { store, scope } = w;
+    const read = await scope(true);
+    const driveId = read.drives[0].driveId;
+    await store
+      .insertInto("initiatives")
+      .values([
+        {
+          id: "prio-urgent",
+          workspace_id: "w1",
+          drive_id: driveId,
+          title: "Urgent init",
+          status: "ACTIVE",
+          owner: null,
+          priority: "URGENT",
+          start_date: null,
+          target_date: null,
+          created_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+        {
+          id: "prio-low",
+          workspace_id: "w1",
+          drive_id: driveId,
+          title: "Low init",
+          status: "ACTIVE",
+          owner: null,
+          priority: "LOW",
+          start_date: null,
+          target_date: null,
+          created_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+        {
+          id: "prio-none",
+          workspace_id: "w1",
+          drive_id: driveId,
+          title: "None init",
+          status: "ACTIVE",
+          owner: null,
+          priority: "NONE",
+          start_date: null,
+          target_date: null,
+          created_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+      ])
+      .execute();
+    const ids = ["prio-urgent", "prio-low", "prio-none"];
+    const asc = await initiatives(
+      store,
+      read,
+      list(ids, { sort: "PRIORITY", direction: "ASC" }),
+      TODAY,
+    );
+    expect(asc.rows.map((r) => r.priority)).toEqual(["URGENT", "LOW", "NONE"]);
+    const desc = await initiatives(
+      store,
+      read,
+      list(ids, { sort: "PRIORITY", direction: "DESC" }),
+      TODAY,
+    );
+    expect(desc.rows.map((r) => r.priority)).toEqual(["LOW", "URGENT", "NONE"]);
+  });
 });
 
 describe("an issue whose initiative isn't there", () => {

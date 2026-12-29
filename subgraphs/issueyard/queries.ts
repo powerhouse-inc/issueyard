@@ -7,9 +7,7 @@
  */
 import {
   compileFilterSet,
-  liveCycleId,
   liveAgentId,
-  liveInitiativeId,
   excerpt,
   parseSearch,
   readFilterSet,
@@ -24,7 +22,11 @@ import {
   type RawBuilder,
   type SqlBool,
 } from "kysely";
-import { tsQuery, type DB } from "../../processors/issue-index/index.js";
+import {
+  fullTextAvailable,
+  tsQuery,
+  type DB,
+} from "../../processors/issue-index/index.js";
 import { serverToday } from "../../processors/shared/index.js";
 import { argsHash, decodeCursor, encodeCursor } from "./cursor.js";
 import { fail, invalid, limit, notFound } from "./errors.js";
@@ -201,6 +203,11 @@ function rowQuery(db: IndexReader, scope: Scope, now = new Date()) {
         .as("child_done_count"),
       eb
         .selectFrom("issue_relations")
+        .innerJoin("issues as related_issue", (join) =>
+          join.on(
+            sql<SqlBool>`related_issue.id = case when issue_relations.issue_id = issues.id then issue_relations.target_issue_id else issue_relations.issue_id end`,
+          ),
+        )
         .select(sql<number>`count(*)`.as("n"))
         .where((inner) =>
           inner.or([
@@ -212,6 +219,7 @@ function rowQuery(db: IndexReader, scope: Scope, now = new Date()) {
             ),
           ]),
         )
+        .where(readable(scope, "related_issue", "id"))
         .as("relation_count"),
       eb
         .exists(
@@ -225,9 +233,17 @@ function rowQuery(db: IndexReader, scope: Scope, now = new Date()) {
             .where("blocker.status_category", "not in", [
               "COMPLETED",
               "CANCELED",
-            ]),
+            ])
+            .where(readable(scope, "blocker", "id")),
         )
         .as("blocked"),
+      eb
+        .selectFrom("plans")
+        .select(sql<number>`count(*)`.as("n"))
+        .whereRef("plans.issue_id", "=", "issues.id")
+        .where("plans.status", "=", "ACTIVE")
+        .where("plans.review_status", "=", "READY")
+        .as("ready_plan_count"),
       eb
         .selectFrom("status_history")
         .select("status_history.entered_at")
@@ -284,7 +300,7 @@ function toRow(raw: RawRow): IssueRow {
     hasConflict: raw.has_conflict,
     prStates: json(raw.pr_states, []),
     planCount: raw.plan_count,
-    readyPlanCount: 0,
+    readyPlanCount: Number(raw.ready_plan_count ?? 0),
     openPlanCommentCount: raw.open_plan_comment_count,
     commentCount: raw.comment_count,
     createdAt: iso(raw.created_at),
@@ -388,7 +404,7 @@ function groupColumns(
   field: string,
   scope: "project" | "workspace",
   now: Date,
-  readableInitiatives?: Expression<SqlBool>,
+  cycleToday: string,
 ): GroupColumns {
   const statusPosition = sql<number>`row_status.position`;
   const statusName = sql<string>`lower(row_status.name)`;
@@ -430,20 +446,24 @@ function groupColumns(
         last: sql<number>`case when group_assignee.address is null and group_assignee.github_login is null then 1 else 0 end`,
         order: sql<string>`case when group_assignee.address is not null then '0' || coalesce(lower(coalesce(group_member.display_name, group_member.handle)), group_assignee.address) else '1' || coalesce(group_assignee.github_login, '') end`,
       };
-    case "AGENT":
     case "CYCLE":
-    case "INITIATIVE": {
-      const column =
-        field === "CYCLE"
-          ? liveCycleId()
-          : field === "INITIATIVE"
-            ? liveInitiativeId(readableInitiatives)
-            : liveAgentId(now);
-      const prefix = field.toLowerCase();
       return {
-        key: sql<string>`coalesce(${prefix} || ':' || ${column}, ${prefix} || ':none')`,
-        last: sql<number>`case when ${column} is null then 1 else 0 end`,
-        order: sql<string>`coalesce(${column}, '')`,
+        key: sql<string>`coalesce('cycle:' || group_cycle.id, 'cycle:none')`,
+        last: sql<number>`case when group_cycle.id is null then 1 else 0 end`,
+        order: sql<string>`case when group_cycle.id is null then '' when group_cycle.completed_at is null and group_cycle.start_date <= ${cycleToday} and group_cycle.end_date >= ${cycleToday} then '0:' || group_cycle.start_date || ':' || group_cycle.id when group_cycle.completed_at is null and group_cycle.start_date > ${cycleToday} then '1:' || group_cycle.start_date || ':' || group_cycle.id else '2:' || translate(coalesce(group_cycle.end_date, '0000-00-00'), '0123456789', '9876543210') || ':' || group_cycle.id end`,
+      };
+    case "INITIATIVE":
+      return {
+        key: sql<string>`coalesce('initiative:' || group_initiative.id, 'initiative:none')`,
+        last: sql<number>`case when group_initiative.id is null then 1 else 0 end`,
+        order: sql<string>`coalesce(lower(group_initiative.title) || ':' || group_initiative.id, '')`,
+      };
+    case "AGENT": {
+      const live = liveAgentId(now);
+      return {
+        key: sql<string>`coalesce('agent:' || ${live}, 'agent:none')`,
+        last: sql<number>`case when ${live} is null then 1 else 0 end`,
+        order: sql<string>`coalesce(lower(group_agent.label) || ':' || ${live}, ${live}, '')`,
       };
     }
     default:
@@ -475,10 +495,13 @@ function orderingValue(field: string): {
         sql`lpad(${CATEGORY_RANK}::text, 2, '0') || lpad(coalesce(row_status.position, 0)::text, 6, '0')`,
       );
     case "PRIORITY":
-      return { value: PRIORITY_RANK, empty: "0" };
+      return {
+        value: sql<number | null>`nullif(${PRIORITY_RANK}, 4)`,
+        empty: "0",
+      };
     case "ASSIGNEE":
       return text(
-        sql`coalesce(first_assignee.address, first_assignee.github_login)`,
+        sql`lower(coalesce(first_assignee_member.display_name, first_assignee_member.handle, first_assignee.address, first_assignee.github_login))`,
       );
     case "ESTIMATE":
       return { value: sql`issues.estimate`, empty: "0" };
@@ -500,6 +523,10 @@ type Prepared = {
   group: GroupColumns;
   subGroup: GroupColumns;
   needsAssigneeJoin: boolean;
+  needsCycleJoin: boolean;
+  needsInitiativeJoin: boolean;
+  needsAgentJoin: boolean;
+  needsFirstAssigneeMemberJoin: boolean;
 };
 
 /** Checks an `IssueQuery` against the limits of 18 and reads its filter sets. */
@@ -557,12 +584,14 @@ export async function prepare(
     sets,
     context: {
       scope: scopeKind,
+      workspaceId: scope.workspaceId,
       viewer: scope.viewer,
       viewerGithubLogins: logins.map((row) => row.github_login!),
       today: query.today,
       timeZone: query.timeZone,
       cycleToday,
       readableInitiatives,
+      readableIssues: (alias) => readable(scope, alias, "id"),
       now,
       features: {
         cycles: on("cycles"),
@@ -571,30 +600,72 @@ export async function prepare(
         subIssues: on("subIssues"),
       },
     },
-    group: groupColumns(group, scopeKind, now, readableInitiatives),
-    subGroup: groupColumns(subGroup, scopeKind, now, readableInitiatives),
+    group: groupColumns(group, scopeKind, now, cycleToday),
+    subGroup: groupColumns(subGroup, scopeKind, now, cycleToday),
     needsAssigneeJoin: group === "ASSIGNEE" || subGroup === "ASSIGNEE",
+    needsCycleJoin: group === "CYCLE" || subGroup === "CYCLE",
+    needsInitiativeJoin: group === "INITIATIVE" || subGroup === "INITIATIVE",
+    needsAgentJoin: group === "AGENT" || subGroup === "AGENT",
+    needsFirstAssigneeMemberJoin: query.ordering.field === "ASSIGNEE",
   };
 }
 
 function base(db: IndexReader, scope: Scope, prepared: Prepared) {
   const { query, sets, context } = prepared;
   const rows = rowQuery(db, scope, context.now);
-  let q = (prepared.needsAssigneeJoin
-    ? rows
-        .leftJoin(
-          "issue_assignees as group_assignee",
-          "group_assignee.issue_id",
-          "issues.id",
+  let q = rows as unknown as typeof rows;
+  if (prepared.needsAssigneeJoin) {
+    q = q
+      .leftJoin(
+        "issue_assignees as group_assignee",
+        "group_assignee.issue_id",
+        "issues.id",
+      )
+      .leftJoin("members as group_member", (join) =>
+        join
+          .onRef("group_member.workspace_id", "=", "projects.workspace_id")
+          .onRef("group_member.address", "=", "group_assignee.address"),
+      ) as unknown as typeof rows;
+  }
+  if (prepared.needsCycleJoin) {
+    q = q.leftJoin("cycles as group_cycle", (join) =>
+      join
+        .onRef("group_cycle.project_id", "=", "issues.project_id")
+        .onRef("group_cycle.id", "=", "issues.cycle_id"),
+    ) as unknown as typeof rows;
+  }
+  if (prepared.needsInitiativeJoin) {
+    q = q.leftJoin("initiatives as group_initiative", (join) =>
+      join
+        .onRef("group_initiative.id", "=", "issues.initiative_id")
+        .on(readable(scope, "group_initiative", "id")),
+    ) as unknown as typeof rows;
+  }
+  if (prepared.needsAgentJoin) {
+    q = q.leftJoin("agents as group_agent", (join) =>
+      join
+        .onRef("group_agent.workspace_id", "=", "projects.workspace_id")
+        .on(
+          sql<SqlBool>`group_agent.agent_id = ${liveAgentId(context.now ?? new Date())}`,
+        ),
+    ) as unknown as typeof rows;
+  }
+  if (prepared.needsFirstAssigneeMemberJoin) {
+    q = q.leftJoin("members as first_assignee_member", (join) =>
+      join
+        .onRef(
+          "first_assignee_member.workspace_id",
+          "=",
+          "projects.workspace_id",
         )
-        .leftJoin("members as group_member", (join) =>
-          join
-            .onRef("group_member.workspace_id", "=", "projects.workspace_id")
-            .onRef("group_member.address", "=", "group_assignee.address"),
-        )
-    : rows) as unknown as typeof rows;
+        .onRef("first_assignee_member.address", "=", "first_assignee.address"),
+    ) as unknown as typeof rows;
+  }
   if (query.projectId) q = q.where("issues.project_id", "=", query.projectId);
-  if (!query.includeArchived) q = q.where("issues.archived_at", "is", null);
+  if (!query.includeArchived) {
+    q = q.where("issues.archived_at", "is", null);
+    if (!query.projectId) q = q.where("projects.archived_at", "is", null);
+  }
   if (query.subIssues === "TOP_LEVEL")
     q = q.where("issues.parent_id", "is", null);
   for (const set of sets)
@@ -605,9 +676,59 @@ function base(db: IndexReader, scope: Scope, prepared: Prepared) {
         context,
       ),
     );
-  const ts = query.search ? tsQuery(query.search) : null;
-  if (query.search && ts)
-    q = q.where(sql<SqlBool>`issues.search @@ to_tsquery('simple', ${ts})`);
+  if (query.search?.trim()) {
+    if (fullTextAvailable()) {
+      const ts = tsQuery(query.search);
+      q = ts
+        ? q.where(sql<SqlBool>`issues.search @@ to_tsquery('simple', ${ts})`)
+        : q.where(sql<SqlBool>`false`);
+    } else {
+      const { required, excluded } = parseSearch(query.search);
+      if (required.length === 0) {
+        q = q.where(sql<SqlBool>`false`);
+      } else {
+        q = q.where((eb) => {
+          const matchesTerm = (term: string) => {
+            const p = like(term);
+            return eb.or([
+              eb("issues.key", "ilike", p),
+              eb("issues.title", "ilike", p),
+              eb.exists(
+                eb
+                  .selectFrom("issue_search_text")
+                  .select(eb.lit(1).as("one"))
+                  .whereRef("issue_search_text.issue_id", "=", "issues.id")
+                  .where((inner) =>
+                    inner.or([
+                      inner("issue_search_text.description", "ilike", p),
+                      inner("issue_search_text.comment_text", "ilike", p),
+                    ]),
+                  ),
+              ),
+              eb.exists(
+                eb
+                  .selectFrom("issue_labels")
+                  .innerJoin("labels", (join) =>
+                    join
+                      .onRef("labels.id", "=", "issue_labels.label_id")
+                      .onRef("labels.project_id", "=", "issues.project_id"),
+                  )
+                  .select(eb.lit(1).as("one"))
+                  .whereRef("issue_labels.issue_id", "=", "issues.id")
+                  .where("labels.name", "ilike", p),
+              ),
+            ]);
+          };
+          return eb.and([
+            ...required.map(matchesTerm),
+            ...excluded.map((term) =>
+              eb.not(eb.fn.coalesce(matchesTerm(term), eb.lit(false))),
+            ),
+          ]);
+        });
+      }
+    }
+  }
   if (query.dateWindow) {
     const { field, from, to } = query.dateWindow;
     if (field === "DUE")
@@ -1118,13 +1239,17 @@ export async function searchIssues(
   const rank = sql<number>`ts_rank_cd('{0.1, 0.2, 0.4, 1.0}', issues.search, ${query})`;
   let hits = db
     .selectFrom("issues")
+    .innerJoin("projects", "projects.id", "issues.project_id")
+    .where("projects.workspace_id", "=", scope.workspaceId)
     .where(readable(scope, "issues", "id"))
     .where(sql<SqlBool>`issues.search @@ ${query}`)
     .select(["issues.id", rank.as("rank")]);
   if (args.projectId)
     hits = hits.where("issues.project_id", "=", args.projectId);
-  if (!args.includeArchived)
+  if (!args.includeArchived) {
     hits = hits.where("issues.archived_at", "is", null);
+    if (!args.projectId) hits = hits.where("projects.archived_at", "is", null);
+  }
   const ranked = await hits
     .orderBy(
       sql`case when upper(issues.key) = ${args.text.trim().toUpperCase()} then 0 else 1 end`,
@@ -1247,7 +1372,10 @@ async function degradedSearch(db: IndexReader, scope: Scope, args: SearchArgs) {
       "issue_search_text.comment_text as search_comments",
     ]);
   if (args.projectId) q = q.where("issues.project_id", "=", args.projectId);
-  if (!args.includeArchived) q = q.where("issues.archived_at", "is", null);
+  if (!args.includeArchived) {
+    q = q.where("issues.archived_at", "is", null);
+    if (!args.projectId) q = q.where("projects.archived_at", "is", null);
+  }
   const rows = await q
     .orderBy(
       sql`case when upper(issues.key) = ${args.text.trim().toUpperCase()} then 0 else 1 end`,

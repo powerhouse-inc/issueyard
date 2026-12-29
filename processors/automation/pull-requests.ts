@@ -49,6 +49,8 @@ export type PrProject = {
   prMergedStatusId: string | null;
   /** 05 "Sub-issues": the parent's close moves its open children. */
   closeChildrenWhenParentCloses: boolean;
+  /** 05 "Sub-issues": completing all children completes the parent. */
+  completeParentWhenChildrenDone?: boolean;
 };
 
 export type PrDeps = {

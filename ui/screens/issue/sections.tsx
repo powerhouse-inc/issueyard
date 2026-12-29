@@ -361,12 +361,13 @@ export function relationsOf(scope: IssueScope): ShownRelation[] {
   return out;
 }
 
-/** The open issues blocking this one (05: blocked while a blocker is outside COMPLETED and CANCELED). */
+/** The open, unarchived issues blocking this one (05: blocked while an unarchived blocker is outside COMPLETED and CANCELED). */
 export function blockersOf(scope: IssueScope) {
   return relationsOf(scope)
     .filter(
       (r) =>
         r.choice === "blockedBy" &&
+        r.other.state.global.archivedAt == null &&
         !isClosed(statusOf(scope, r.other)?.category ?? "UNSTARTED"),
     )
     .map((r) => r.other);

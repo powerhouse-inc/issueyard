@@ -2,6 +2,7 @@
 // index runs (`compileFilterSet`) and the client matcher (`matchFilterSet`).
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { createTestRelationalDb } from "@powerhousedao/shared/processors/testing";
+import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { matchFilterSet, type MatchRow } from "./match.js";
 import type { FilterCondition, FilterSet } from "./schema.js";
@@ -14,6 +15,7 @@ const WORKSPACE: FilterContext = {
   scope: "workspace",
   viewer: ALICE,
   viewerGithubLogins: ["alice-gh"],
+  viewerAgentIds: ["agent-1"],
   today: "2026-12-02",
   timeZone: "UTC",
   cycleToday: "2026-12-02",
@@ -140,6 +142,7 @@ const ROWS: MatchRow[] = [
     dueDate: "2026-11-01",
     completedDay: "2026-12-01",
     planCount: 1,
+    planReviewStatuses: ["READY"],
     title: "Old LOGIN bug",
   },
   {
@@ -457,6 +460,43 @@ const CASES: Case[] = [
     name: "created before a day",
     set: all(c("created", "before", ["2026-12-01"])),
   },
+  {
+    name: "agent is mine",
+    set: all(c("agent", "is", ["mine"])),
+    expected: ["t2"],
+  },
+  {
+    name: "agent is_not mine",
+    set: all(c("agent", "is_not", ["mine"])),
+    expected: ["t1", "t3", "t4", "t5"],
+  },
+  {
+    name: "agent is mine with no viewer session",
+    set: all(c("agent", "is", ["mine"])),
+    context: { ...WORKSPACE, viewer: "", viewerAgentIds: [] },
+    expected: [],
+  },
+  {
+    name: "agent is mine for viewer with no matching active agent",
+    set: all(c("agent", "is", ["mine"])),
+    context: { ...WORKSPACE, viewer: BOB, viewerAgentIds: ["agent-bob"] },
+    expected: [],
+  },
+  {
+    name: "plan is READY",
+    set: all(c("plan", "is", ["READY"])),
+    expected: ["t4"],
+  },
+  {
+    name: "plan is_not READY",
+    set: all(c("plan", "is_not", ["READY"])),
+    expected: ["t1", "t2", "t3", "t5"],
+  },
+  {
+    name: "plan is DRAFT ignores archived plans",
+    set: all(c("plan", "is", ["DRAFT"])),
+    expected: [],
+  },
 ];
 
 let db: IRelationalDb<FilterDB>;
@@ -520,6 +560,60 @@ beforeAll(async () => {
     .addColumn("issue_id", "text")
     .addColumn("category", "text")
     .addColumn("entered_at", "timestamptz")
+    .execute();
+  await schema
+    .createTable("agents")
+    .addColumn("workspace_id", "text")
+    .addColumn("agent_id", "text")
+    .addColumn("on_behalf_of", "text")
+    .addColumn("revoked_at", "timestamptz")
+    .execute();
+  await schema
+    .createTable("plans")
+    .addColumn("id", "text")
+    .addColumn("issue_id", "text")
+    .addColumn("status", "text")
+    .addColumn("review_status", "text")
+    .execute();
+  await db
+    .insertInto("agents")
+    .values([
+      {
+        workspace_id: "w1",
+        agent_id: "agent-1",
+        on_behalf_of: ALICE,
+        revoked_at: null,
+      },
+      {
+        workspace_id: "w1",
+        agent_id: "agent-revoked",
+        on_behalf_of: ALICE,
+        revoked_at: new Date("2026-11-01T00:00:00Z"),
+      },
+      {
+        workspace_id: "w1",
+        agent_id: "agent-bob",
+        on_behalf_of: BOB,
+        revoked_at: null,
+      },
+    ])
+    .execute();
+  await db
+    .insertInto("plans")
+    .values([
+      {
+        id: "pl-ready",
+        issue_id: "t4",
+        status: "ACTIVE",
+        review_status: "READY",
+      },
+      {
+        id: "pl-arch",
+        issue_id: "t1",
+        status: "ARCHIVED",
+        review_status: "DRAFT",
+      },
+    ])
     .execute();
 
   await db
@@ -674,4 +768,46 @@ describe("filter parity", () => {
       if (entry.expected) expect(sqlIds).toEqual(entry.expected);
     },
   );
+
+  it("initiative is status:ACTIVE respects readableInitiatives", async () => {
+    const restrictedContext: FilterContext = {
+      ...WORKSPACE,
+      readableInitiatives: sql`initiatives.id != 'i1'`,
+    };
+    const sqlIds = (
+      await db
+        .selectFrom("issues")
+        .select("issues.id")
+        .where((eb) =>
+          compileFilterSet(
+            eb,
+            all(c("initiative", "is", ["status:ACTIVE"])),
+            restrictedContext,
+          ),
+        )
+        .execute()
+    ).map((row) => row.id);
+    expect(sqlIds).toEqual([]);
+  });
+
+  it("blocked filter respects readableIssues", async () => {
+    const restrictedContext: FilterContext = {
+      ...WORKSPACE,
+      readableIssues: (alias) => sql`${sql.ref(`${alias}.id`)} != 't3'`,
+    };
+    const sqlIds = (
+      await db
+        .selectFrom("issues")
+        .select("issues.id")
+        .where((eb) =>
+          compileFilterSet(
+            eb,
+            all(c("blocked", "is", [true])),
+            restrictedContext,
+          ),
+        )
+        .execute()
+    ).map((row) => row.id);
+    expect(sqlIds).toEqual([]);
+  });
 });

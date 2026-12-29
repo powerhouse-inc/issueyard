@@ -66,6 +66,7 @@ function documentsOf(read: DocumentReader, source: DocumentSource): Documents {
           prOpenedStatusId?: string | null;
           prMergedStatusId?: string | null;
           closeChildrenWhenParentCloses?: boolean;
+          completeParentWhenChildrenDone?: boolean;
         };
       }>(projectId);
       if (!state?.statuses) return undefined;
@@ -76,10 +77,20 @@ function documentsOf(read: DocumentReader, source: DocumentSource): Documents {
         prMergedStatusId: state.automation?.prMergedStatusId ?? null,
         closeChildrenWhenParentCloses:
           state.automation?.closeChildrenWhenParentCloses ?? false,
+        completeParentWhenChildrenDone:
+          state.automation?.completeParentWhenChildrenDone ?? false,
       };
     },
     async statusOf(issueId) {
       return (await global<{ statusId?: string }>(issueId))?.statusId;
+    },
+    async issue(issueId) {
+      return global<{
+        projectId?: string;
+        statusId?: string;
+        archivedAt?: string | null;
+        github?: unknown;
+      }>(issueId);
     },
     async parentOf(issueId) {
       return (await global<{ parentId?: string | null }>(issueId))?.parentId;
@@ -109,7 +120,9 @@ function documentsOf(read: DocumentReader, source: DocumentSource): Documents {
       const last = operations
         .filter(
           (operation) =>
-            operation.action.type === "SET_PARENT" &&
+            (operation.action.type === "SET_PARENT" ||
+              operation.action.type === "INIT_ISSUE" ||
+              operation.action.type === "MOVE_TO_PROJECT") &&
             applied({ operation } as never),
         )
         .at(-1);

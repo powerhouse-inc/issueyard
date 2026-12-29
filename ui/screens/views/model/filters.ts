@@ -205,6 +205,13 @@ export function matchContext(
         ? [m.githubLogin]
         : [],
     ),
+    viewerAgentIds: data.viewer
+      ? data.agents
+          .filter(
+            (a) => a.onBehalfOf.toLowerCase() === data.viewer!.toLowerCase(),
+          )
+          .map((a) => a.id)
+      : [],
     ...viewerClock(now),
     cycleToday,
     features,
@@ -270,6 +277,10 @@ function matchRow(row: IssueRow, context: MatchContext): MatchRow {
       ...(row.githubNumber != null
         ? [{ kind: "GITHUB_ISSUE", state: null }]
         : []),
+    ],
+    planReviewStatuses: [
+      ...(row.readyPlanCount > 0 ? ["READY"] : []),
+      ...(row.planCount > row.readyPlanCount ? ["DRAFT"] : []),
     ],
     estimate: row.estimate ?? null,
     startDate: row.startDate ?? null,

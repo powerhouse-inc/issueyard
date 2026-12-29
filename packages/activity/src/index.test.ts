@@ -287,4 +287,88 @@ describe("the activity of agent sessions (05 Agent sessions)", () => {
     expect(agentLine(cleared, "Alice")).toBe("Alice cleared an agent session");
     expect(agentLine(entry("ADD_LABEL", { labelId: "l" }), label)).toBeNull();
   });
+
+  it("emits pull_request_merged and pull_request_closed on UPDATE_LINK_SNAPSHOT matched by id", () => {
+    const before: IssueFields = {
+      ...issue(null),
+      links: [
+        {
+          id: "link-oid-1",
+          key: "github.com/acme/api#30",
+          kind: "PULL_REQUEST",
+          state: "open",
+        },
+      ],
+    };
+    const mergedAfter: IssueFields = {
+      ...issue(null),
+      links: [
+        {
+          id: "link-oid-1",
+          key: "github.com/acme/api#30",
+          kind: "PULL_REQUEST",
+          state: "merged",
+        },
+      ],
+    };
+    expect(
+      activityFor(
+        {
+          type: "UPDATE_LINK_SNAPSHOT",
+          input: {
+            id: "link-oid-1",
+            state: "merged",
+            mergedIntoDefaultBranch: true,
+          },
+          signerAddress: "0xa",
+        },
+        before,
+        mergedAfter,
+      ),
+    ).toEqual({
+      type: "pull_request_merged",
+      family: "LINKS",
+      summary: { key: "github.com/acme/api#30", state: "merged" },
+    });
+
+    const closedAfter: IssueFields = {
+      ...issue(null),
+      links: [
+        {
+          id: "link-oid-1",
+          key: "github.com/acme/api#30",
+          kind: "PULL_REQUEST",
+          state: "closed",
+        },
+      ],
+    };
+    expect(
+      activityFor(
+        {
+          type: "UPDATE_LINK_SNAPSHOT",
+          input: { id: "link-oid-1", state: "closed" },
+          signerAddress: "0xa",
+        },
+        before,
+        closedAfter,
+      ),
+    ).toEqual({
+      type: "pull_request_closed",
+      family: "LINKS",
+      summary: { key: "github.com/acme/api#30", state: "closed" },
+    });
+
+    // Already merged: no duplicate entry
+    expect(
+      activityFor(
+        {
+          type: "UPDATE_LINK_SNAPSHOT",
+          input: { id: "link-oid-1", state: "merged" },
+          signerAddress: "0xa",
+        },
+        mergedAfter,
+        mergedAfter,
+      ),
+    ).toBeNull();
+  });
 });

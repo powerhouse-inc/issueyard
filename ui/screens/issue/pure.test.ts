@@ -5,6 +5,7 @@ import { copyText } from "../views/actions/copy.js";
 import { signed, issue } from "../testing/documents.js";
 import { agentPrompt } from "./copy-text.js";
 import { linkText } from "./link-input.js";
+import { blockersOf } from "./sections.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
 
 describe("copy agent prompt", () => {
@@ -168,5 +169,50 @@ describe("a link row", () => {
     ],
   ])("reads %j as %j", (link, text) => {
     expect(linkText(link)).toEqual(text);
+  });
+});
+
+describe("blockersOf", () => {
+  it("ignores archived open blockers and keeps unarchived open blockers", () => {
+    const target = issue({ id: "t-target" });
+    const openBlocker = issue({ id: "t-open" });
+    openBlocker.state.global.relations = [
+      {
+        id: "r1",
+        kind: "BLOCKS",
+        targetIssueId: "t-target",
+        createdAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+    const archivedBlocker = issue({ id: "t-archived" });
+    archivedBlocker.state.global.archivedAt = "2026-12-01T00:00:00.000Z";
+    archivedBlocker.state.global.relations = [
+      {
+        id: "r2",
+        kind: "BLOCKS",
+        targetIssueId: "t-target",
+        createdAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+    const scope = {
+      issue: target,
+      issues: [target, openBlocker, archivedBlocker],
+      projects: [
+        {
+          header: { id: target.state.global.projectId },
+          state: {
+            global: {
+              statuses: [
+                {
+                  id: target.state.global.statusId,
+                  category: "UNSTARTED",
+                },
+              ],
+            },
+          },
+        },
+      ],
+    } as unknown as Parameters<typeof blockersOf>[0];
+    expect(blockersOf(scope).map((doc) => doc.header.id)).toEqual(["t-open"]);
   });
 });

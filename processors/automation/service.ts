@@ -128,6 +128,16 @@ export type Documents = {
   projectIdOfIssue?(issueId: string): Promise<string | undefined>;
   /** An issue's status, from its document. */
   statusOf?(issueId: string): Promise<string | undefined>;
+  /** An issue's project, status, archive state and GitHub link, from its document. */
+  issue?(issueId: string): Promise<
+    | {
+        projectId?: string;
+        statusId?: string;
+        archivedAt?: string | null;
+        github?: unknown;
+      }
+    | undefined
+  >;
   /** Whether the agent field held an agent just before the operation at `index`. */
   agentWasSet(issueId: string, index: number): Promise<boolean>;
   /** The issue's latest applied SET_PARENT, from its operations. */
@@ -178,6 +188,24 @@ export type PushQueueHook = (
   issueId: string,
   options: { hold?: string[] },
 ) => Promise<void>;
+
+/** Status category order for forward-only automation moves. */
+const CATEGORY_RANK: Record<string, number> = {
+  BACKLOG: 0,
+  UNSTARTED: 1,
+  STARTED: 2,
+  COMPLETED: 3,
+};
+
+function statusRank(
+  statuses: readonly { id: string; category?: string }[],
+  status: { id: string; category?: string },
+): number {
+  return (
+    (CATEGORY_RANK[status.category ?? ""] ?? -1) * 1_000 +
+    statuses.indexOf(status)
+  );
+}
 
 /** The operations that can set an issue's parent. */
 const PARENT_SETTERS = new Set(["INIT_ISSUE", "SET_PARENT", "MOVE_TO_PROJECT"]);
@@ -448,15 +476,99 @@ export class AutomationService {
         statusId: state.statusId,
         sortKey: state.sortKey ?? "",
       });
-    if (type === "SET_STATUS" && state.statusId)
+    if (type === "SET_STATUS" && state.statusId) {
       await this.closeChildren(entry, state.projectId, state.statusId);
+      if (state.parentId)
+        await this.completeParent(
+          entry,
+          state.projectId,
+          state.statusId,
+          state.parentId,
+        );
+    }
     if (PARENT_SETTERS.has(type) && state.parentId !== undefined)
       await this.recordParent(issueId, state.parentId);
     if (type === "SET_AGENT") await this.agentStarted(entry, state);
-    if (type === "SET_PARENT" && state.parentId) {
-      await this.breakLoop(issueId, state.parentId);
+    if (PARENT_SETTERS.has(type) && state.parentId) {
+      if (type === "SET_PARENT") await this.breakLoop(issueId, state.parentId);
       await this.limitDepth(issueId, state.parentId);
     }
+  }
+
+  /**
+   * `completeParentWhenChildrenDone` (05 "Sub-issues"): when a child enters
+   * COMPLETED or CANCELED, and every child of its parent is COMPLETED or
+   * CANCELED with at least one COMPLETED, the parent moves to the project's
+   * default COMPLETED status with reason CHILDREN_DONE. An archived, already
+   * closed, or GitHub-tracked parent stays as it is, and so does one of
+   * another project: the child's author wrote that id.
+   */
+  private async completeParent(
+    entry: OperationWithContext,
+    projectId: string,
+    statusId: string,
+    parentId: string,
+  ) {
+    if (inputOf<{ reason?: string }>(entry)?.reason === "PARENT_CLOSED") return;
+    const project = await this.documents.prProject?.(projectId);
+    if (!project?.completeParentWhenChildrenDone) return;
+    const closed = (category: string | undefined) =>
+      category === "COMPLETED" || category === "CANCELED";
+    const childStatus = project.statuses.find((item) => item.id === statusId);
+    if (!childStatus || !closed(childStatus.category)) return;
+    const target =
+      project.statuses.find(
+        (item) => item.category === "COMPLETED" && item.isDefault,
+      ) ?? project.statuses.find((item) => item.category === "COMPLETED");
+    if (!target) return;
+    const parent = await this.documents.issue?.(parentId);
+    if (
+      !parent?.statusId ||
+      parent.projectId !== projectId ||
+      parent.archivedAt != null ||
+      parent.github != null
+    )
+      return;
+    const parentCategory = project.statuses.find(
+      (item) => item.id === parent.statusId,
+    )?.category;
+    if (closed(parentCategory)) return;
+    const issueId = entry.context.documentId;
+    const childIds = new Set([
+      issueId,
+      ...(await this.index.childrenOf(parentId))
+        .filter((child) => child.project_id === projectId)
+        .map((child) => child.id),
+    ]);
+    let hasCompleted = false;
+    for (const childId of childIds) {
+      const childStatusId =
+        childId === issueId
+          ? statusId
+          : await this.documents.statusOf?.(childId);
+      const category = project.statuses.find(
+        (item) => item.id === childStatusId,
+      )?.category;
+      if (category === "COMPLETED") hasCompleted = true;
+      else if (category !== "CANCELED") return;
+    }
+    if (!hasCompleted) return;
+    if (!(await this.claim(`complete-parent:${entry.operation.id}`))) return;
+    const keys = (await this.index.issuesInStatus(projectId, target.id))
+      .map((row) => row.sort_key)
+      .sort();
+    await this.send(
+      parentId,
+      [
+        Issue.actions.setStatus({
+          statusId: target.id,
+          sortKey: generateKeyBetween(keys.at(-1) ?? null, null),
+          reason: "CHILDREN_DONE",
+          at: this.clock.now().toISOString(),
+        }),
+      ],
+      entry,
+    );
   }
 
   /**
@@ -492,6 +604,7 @@ export class AutomationService {
         (item) => item.category === status.category && item.isDefault,
       ) ?? status;
     for (const child of await this.index.childrenOf(issueId)) {
+      if (child.project_id !== projectId) continue;
       const current = await this.documents.statusOf?.(child.id);
       const category = project.statuses.find(
         (item) => item.id === current,
@@ -536,11 +649,22 @@ export class AutomationService {
     const project = await this.documents.project(state.projectId);
     const target = project?.agentStartedStatusId;
     if (!project || !target || target === state.statusId) return;
-    const category = project.statuses.find(
+    const currentStatus = project.statuses.find(
       (status) => status.id === state.statusId,
-    )?.category;
-    if (category !== "BACKLOG" && category !== "UNSTARTED") return;
-    if (!project.statuses.some((status) => status.id === target)) return;
+    );
+    const category = currentStatus?.category;
+    if (!currentStatus || (category !== "BACKLOG" && category !== "UNSTARTED"))
+      return;
+    const targetStatus = project.statuses.find(
+      (status) => status.id === target,
+    );
+    if (!targetStatus) return;
+    if (
+      targetStatus.category !== undefined &&
+      statusRank(project.statuses, targetStatus) <=
+        statusRank(project.statuses, currentStatus)
+    )
+      return;
     if (!(await this.claim(`agent-started:${entry.operation.id}`))) return;
     const first = (await this.index.issuesInStatus(state.projectId, target))
       .map((row) => row.sort_key)

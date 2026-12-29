@@ -157,7 +157,9 @@ function sortKey(
 ): number | string | null {
   switch (sort) {
     case "PRIORITY":
-      return PRIORITY_RANK[row.priority] ?? PRIORITY_RANK.NONE;
+      return row.priority === "NONE"
+        ? null
+        : (PRIORITY_RANK[row.priority] ?? null);
     case "TARGET":
       return row.targetDate;
     case "PROGRESS":

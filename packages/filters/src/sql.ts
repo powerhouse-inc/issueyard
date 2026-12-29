@@ -66,14 +66,30 @@ export interface FilterDB {
     target_issue_id: string;
   };
   status_history: { issue_id: string; category: string; entered_at: Date };
+  agents: {
+    workspace_id: string;
+    agent_id: string;
+    on_behalf_of: string;
+    revoked_at: Date | null;
+  };
+  plans: {
+    id: string;
+    issue_id: string;
+    status: string;
+    review_status: string;
+  };
 }
 
 export type FilterContext = {
   scope: "project" | "workspace";
+  /** The workspace the issues are read in: an agent keeps one id in every workspace it works in. */
+  workspaceId?: string;
   /** The viewer's address, lowercase. */
   viewer: string;
   /** The viewer's mapped GitHub logins, for `me` on assignees. */
   viewerGithubLogins: readonly string[];
+  /** The viewer's active (non-revoked) agent ids, for `mine` in `matchFilterSet`. */
+  viewerAgentIds?: readonly string[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   timeZone: string;
@@ -89,6 +105,12 @@ export type FilterContext = {
    * it every indexed initiative counts as readable.
    */
   readableInitiatives?: Expression<SqlBool>;
+  /**
+   * Which issues the viewer reads, given the table alias of an `issues` join
+   * (e.g. `blocker` for the `blocked` filter). Without it every indexed issue
+   * counts as readable.
+   */
+  readableIssues?: (alias: string) => Expression<SqlBool>;
   /**
    * When the query runs. With it, an agent with no report in the 30
    * minutes before counts as none (05 "Agent sessions"); the matcher's
@@ -214,14 +236,17 @@ function cycleInState(eb: EB, state: string, today: string): Bool {
   return eb.lit(false);
 }
 
-function initiativeInState(eb: EB, state: string): Bool {
-  return eb.exists(
-    eb
-      .selectFrom("initiatives")
-      .select(eb.lit(1).as("one"))
-      .whereRef("initiatives.id", "=", "issues.initiative_id")
-      .where("initiatives.status", "=", state),
-  );
+function initiativeInState(
+  eb: EB,
+  state: string,
+  readable?: Expression<SqlBool>,
+): Bool {
+  const query = eb
+    .selectFrom("initiatives")
+    .select(eb.lit(1).as("one"))
+    .whereRef("initiatives.id", "=", "issues.initiative_id")
+    .where("initiatives.status", "=", state);
+  return eb.exists(readable ? query.where(readable) : query);
 }
 
 function condition(eb: EB, c: FilterCondition, context: FilterContext): Bool {
@@ -266,7 +291,7 @@ function condition(eb: EB, c: FilterCondition, context: FilterContext): Bool {
         parts.push(
           c.field === "cycle"
             ? cycleInState(eb, state, context.cycleToday)
-            : initiativeInState(eb, state),
+            : initiativeInState(eb, state, context.readableInitiatives),
         );
       }
       return setOp(eb, c.op, parts.length === 0 ? eb.lit(false) : eb.or(parts));
@@ -337,10 +362,26 @@ function condition(eb: EB, c: FilterCondition, context: FilterContext): Bool {
       return setOp(eb, c.op, parts.length ? eb.or(parts) : eb.lit(false));
     }
     case "agent": {
-      // `mine` needs the agents table of M4; until then it matches no issue.
       const ids = values.filter((v) => v !== "mine");
       const agent = context.now ? liveAgentId(context.now) : t("agent_id");
-      return setOp(eb, c.op, scalarIs(eb, agent, ids));
+      const parts: Bool[] = [];
+      if (ids.length > 0) parts.push(scalarIs(eb, agent, ids));
+      if (values.includes("mine") && context.viewer) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom("agents")
+              .select(eb.lit(1).as("one"))
+              .where(sql<SqlBool>`agents.agent_id = ${agent}`)
+              .where("agents.on_behalf_of", "=", context.viewer)
+              .where("agents.revoked_at", "is", null)
+              .$if(context.workspaceId !== undefined, (q) =>
+                q.where("agents.workspace_id", "=", context.workspaceId!),
+              ),
+          ),
+        );
+      }
+      return setOp(eb, c.op, parts.length > 0 ? eb.or(parts) : eb.lit(false));
     }
     case "creator": {
       const parts: Bool[] = [];
@@ -408,13 +449,24 @@ function condition(eb: EB, c: FilterCondition, context: FilterContext): Bool {
       return setOp(eb, c.op, match);
     }
     case "plan": {
-      // Plans arrive with M4: until then every issue has none.
-      const none = values.includes("none");
-      return setOp(
-        eb,
-        c.op,
-        none ? eb(t("plan_count"), "=", 0) : eb.lit(false),
+      const reviewStatuses = values.filter(
+        (v): v is string => typeof v === "string" && v !== "none",
       );
+      const parts: Bool[] = [];
+      if (values.includes("none")) parts.push(eb(t("plan_count"), "=", 0));
+      if (reviewStatuses.length > 0) {
+        parts.push(
+          eb.exists(
+            eb
+              .selectFrom("plans")
+              .select(eb.lit(1).as("one"))
+              .whereRef("plans.issue_id", "=", "issues.id")
+              .where("plans.status", "=", "ACTIVE")
+              .where("plans.review_status", "in", reviewStatuses),
+          ),
+        );
+      }
+      return setOp(eb, c.op, parts.length > 0 ? eb.or(parts) : eb.lit(false));
     }
     case "blocked":
     case "syncConflict": {
@@ -437,7 +489,10 @@ function condition(eb: EB, c: FilterCondition, context: FilterContext): Bool {
                 .where("blocker.status_category", "not in", [
                   "COMPLETED",
                   "CANCELED",
-                ]),
+                ])
+                .$if(Boolean(context.readableIssues), (q) =>
+                  q.where(context.readableIssues!("blocker")),
+                ),
             );
       return wanted ? match : eb.not(match);
     }

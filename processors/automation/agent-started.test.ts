@@ -52,7 +52,10 @@ const row = (overrides: Partial<AgentSessionRow> = {}): AgentSessionRow => ({
   ...overrides,
 });
 
-async function setup(agentWasSet = false) {
+async function setup(
+  agentWasSet = false,
+  agentStartedStatusId: string | null = "doing",
+) {
   const sent: { documentId: string; type: string; input: unknown }[] = [];
   db ??= createTestRelationalDb();
   const store = await db.createNamespace<AutomationDB>("Automation");
@@ -90,12 +93,13 @@ async function setup(agentWasSet = false) {
       project: () =>
         Promise.resolve({
           statuses: [
+            { id: "backlog", category: "BACKLOG" },
             { id: "todo", category: "UNSTARTED" },
             { id: "doing", category: "STARTED" },
           ],
           deletedStatuses: [],
           autoArchive: { completedDays: 28, canceledDays: 7 },
-          agentStartedStatusId: "doing",
+          agentStartedStatusId,
         }),
       parentOf: () => Promise.resolve(undefined),
       lastParentChange: () => Promise.resolve(undefined),
@@ -250,6 +254,17 @@ describe("the agent-started move on Issue v2", () => {
       ),
     ]);
     expect(moves(again.sent)).toEqual([]);
+  });
+
+  it("does not move an UNSTARTED issue backwards to a BACKLOG agentStartedStatusId", async () => {
+    const { service, sent } = await setup(false, "backlog");
+    await service.onOperations([
+      setAgent(
+        { id: "row-1", agentId: "agent-1", sessionId: "s1", at: AT },
+        { statusId: "todo", agents: [row()] },
+      ),
+    ]);
+    expect(moves(sent)).toEqual([]);
   });
 });
 

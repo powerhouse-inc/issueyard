@@ -1306,14 +1306,31 @@ export async function deleteWorkspaceDocument(
   context: AdminContext,
   args: { workspaceId: string; documentId: string },
 ) {
-  const { role } = await requireRole(context, args.workspaceId, "GUEST");
+  const { role, state: workspace } = await requireRole(
+    context,
+    args.workspaceId,
+    "GUEST",
+  );
   const driveId = await driveOf(context, args.workspaceId);
   const document = await context.clients.read
     .get(args.documentId)
     .catch(() => undefined);
   if (!document) return notFound("document");
   const parent = await driveOf(context, args.documentId).catch(() => undefined);
-  if (parent !== driveId) return notFound("document");
+  if (!parent) return notFound("document");
+  if (parent !== driveId) {
+    const restricted = workspace.projects.find(
+      (entry) => entry.restricted && entry.driveId === parent,
+    );
+    if (!restricted) return notFound("document");
+    const canReadRestricted =
+      RANK[role] >= RANK.ADMIN ||
+      (restricted.rosterId != null &&
+        (
+          await rosterAddresses(context, restricted.rosterId, workspace)
+        ).includes(context.caller));
+    if (!canReadRestricted) return notFound("document");
+  }
   const type = document.header.documentType;
   if (!DELETABLE.has(type))
     fail(
@@ -1333,6 +1350,7 @@ export async function deleteWorkspaceDocument(
         createdBy?: { address?: string | null };
         private?: boolean;
         ownerAddress?: string | null;
+        plans?: { planId?: string }[];
       };
     }
   ).global;
@@ -1352,9 +1370,53 @@ export async function deleteWorkspaceDocument(
     if (String(global.ownerAddress ?? "").toLowerCase() !== context.caller)
       forbidden("OWNER");
   } else if (RANK[role] < RANK.MEMBER) forbidden("MEMBER");
+  const plans =
+    type === "issueyard/issue"
+      ? await plansOfIssue(context, args.documentId, parent, global.plans ?? [])
+      : [];
   noteBehind([args.documentId], { address: context.caller });
-  await removeDocument(context, driveId, args.documentId);
+  await removeDocument(context, parent, args.documentId);
+  for (const planId of plans) {
+    noteBehind([planId], { address: context.caller });
+    await removeDocument(context, parent, planId);
+  }
   return true;
+}
+
+/**
+ * The plans that go with a deleted issue. The issue's own list and the index
+ * only suggest them: a member can write any id into an issue, and the server
+ * deletes with its own rights, so each must be a plan of this issue in the
+ * issue's drive.
+ */
+async function plansOfIssue(
+  context: AdminContext,
+  issueId: string,
+  driveId: string,
+  listed: readonly { planId?: string }[],
+) {
+  const indexed = await context.index
+    .selectFrom("plans")
+    .select("id")
+    .where("issue_id", "=", issueId)
+    .execute();
+  const suggested = new Set([
+    ...indexed.map((row) => row.id),
+    ...listed.flatMap((entry) => entry.planId ?? []),
+  ]);
+  const plans: string[] = [];
+  for (const id of suggested) {
+    const plan = await context.clients.read.get(id).catch(() => undefined);
+    if (plan?.header.documentType !== "issueyard/plan") continue;
+    const { global } = plan.state as unknown as {
+      global: { issueId?: string | null };
+    };
+    if (global.issueId !== issueId) continue;
+    if ((await driveOf(context, id).catch(() => undefined)) !== driveId)
+      continue;
+    plans.push(id);
+  }
+  return plans;
 }
 
 /**

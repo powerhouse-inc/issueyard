@@ -42,6 +42,8 @@ export type MatchRow = {
   hasConflict: boolean;
   links: readonly { kind: string; state: string | null }[];
   planCount: number;
+  /** Review statuses of the issue's active plans (e.g. `DRAFT`, `READY`). */
+  planReviewStatuses?: readonly string[];
   /** From the last index row: another open, unarchived issue blocks it. */
   blocked: boolean;
   estimate: number | null;
@@ -153,7 +155,13 @@ function conditionMatches(
       const ids = values.filter(
         (v) => typeof v !== "string" || !v.startsWith("status:"),
       );
-      const state = isCycle ? row.cycleState : row.initiativeStatus;
+      const state = isCycle
+        ? row.cycleKnown === false
+          ? null
+          : row.cycleState
+        : row.initiativeKnown === false
+          ? null
+          : row.initiativeStatus;
       const byState = values.some(
         (v) =>
           typeof v === "string" &&
@@ -206,14 +214,15 @@ function conditionMatches(
         (values.includes(null) && row.assignees.length === 0);
       return setOp(c.op, match);
     }
-    case "agent":
-      return setOp(
-        c.op,
-        scalarIs(
-          row.agentId,
-          values.filter((v) => v !== "mine"),
-        ),
-      );
+    case "agent": {
+      const ids = values.filter((v) => v !== "mine");
+      const mine =
+        values.includes("mine") &&
+        Boolean(context.viewer) &&
+        row.agentId !== null &&
+        (context.viewerAgentIds ?? []).includes(row.agentId);
+      return setOp(c.op, scalarIs(row.agentId, ids) || mine);
+    }
     case "creator": {
       const match = values.some((value) => {
         if (value === "me") return row.createdBy === context.viewer;
@@ -253,8 +262,18 @@ function conditionMatches(
             values.includes(l.state),
         ),
       );
-    case "plan":
-      return setOp(c.op, values.includes("none") && row.planCount === 0);
+    case "plan": {
+      const reviewStatuses = values.filter(
+        (v): v is string => typeof v === "string" && v !== "none",
+      );
+      const match =
+        (values.includes("none") && row.planCount === 0) ||
+        (reviewStatuses.length > 0 &&
+          (row.planReviewStatuses ?? []).some((status) =>
+            reviewStatuses.includes(status),
+          ));
+      return setOp(c.op, match);
+    }
     case "blocked":
       return values[0] === true ? row.blocked : !row.blocked;
     case "syncConflict":

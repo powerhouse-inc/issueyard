@@ -117,7 +117,22 @@ async function setup() {
   /** A SET_PARENT that reached the operations before the documents show it. */
   const logOnly = (id: string, parentId: string | null, at: string) =>
     changes.set(id, { id: `${id}@${at}`, timestampUtcMs: at, parentId });
-  return { service, sent, setParent, logOnly };
+  /** An INIT_ISSUE with parentId set offline. */
+  const initWithParent = (id: string, parentId: string, at: string) => {
+    parents.set(id, parentId);
+    changes.set(id, { id: `${id}@${at}`, timestampUtcMs: at, parentId });
+    return fixture({
+      documentId: id,
+      documentType: "issueyard/issue",
+      type: "INIT_ISSUE",
+      input: { parentId },
+      at,
+      signer: { address: ALICE, appKey: ALICE_KEY },
+      state: { projectId: "p1", parentId },
+      scopes: { header: { revision: { auth: 10 } } },
+    });
+  };
+  return { service, sent, setParent, initWithParent, logOnly };
 }
 
 const cleared = (
@@ -157,6 +172,14 @@ describe("a chain deeper than 8 levels", () => {
       setParent("s1", "r4", "2026-03-01T10:00:00.000Z"),
     ]);
     expect(sent).toEqual([]);
+  });
+
+  it("clears the parent when an offline INIT_ISSUE creates a depth-9 child", async () => {
+    const { service, sent, setParent, initWithParent } = await setup();
+    const laptop = setParent("s1", "r4", "2026-03-01T10:00:00.000Z");
+    const createdChild = initWithParent("y", "s4", "2026-03-01T10:05:00.000Z");
+    await service.onOperations([laptop, createdChild]);
+    expect(cleared(sent)).toEqual([["y", "SET_PARENT", null, "DEPTH"]]);
   });
 });
 

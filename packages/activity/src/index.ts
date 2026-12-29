@@ -41,7 +41,12 @@ export type IssueFields = {
   cycleId: string | null;
   initiativeId: string | null;
   parentId: string | null;
-  links?: readonly { key: string; kind: string; state?: string | null }[];
+  links?: readonly {
+    id?: string;
+    key: string;
+    kind: string;
+    state?: string | null;
+  }[];
   attachments?: readonly { id: string; name: string }[];
   /** For the fields an `APPLY_REMOTE` changed (08 "Activity entries"). */
   descriptionRevision?: number;
@@ -199,10 +204,18 @@ export function activityFor(
     }
     case "UPDATE_LINK_SNAPSHOT": {
       const key = text(input.key);
+      const id = text(input.id);
       const link = after.links?.find(
-        (entry) => entry.key === key || entry.key === input.id,
+        (entry) =>
+          (id !== "" && entry.id === id) ||
+          (key !== "" && entry.key === key) ||
+          (id !== "" && entry.key === id),
       );
-      const previous = before?.links?.find((entry) => entry.key === link?.key);
+      const previous = before?.links?.find(
+        (entry) =>
+          (link?.id !== undefined && entry.id === link.id) ||
+          entry.key === link?.key,
+      );
       const state = link?.state ?? null;
       if (
         link?.kind !== "PULL_REQUEST" ||

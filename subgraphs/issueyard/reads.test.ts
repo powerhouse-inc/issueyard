@@ -717,4 +717,441 @@ describe("index reads", () => {
       ),
     ).toBe("RATE_LIMITED");
   });
+
+  it("hides archived projects' issues in workspace views and search unless includeArchived is true", async () => {
+    const { store, docs, index, scope } = await seeded(2);
+    await index.onOperations([
+      docs.initIssue("t-ops", "p2", { title: "Archived project task" }),
+      docs.assignNumber("t-ops", 1),
+      docs.projectOp("p2", "ARCHIVE_PROJECT", (s) => {
+        s.archivedAt = "2026-06-01T00:00:00.000Z";
+      }),
+    ]);
+    const wsList = await reads.listIssues(
+      store,
+      scope,
+      query({ projectId: null, includeArchived: false }),
+      { first: 50 },
+    );
+    expect(wsList.rows.map((r) => r.id)).not.toContain("t-ops");
+    const wsListWithArchived = await reads.listIssues(
+      store,
+      scope,
+      query({ projectId: null, includeArchived: true }),
+      { first: 50 },
+    );
+    expect(wsListWithArchived.rows.map((r) => r.id)).toContain("t-ops");
+
+    const ftHits = await reads.searchIssues(store, scope, {
+      text: "Archived project task",
+      includeArchived: false,
+      first: 10,
+    });
+    expect(ftHits.map((h) => h.row.id)).not.toContain("t-ops");
+
+    const degradedHits = await reads.searchIssues(
+      store,
+      scope,
+      {
+        text: "Archived project task",
+        includeArchived: false,
+        first: 10,
+      },
+      "degraded",
+    );
+    expect(degradedHits.map((h) => h.row.id)).not.toContain("t-ops");
+  });
+
+  it("hides unreadable restricted blockers from blocked filter, IssueRow.blocked, and IssueRow.relationCount", async () => {
+    const { store, docs, index, scope } = await seeded(1);
+    const wsDrive = scope.drives[0].driveId;
+    await index.onOperations([
+      docs.initProject("p-sec", "SEC"),
+      docs.initIssue("t-sec", "p-sec", { title: "Secret blocker" }),
+      docs.assignNumber("t-sec", 1),
+      docs.issueOp("t-sec", "ADD_RELATION", (s) => {
+        s.relations.push({
+          id: "rel-sec",
+          kind: "BLOCKS",
+          targetIssueId: "t1",
+          createdAt: "2026-06-01T00:00:00.000Z",
+        });
+      }),
+    ]);
+    await store
+      .updateTable("projects")
+      .set({ drive_id: "d-restricted" })
+      .where("id", "=", "p-sec")
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ drive_id: "d-restricted" })
+      .where("id", "=", "t-sec")
+      .execute();
+    const publicOnly = await reads.scopeOf(store, "w1", ALICE, (driveId) =>
+      Promise.resolve(
+        driveId === wsDrive
+          ? { kind: "all" as const }
+          : { kind: "none" as const },
+      ),
+    );
+    const list = await reads.listIssues(
+      store,
+      publicOnly,
+      query({ projectId: "p1" }),
+      { first: 10 },
+    );
+    expect(list.rows[0]).toMatchObject({
+      id: "t1",
+      blocked: false,
+      relationCount: 0,
+    });
+    const blockedOnly = await reads.listIssues(
+      store,
+      publicOnly,
+      query({
+        projectId: "p1",
+        filters: [
+          {
+            version: 1,
+            match: "all",
+            conditions: [
+              { id: "b1", field: "blocked", op: "is", values: [true] },
+            ],
+          },
+        ],
+      }),
+      { first: 10 },
+    );
+    expect(blockedOnly.rows).toEqual([]);
+  });
+
+  it("keeps NONE priority last in both ASC and DESC ordering", async () => {
+    const { store, docs, index, scope } = await seeded(3);
+    await index.onOperations([
+      docs.issueOp("t1", "SET_PRIORITY", (s) => (s.priority = "URGENT")),
+      docs.issueOp("t2", "SET_PRIORITY", (s) => (s.priority = "LOW")),
+      docs.issueOp("t3", "SET_PRIORITY", (s) => (s.priority = "NONE")),
+    ]);
+    const asc = await reads.listIssues(
+      store,
+      scope,
+      query({ ordering: { field: "PRIORITY", direction: "ASC" } }),
+      { first: 10 },
+    );
+    expect(asc.rows.map((r) => r.priority)).toEqual(["URGENT", "LOW", "NONE"]);
+    const desc = await reads.listIssues(
+      store,
+      scope,
+      query({ ordering: { field: "PRIORITY", direction: "DESC" } }),
+      { first: 10 },
+    );
+    expect(desc.rows.map((r) => r.priority)).toEqual(["LOW", "URGENT", "NONE"]);
+  });
+
+  it("counts active READY plans in IssueRow.readyPlanCount", async () => {
+    const { store, scope } = await seeded(1);
+    await store
+      .insertInto("plans")
+      .values([
+        {
+          id: "pl-1",
+          drive_id: "d",
+          issue_id: "t1",
+          number: 1,
+          title: "Ready plan",
+          review_status: "READY",
+          status: "ACTIVE",
+          revision: 1,
+          open_comment_count: 0,
+          updated_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+        {
+          id: "pl-2",
+          drive_id: "d",
+          issue_id: "t1",
+          number: 2,
+          title: "Draft plan",
+          review_status: "DRAFT",
+          status: "ACTIVE",
+          revision: 1,
+          open_comment_count: 0,
+          updated_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+        {
+          id: "pl-3",
+          drive_id: "d",
+          issue_id: "t1",
+          number: 3,
+          title: "Archived ready plan",
+          review_status: "READY",
+          status: "ARCHIVED",
+          revision: 1,
+          open_comment_count: 0,
+          updated_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+      ])
+      .execute();
+    const list = await reads.listIssues(store, scope, query(), { first: 10 });
+    expect(list.rows[0].readyPlanCount).toBe(1);
+  });
+
+  it("orders CYCLE, INITIATIVE, and AGENT groups by state/name and ASSIGNEE sort by display name", async () => {
+    const { store, scope } = await seeded(3);
+    const wsDrive = scope.drives[0].driveId;
+    // Cycles: a-completed (past), b-upcoming (future), z-active (spans today)
+    await store
+      .insertInto("cycles")
+      .values([
+        {
+          project_id: "p1",
+          id: "a-completed",
+          drive_id: wsDrive,
+          name: "Old",
+          start_date: "2020-05-01",
+          end_date: "2020-05-14",
+          completed_at: new Date("2020-05-14T00:00:00Z"),
+        },
+        {
+          project_id: "p1",
+          id: "b-upcoming",
+          drive_id: wsDrive,
+          name: "Next",
+          start_date: "2099-01-01",
+          end_date: "2099-01-14",
+          completed_at: null,
+        },
+        {
+          project_id: "p1",
+          id: "z-active",
+          drive_id: wsDrive,
+          name: "Current",
+          start_date: "2020-01-01",
+          end_date: "2098-12-31",
+          completed_at: null,
+        },
+      ])
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ cycle_id: "a-completed" })
+      .where("id", "=", "t1")
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ cycle_id: "z-active" })
+      .where("id", "=", "t2")
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ cycle_id: "b-upcoming" })
+      .where("id", "=", "t3")
+      .execute();
+
+    // Initiatives: id "z-init" titled "Alpha", id "a-init" titled "Zeta"
+    await store
+      .insertInto("initiatives")
+      .values([
+        {
+          id: "z-init",
+          workspace_id: "w1",
+          drive_id: wsDrive,
+          title: "Alpha",
+          status: "ACTIVE",
+          owner: null,
+          priority: "NONE",
+          start_date: null,
+          target_date: null,
+          created_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+        {
+          id: "a-init",
+          workspace_id: "w1",
+          drive_id: wsDrive,
+          title: "Zeta",
+          status: "ACTIVE",
+          owner: null,
+          priority: "NONE",
+          start_date: null,
+          target_date: null,
+          created_at: new Date(),
+          head_operation_index: 1,
+          filled_head: null,
+        },
+      ])
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ initiative_id: "a-init" })
+      .where("id", "=", "t1")
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ initiative_id: "z-init" })
+      .where("id", "=", "t2")
+      .execute();
+
+    // Agents: id "z-agent" label "AlphaBot", id "a-agent" label "ZetaBot"
+    const now = new Date();
+    await store
+      .insertInto("agents")
+      .values([
+        // The same agent, paired with another workspace too: one row per issue all the same.
+        {
+          agent_id: "z-agent",
+          workspace_id: "w-elsewhere",
+          drive_id: "d-elsewhere",
+          label: "ElsewhereBot",
+          app_key: "k1",
+          on_behalf_of: ALICE,
+          access: "READ_WRITE",
+          revoked_at: null,
+        },
+        {
+          agent_id: "z-agent",
+          workspace_id: "w1",
+          drive_id: wsDrive,
+          label: "AlphaBot",
+          app_key: "k1",
+          on_behalf_of: ALICE,
+          access: "READ_WRITE",
+          revoked_at: null,
+        },
+        {
+          agent_id: "a-agent",
+          workspace_id: "w1",
+          drive_id: wsDrive,
+          label: "ZetaBot",
+          app_key: "k2",
+          on_behalf_of: ALICE,
+          access: "READ_WRITE",
+          revoked_at: null,
+        },
+      ])
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ agent_id: "a-agent", agent_updated_at: now })
+      .where("id", "=", "t1")
+      .execute();
+    await store
+      .updateTable("issues")
+      .set({ agent_id: "z-agent", agent_updated_at: now })
+      .where("id", "=", "t2")
+      .execute();
+
+    // Members: 0x00...01 named "Zara", 0xff...ff named "Aaron"
+    await store
+      .insertInto("members")
+      .values([
+        {
+          workspace_id: "w1",
+          drive_id: scope.drives[0].driveId,
+          address: "0x0000000000000000000000000000000000000001",
+          handle: "zara",
+          display_name: "Zara",
+          avatar_url: null,
+          github_login: null,
+        },
+        {
+          workspace_id: "w1",
+          drive_id: scope.drives[0].driveId,
+          address: "0xffffffffffffffffffffffffffffffffffffffff",
+          handle: "aaron",
+          display_name: "Aaron",
+          avatar_url: null,
+          github_login: null,
+        },
+      ])
+      .execute();
+    await store
+      .insertInto("issue_assignees")
+      .values([
+        {
+          issue_id: "t1",
+          drive_id: wsDrive,
+          position: 0,
+          address: "0x0000000000000000000000000000000000000001",
+          github_login: null,
+        },
+        {
+          issue_id: "t2",
+          drive_id: wsDrive,
+          position: 0,
+          address: "0xffffffffffffffffffffffffffffffffffffffff",
+          github_login: null,
+        },
+      ])
+      .execute();
+
+    const cycleGroups = await reads.issueGroups(
+      store,
+      scope,
+      query({ group: "CYCLE" }),
+      10,
+    );
+    expect(cycleGroups.map((g) => g.key)).toEqual([
+      "cycle:z-active",
+      "cycle:b-upcoming",
+      "cycle:a-completed",
+    ]);
+
+    const initGroups = await reads.issueGroups(
+      store,
+      scope,
+      query({ group: "INITIATIVE" }),
+      10,
+    );
+    expect(initGroups.map((g) => g.key)).toEqual([
+      "initiative:z-init",
+      "initiative:a-init",
+      "initiative:none",
+    ]);
+
+    const agentGroups = await reads.issueGroups(
+      store,
+      scope,
+      query({ group: "AGENT" }),
+      10,
+    );
+    expect(agentGroups.map((g) => g.key)).toEqual([
+      "agent:z-agent",
+      "agent:a-agent",
+      "agent:none",
+    ]);
+
+    const byAssignee = await reads.listIssues(
+      store,
+      scope,
+      query({ ordering: { field: "ASSIGNEE", direction: "ASC" } }),
+      { first: 10 },
+    );
+    expect(byAssignee.rows.map((r) => r.id)).toEqual(["t2", "t1", "t3"]);
+  });
+
+  it("returns empty results for punctuation-only toolbar search in listIssues and issueGroups", async () => {
+    const { store, scope } = await seeded(2);
+    const list = await reads.listIssues(
+      store,
+      scope,
+      query({ search: "!!!" }),
+      { first: 10 },
+    );
+    expect(list.rows).toEqual([]);
+    const groups = await reads.issueGroups(
+      store,
+      scope,
+      query({ group: "STATUS", search: "---" }),
+      10,
+    );
+    expect(groups).toEqual([]);
+  });
 });

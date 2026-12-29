@@ -184,7 +184,7 @@ describe("automation", () => {
     ]);
   });
 
-  it("removes relations to a deleted issue and clears its children's parent", async () => {
+  it("removes relations to a deleted issue, clears its children's parent", async () => {
     const { sent, service } = setup({
       relationsTo: () =>
         Promise.resolve([{ issue_id: "t2", id: "r1", project_id: "p1" }]),
@@ -209,5 +209,211 @@ describe("automation", () => {
       ["t2", "REMOVE_RELATION", "r1"],
       ["t3", "SET_PARENT", null],
     ]);
+  });
+
+  describe("completeParentWhenChildrenDone", () => {
+    const statuses = [
+      { id: "todo", category: "UNSTARTED", isDefault: true },
+      { id: "doing", category: "STARTED", isDefault: true },
+      { id: "done", category: "COMPLETED", isDefault: true },
+      { id: "canceled", category: "CANCELED", isDefault: true },
+    ];
+    const prProject = (overrides = {}) => ({
+      statuses,
+      deletedStatuses: [],
+      prOpenedStatusId: null,
+      prMergedStatusId: null,
+      closeChildrenWhenParentCloses: false,
+      completeParentWhenChildrenDone: true,
+      ...overrides,
+    });
+    const setStatusOp = (
+      documentId: string,
+      statusId: string,
+      parentId: string | null,
+      reason?: string,
+    ) =>
+      fixture({
+        documentId,
+        documentType: "issueyard/issue",
+        type: "SET_STATUS",
+        input: { statusId, ...(reason ? { reason } : {}) },
+        signer: { address: ALICE, appKey: ALICE_KEY },
+        state: { projectId: "p1", statusId, parentId },
+        scopes: { header: { revision: { auth: 10 } } },
+      });
+
+    it("completes the parent with CHILDREN_DONE when all children are completed or canceled and at least one is completed", async () => {
+      const issues: Record<
+        string,
+        { statusId: string; archivedAt?: string | null; github?: unknown }
+      > = {
+        parent: { statusId: "doing" },
+        c1: { statusId: "done" },
+        c2: { statusId: "canceled" },
+      };
+      const { sent, service } = setup(
+        {
+          childrenOf: (id) =>
+            Promise.resolve(
+              id === "parent"
+                ? [
+                    { id: "c1", project_id: "p1" },
+                    { id: "c2", project_id: "p1" },
+                  ]
+                : [],
+            ),
+        },
+        BOT_KEY,
+        {
+          prProject: () => Promise.resolve(prProject()),
+          issue: (id) =>
+            Promise.resolve(issues[id] && { projectId: "p1", ...issues[id] }),
+          statusOf: (id) => Promise.resolve(issues[id]?.statusId),
+        },
+      );
+      const automation = await service();
+      const op = setStatusOp("c2", "canceled", "parent");
+      await automation.onOperations([op, op]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({
+        documentId: "parent",
+        type: "SET_STATUS",
+        input: { statusId: "done", reason: "CHILDREN_DONE" },
+      });
+    });
+
+    it("does not complete the parent when all children are canceled, an open child remains, or parent is archived/closed/GitHub-tracked", async () => {
+      const issues: Record<
+        string,
+        { statusId: string; archivedAt?: string | null; github?: unknown }
+      > = {
+        pAllCanceled: { statusId: "doing" },
+        cOnlyCanceled: { statusId: "canceled" },
+        pOpenChild: { statusId: "doing" },
+        cDone: { statusId: "done" },
+        cOpen: { statusId: "todo" },
+        pArchived: { statusId: "doing", archivedAt: "2026-01-01T00:00:00Z" },
+        pClosed: { statusId: "done" },
+        pGithub: { statusId: "doing", github: { number: 1 } },
+      };
+      const children: Record<string, string[]> = {
+        pAllCanceled: ["cOnlyCanceled"],
+        pOpenChild: ["cDone", "cOpen"],
+        pArchived: ["cDone"],
+        pClosed: ["cDone"],
+        pGithub: ["cDone"],
+      };
+      const { sent, service } = setup(
+        {
+          childrenOf: (id) =>
+            Promise.resolve(
+              (children[id] ?? []).map((cid) => ({
+                id: cid,
+                project_id: "p1",
+              })),
+            ),
+        },
+        BOT_KEY,
+        {
+          prProject: () => Promise.resolve(prProject()),
+          issue: (id) =>
+            Promise.resolve(issues[id] && { projectId: "p1", ...issues[id] }),
+          statusOf: (id) => Promise.resolve(issues[id]?.statusId),
+        },
+      );
+      const automation = await service();
+      await automation.onOperations([
+        setStatusOp("cOnlyCanceled", "canceled", "pAllCanceled"),
+        setStatusOp("cDone", "done", "pOpenChild"),
+        setStatusOp("cDone", "done", "pArchived"),
+        setStatusOp("cDone", "done", "pClosed"),
+        setStatusOp("cDone", "done", "pGithub"),
+        setStatusOp("cDone", "todo", "pClosed"), // reopening a child doesn't reopen parent
+      ]);
+      expect(sent).toEqual([]);
+    });
+
+    it("leaves an issue of another project alone, whichever side wrote its id", async () => {
+      const issues: Record<string, { projectId: string; statusId: string }> = {
+        foreignParent: { projectId: "p2", statusId: "doing" },
+        parent: { projectId: "p1", statusId: "doing" },
+        mine: { projectId: "p1", statusId: "done" },
+        foreignChild: { projectId: "p2", statusId: "todo" },
+      };
+      const { sent, service } = setup(
+        {
+          childrenOf: (id) =>
+            Promise.resolve(
+              id === "parent"
+                ? [
+                    { id: "mine", project_id: "p1" },
+                    { id: "foreignChild", project_id: "p2" },
+                  ]
+                : [],
+            ),
+        },
+        BOT_KEY,
+        {
+          prProject: () =>
+            Promise.resolve(prProject({ closeChildrenWhenParentCloses: true })),
+          issue: (id) => Promise.resolve(issues[id]),
+          statusOf: (id) => Promise.resolve(issues[id]?.statusId),
+        },
+      );
+      const automation = await service();
+      await automation.onOperations([
+        setStatusOp("mine", "done", "foreignParent"),
+        setStatusOp("mine", "done", "parent"),
+        setStatusOp("parent", "done", null),
+      ]);
+      expect(sent.map((s) => [s.documentId, s.input.reason])).toEqual([
+        ["parent", "CHILDREN_DONE"],
+      ]);
+    });
+
+    it("cascades to depth 2 parent and does not fight closeChildrenWhenParentCloses", async () => {
+      const issues: Record<string, { statusId: string }> = {
+        gp: { statusId: "doing" },
+        parent: { statusId: "doing" },
+        child: { statusId: "done" },
+      };
+      const { sent, service } = setup(
+        {
+          childrenOf: (id) =>
+            Promise.resolve(
+              id === "gp"
+                ? [{ id: "parent", project_id: "p1" }]
+                : id === "parent"
+                  ? [{ id: "child", project_id: "p1" }]
+                  : [],
+            ),
+        },
+        BOT_KEY,
+        {
+          prProject: () =>
+            Promise.resolve(prProject({ closeChildrenWhenParentCloses: true })),
+          issue: (id) =>
+            Promise.resolve(issues[id] && { projectId: "p1", ...issues[id] }),
+          statusOf: (id) => Promise.resolve(issues[id]?.statusId),
+        },
+      );
+      const automation = await service();
+      await automation.onOperations([setStatusOp("child", "done", "parent")]);
+      expect(
+        sent.map((s) => [s.documentId, s.input.statusId, s.input.reason]),
+      ).toEqual([["parent", "done", "CHILDREN_DONE"]]);
+      // Simulate the reactor applying parent's SET_STATUS: gp completes, child is not touched again
+      issues.parent.statusId = "done";
+      await automation.onOperations([
+        setStatusOp("parent", "done", "gp", "CHILDREN_DONE"),
+      ]);
+      expect(
+        sent.map((s) => [s.documentId, s.input.statusId, s.input.reason]),
+      ).toEqual([
+        ["parent", "done", "CHILDREN_DONE"],
+        ["gp", "done", "CHILDREN_DONE"],
+      ]);
+    });
   });
 });

@@ -523,7 +523,68 @@ describe("cycles reads", () => {
     ).toStrictEqual([
       [ALICE, 2, 1],
       ["bob", 1, 1],
-      [null, 2, 0],
+      [null, 1, 0],
+    ]);
+  });
+
+  it("excludes CANCELED issues from cycleAssignees totals and points to match cycle scope", async () => {
+    const {
+      cycles: add,
+      docs,
+      index,
+      store,
+      scope,
+      issue,
+      setCycle,
+      setStatus,
+    } = await seeded();
+    await add({ id: "c1", name: "S1", start: "2026-12-01", end: "2026-12-14" });
+    await issue("done-1", day("2026-11-30"));
+    await issue("canceled-1", day("2026-11-30"));
+    await setCycle("done-1", "c1", day("2026-12-01"));
+    await setCycle("canceled-1", "c1", day("2026-12-01"));
+    await setStatus("done-1", "done", day("2026-12-03"));
+    await setStatus("canceled-1", "canceled", day("2026-12-03"));
+    await index.onOperations([
+      docs.issueOp(
+        "done-1",
+        "SET_ASSIGNEES",
+        (s) => (s.assignees = [{ address: ALICE }]),
+        { at: day("2026-12-02") },
+      ),
+      docs.issueOp("done-1", "SET_ESTIMATE", (s) => (s.estimate = 3), {
+        at: day("2026-12-02"),
+      }),
+      docs.issueOp(
+        "canceled-1",
+        "SET_ASSIGNEES",
+        (s) => (s.assignees = [{ address: ALICE }]),
+        { at: day("2026-12-02") },
+      ),
+      docs.issueOp("canceled-1", "SET_ESTIMATE", (s) => (s.estimate = 5), {
+        at: day("2026-12-02"),
+      }),
+    ]);
+    const detail = await cycles.cycle(
+      store,
+      scope,
+      { projectId: "p1", id: "c1" },
+      "2026-12-09",
+    );
+    const assignees = await cycles.cycleAssignees(store, scope, {
+      projectId: "p1",
+      cycleId: "c1",
+    });
+    expect(detail?.count.scope).toBe(1);
+    expect(detail?.points.scope).toBe(3);
+    expect(assignees).toStrictEqual([
+      {
+        assignee: { address: ALICE, githubLogin: null },
+        total: 1,
+        completed: 1,
+        points: 3,
+        completedPoints: 3,
+      },
     ]);
   });
 });

@@ -382,7 +382,7 @@ export async function cycleAssignees(
   await readableProject(db, scope, args.projectId);
   const issues = (
     await issuesIn(db, scope, args.projectId, [args.cycleId])
-  ).filter(counted);
+  ).filter((issue) => counted(issue) && issue.status_category !== "CANCELED");
   const assignees = issues.length
     ? await db
         .selectFrom("issue_assignees")
