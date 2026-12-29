@@ -30,7 +30,9 @@ test(
     await expect(page).toHaveURL(new RegExp(`[?&]issue=${key}`));
     await expect(palette).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+k");
-    await palette.getByRole("option", { name: t("palette.cmd.table") }).click();
+    await palette
+      .getByRole("option", { name: t("views.layout.table") })
+      .click();
     await expect(page.getByTestId("issue-table")).toBeVisible();
   },
 );

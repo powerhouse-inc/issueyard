@@ -25,8 +25,10 @@ import { planPathSegment, planRef } from "../screens/plan/model.js";
 import { keyOf } from "../screens/issue/scope.js";
 import { ancestorsOf } from "../screens/issue/tree.js";
 import { savedViewOf } from "../screens/views/model/view-state.js";
-import { t } from "../strings/index.js";
+import { useAllDashboards } from "../screens/dashboards/documents.js";
+import { t, type MessageKey } from "../strings/index.js";
 import { Crumbs, type BreadcrumbSource, type Segment } from "./breadcrumb.js";
+import { useInitiativeNames } from "./sidebar-favorites.js";
 
 type Params = Record<string, string>;
 
@@ -129,6 +131,106 @@ export const MyIssuesCrumbs: BreadcrumbSource = () => {
           href: `${paths.workspace(data.slug)}/my`,
         },
       ]}
+    />
+  );
+};
+
+type Named = {
+  page: MessageKey;
+  path: string;
+  name: (id: string) => string | undefined;
+};
+
+/**
+ * `Dashboards › Sprint`, `Project › Cycles › Cycle 12`, `Initiatives ›
+ * Title`: a page of the workspace or of a project, and the item open on it.
+ */
+function PageCrumbs(props: { of: Named; projectKey?: string; id?: string }) {
+  const data = useOptionalWorkspace();
+  const { of, id } = props;
+  const project =
+    data && props.projectKey
+      ? projectByKey(data.projects, props.projectKey)
+      : undefined;
+  if (!data || (props.projectKey && !project)) return null;
+  const home = project
+    ? paths.project(data.slug, project.state.global.key)
+    : paths.workspace(data.slug);
+  const name = id && of.name(id);
+  return (
+    <Crumbs
+      segments={[
+        ...(project ? [projectSegment(data.slug, project)] : []),
+        { id: of.path, text: t(of.page), href: `${home}/${of.path}` },
+        ...(id && name
+          ? [
+              {
+                id,
+                text: name,
+                href: `${home}/${of.path}/${encodeURIComponent(id)}`,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+}
+
+export const DashboardsCrumbs: BreadcrumbSource = ({
+  params,
+}: {
+  params: Params;
+}) => {
+  const dashboards = useAllDashboards();
+  return (
+    <PageCrumbs
+      of={{
+        page: "screen.dashboards",
+        path: "dashboards",
+        name: (id) => dashboards.find((d) => d.id === id)?.name,
+      }}
+      projectKey={params.projectKey}
+      id={params.dashboardId}
+    />
+  );
+};
+
+export const InitiativesCrumbs: BreadcrumbSource = ({
+  params,
+}: {
+  params: Params;
+}) => {
+  const names = useInitiativeNames();
+  return (
+    <PageCrumbs
+      of={{
+        page: "screen.initiatives",
+        path: "initiatives",
+        name: (id) => names.get(id),
+      }}
+      projectKey={params.projectKey}
+      id={params.initiativeId}
+    />
+  );
+};
+
+export const CyclesCrumbs: BreadcrumbSource = ({
+  params,
+}: {
+  params: Params;
+}) => {
+  const data = useOptionalWorkspace();
+  const project = data && projectByKey(data.projects, params.projectKey);
+  return (
+    <PageCrumbs
+      of={{
+        page: "screen.cycles",
+        path: "cycles",
+        name: (id) =>
+          project?.state.global.cycles.find((cycle) => cycle.id === id)?.name,
+      }}
+      projectKey={params.projectKey}
+      id={params.cycleId}
     />
   );
 };

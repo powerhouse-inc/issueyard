@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CyclesCrumbs } from "../../../../../shell/route-crumbs.js";
 import {
   CycleDetailRoute,
   parseCycleSearch,
@@ -8,6 +9,7 @@ import { ProjectScope } from "../../../../../lib/workspace-context.js";
 export const Route = createFileRoute(
   "/_app/$workspace/$projectKey/cycles/$cycleId",
 )({
+  staticData: { breadcrumb: CyclesCrumbs },
   validateSearch: parseCycleSearch,
   component: CycleScreen,
 });

@@ -4,7 +4,9 @@ import { defaultFilter } from "cmdk";
 import { useTheme } from "@powerhousedao/reactor-browser";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  CalendarDays,
   FolderKanban,
+  GanttChart,
   LayoutGrid,
   ListTodo,
   Monitor,
@@ -43,6 +45,7 @@ import {
   type ActionPage,
 } from "./palette-issues.js";
 import { ShortcutsDialog } from "./shortcuts-dialog.js";
+import { useCreateProject } from "../screens/project/create-project-host.js";
 import { isMod, isSingleKeyTarget, onShortcut } from "./shortcuts.js";
 import { CompactEmpty } from "./empty-state.js";
 
@@ -88,6 +91,7 @@ export function CommandLayer() {
   const navigate = useNavigate();
   const projectKey = useRouteProjectKey();
   const { toggleSidebar } = useSidebar();
+  const createProject = useCreateProject();
 
   useEffect(() => {
     const show = () => setOpen(true);
@@ -146,15 +150,12 @@ export function CommandLayer() {
           return true;
         }
         if (key === "b" && isAdmin(data.role)) {
-          void navigate({
-            to: routeTo("/$workspace/settings/projects"),
-            params: { workspace: data.slug },
-          } as never);
+          createProject({ workspaceId: data.workspaceId });
           return true;
         }
         return false;
       }),
-    [data, navigate, projectKey],
+    [data, navigate, projectKey, createProject],
   );
 
   return (
@@ -201,6 +202,10 @@ function Palette(props: {
   const [input, setInput] = useState("");
   const [page, setPage] = useState<ActionPage | null>(null);
   const target = useActionTarget();
+  const createProject = useCreateProject();
+  const inView = showsView(
+    useRouterState({ select: (state) => state.location.pathname }),
+  );
   const [thisProject, setThisProject] = useState(!!inProject);
   const text = useDebounced(input.trim(), 150);
   const [found, setFound] = useState<{
@@ -454,22 +459,31 @@ function Palette(props: {
                   <CommandShortcut>{t("palette.key.n")}</CommandShortcut>
                 </CommandItem>
               )}
-              <CommandItem
-                value={t("palette.cmd.board")}
-                onSelect={() => pressKey("1", props.close)}
-              >
-                <LayoutGrid />
-                {t("palette.cmd.board")}
-                <CommandShortcut>{t("palette.key.1")}</CommandShortcut>
-              </CommandItem>
-              <CommandItem
-                value={t("palette.cmd.table")}
-                onSelect={() => pressKey("2", props.close)}
-              >
-                <Rows3 />
-                {t("palette.cmd.table")}
-                <CommandShortcut>{t("palette.key.2")}</CommandShortcut>
-              </CommandItem>
+              {data && isAdmin(data.role) && (
+                <CommandItem
+                  value={t("palette.cmd.newProject")}
+                  onSelect={() => {
+                    props.close();
+                    createProject({ workspaceId: data.workspaceId });
+                  }}
+                >
+                  <Plus />
+                  {t("palette.cmd.newProject")}
+                  <CommandShortcut>{t("palette.key.b")}</CommandShortcut>
+                </CommandItem>
+              )}
+              {inView &&
+                LAYOUTS.map(([layout, Icon, key]) => (
+                  <CommandItem
+                    key={layout}
+                    value={t(layout)}
+                    onSelect={() => pressKey(key, props.close)}
+                  >
+                    <Icon />
+                    {t(layout)}
+                    <CommandShortcut>{key}</CommandShortcut>
+                  </CommandItem>
+                ))}
               <CommandItem
                 value={t("palette.cmd.sidebar")}
                 onSelect={() => {
@@ -560,6 +574,21 @@ function Palette(props: {
 }
 
 /** Runs a view shortcut once the palette has closed, through the same handler. */
+const LAYOUTS = [
+  ["views.layout.board", LayoutGrid, "1"],
+  ["views.layout.table", Rows3, "2"],
+  ["views.layout.timeline", GanttChart, "3"],
+  ["views.layout.calendar", CalendarDays, "4"],
+] as const;
+
+/** Whether the page under the palette is a list of issues, which has layouts. */
+export function showsView(pathname: string): boolean {
+  const [, page, section, ...rest] = pathname.split("/").filter(Boolean);
+  if (!page || rest.length > 1) return false;
+  if (section) return section === "view" && rest.length === 1;
+  return !["inbox", "dashboards", "initiatives", "settings"].includes(page);
+}
+
 function pressKey(key: string, close: () => void) {
   close();
   setTimeout(

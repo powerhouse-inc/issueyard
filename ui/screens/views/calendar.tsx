@@ -6,7 +6,14 @@ import { Button } from "../../components/ui/button.js";
 import { addDays } from "../../../packages/planning/src/index.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
-import { formatDate, t } from "../../strings/index.js";
+import {
+  formatDate,
+  formatLongDate,
+  formatMonth,
+  formatRange,
+  formatWeekday,
+  t,
+} from "../../strings/index.js";
 import type { CalendarDisplay } from "./model/display.js";
 import {
   dropOnDay,
@@ -208,6 +215,14 @@ export function CalendarLayout(props: {
           <Button variant="ghost" size="sm" onClick={() => shift(1)}>
             {t("views.calendar.next")}
           </Button>
+          <h2
+            className="ms-2 truncate text-sm font-medium"
+            data-testid="calendar-title"
+          >
+            {month
+              ? formatMonth(props.anchor)
+              : formatRange(days[0], days[days.length - 1])}
+          </h2>
           <Button
             variant="ghost"
             size="sm"
@@ -221,6 +236,20 @@ export function CalendarLayout(props: {
               : t("views.calendar.showUnscheduled")}
           </Button>
         </div>
+        {month && (
+          <div
+            aria-hidden
+            data-testid="calendar-weekdays"
+            className="grid border-b text-xs text-muted-foreground"
+            style={grid}
+          >
+            {days.slice(0, 7).map((day) => (
+              <span key={day} className="truncate px-1 py-1">
+                {formatWeekday(day)}
+              </span>
+            ))}
+          </div>
+        )}
         <div
           className="grid min-h-0 flex-1 auto-rows-fr overflow-auto"
           style={grid}
@@ -234,8 +263,14 @@ export function CalendarLayout(props: {
                 : rows;
             const label =
               cell.length > 1
-                ? `${formatDate(first)} - ${formatDate(cell[cell.length - 1])}`
-                : formatDate(first);
+                ? formatRange(first, cell[cell.length - 1])
+                : month
+                  ? first.endsWith("-01")
+                    ? formatDate(first)
+                    : String(Number(first.slice(8)))
+                  : `${formatWeekday(first)}, ${formatDate(first)}`;
+            const outside =
+              month && first.slice(0, 7) !== props.anchor.slice(0, 7);
             return (
               <div
                 key={first}
@@ -243,6 +278,7 @@ export function CalendarLayout(props: {
                 data-today={cell.includes(props.today) || undefined}
                 className={cn(
                   "group relative min-h-24 border-b border-e p-1",
+                  outside && "bg-muted/40",
                   cell.includes(props.today) && "bg-accent/40",
                 )}
                 onDragOver={(event) => props.canEdit && event.preventDefault()}
@@ -251,7 +287,16 @@ export function CalendarLayout(props: {
                 }
               >
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{label}</span>
+                  <span
+                    title={cell.length > 1 ? undefined : formatLongDate(first)}
+                    className={cn(
+                      "truncate",
+                      cell.includes(props.today) &&
+                        "font-semibold text-foreground",
+                    )}
+                  >
+                    {label}
+                  </span>
                   {props.canEdit && (
                     <Button
                       variant="ghost"

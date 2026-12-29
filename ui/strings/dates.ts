@@ -54,6 +54,21 @@ export function formatLongDate(value: DateInput, locale?: string): string {
   }).format(toDate(value));
 }
 
+/** "December 2026". */
+export function formatMonth(value: DateInput, locale?: string): string {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
+    month: "long",
+    year: "numeric",
+  }).format(toDate(value));
+}
+
+/** "Fri". */
+export function formatWeekday(value: DateInput, locale?: string): string {
+  return new Intl.DateTimeFormat(locale ?? LOCALE, {
+    weekday: "short",
+  }).format(toDate(value));
+}
+
 /** "Dec 4 – 18", "Dec 28, 2026 – Jan 3, 2027". */
 export function formatRange(
   start: DateInput,

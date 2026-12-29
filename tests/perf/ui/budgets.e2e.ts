@@ -184,7 +184,7 @@ test("table of 10,000 rows: first paint ≤ 500 ms", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+k");
   await page
     .getByRole("dialog", { name: t("palette.title") })
-    .getByRole("option", { name: t("palette.cmd.table") })
+    .getByRole("option", { name: t("views.layout.table") })
     .click();
   await expect(page.getByTestId("issue-row").first()).toBeVisible();
   await withinBudget(

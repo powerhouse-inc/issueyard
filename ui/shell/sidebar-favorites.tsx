@@ -39,7 +39,7 @@ type StoredFavorite = {
   position: number;
 };
 
-function useInitiativeNames(): Map<string, string> {
+export function useInitiativeNames(): Map<string, string> {
   const files = useWorkspaceFiles();
   const ids = useMemo(
     () => filesOfType(files ?? [], INITIATIVE_TYPE).map((node) => node.id),

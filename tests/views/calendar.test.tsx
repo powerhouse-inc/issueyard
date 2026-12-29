@@ -10,7 +10,13 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { formatDate, t } from "../../ui/strings/index.js";
+import { shiftMonth } from "../../ui/screens/views/calendar.js";
+import {
+  formatDate,
+  formatMonth,
+  formatWeekday,
+  t,
+} from "../../ui/strings/index.js";
 import { addDays } from "../../packages/planning/src/index.js";
 import { fixedBase } from "../../ui/screens/views/model/view-state.js";
 import { viewerClock } from "../../ui/screens/views/model/query.js";
@@ -200,6 +206,37 @@ describe("calendar", () => {
       name: t("views.calendar.showUnscheduledToggle"),
     });
     expect((toggle as HTMLInputElement).checked).toBe(false);
+  });
+
+  // 06 "Calendar"
+  it("says which month it shows, the weekdays, and the month of a day only where it changes", async () => {
+    await setup();
+    const title = () => screen.getByTestId("calendar-title").textContent;
+    expect(title()).toBe(formatMonth(today));
+    fireEvent.click(
+      screen.getByRole("button", { name: t("views.calendar.next") }),
+    );
+    const next = shiftMonth(today, 1);
+    expect(title()).toBe(formatMonth(next));
+    const days = screen.getAllByTestId(/^calendar-day-/);
+    const weekdays = screen.getByTestId("calendar-weekdays");
+    expect([...weekdays.children].map((each) => each.textContent)).toEqual(
+      days
+        .slice(0, 7)
+        .map((day) =>
+          formatWeekday(day.dataset.testid!.replace("calendar-day-", "")),
+        ),
+    );
+    expect(
+      within(screen.getByTestId(`calendar-day-${next}`)).getByText(
+        formatDate(next),
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByTestId(`calendar-day-${addDays(next, 1)}`)).getByText(
+        "2",
+      ),
+    ).toBeTruthy();
   });
 
   // 06 "Calendar"

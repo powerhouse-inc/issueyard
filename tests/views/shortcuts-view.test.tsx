@@ -17,6 +17,14 @@ import { row, workspace } from "./fixture.js";
 import { renderView, stubLayout, type Rendered } from "./harness.js";
 import { reactor, resetReactor } from "./reactor-mock.js";
 
+const createProject = vi.hoisted(() => vi.fn());
+vi.mock(
+  "../../ui/screens/project/create-project-host.js",
+  async (original) => ({
+    ...(await original<object>()),
+    useCreateProject: () => createProject,
+  }),
+);
 vi.mock("@powerhousedao/reactor-browser", async (orig) =>
   (await import("./reactor-mock.js")).mockReactorBrowser(orig),
 );
@@ -155,9 +163,7 @@ describe("keyboard shortcuts in a view", () => {
     );
     await act(() => r.router.navigate({ to: "/acme/IY" } as never));
     press("b");
-    await waitFor(() =>
-      expect(r.router.state.location.pathname).toBe("/acme/settings/projects"),
-    );
+    expect(createProject).toHaveBeenCalledOnce();
   });
 
   // AC 06-20

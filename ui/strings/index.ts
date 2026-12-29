@@ -32,8 +32,11 @@ export {
   formatDate,
   formatDateTime,
   formatElapsed,
+  formatLongDate,
+  formatMonth,
   formatRange,
   formatRelative,
+  formatWeekday,
 } from "./dates.js";
 
 /**

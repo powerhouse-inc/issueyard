@@ -31,15 +31,23 @@ import {
 } from "../../ui/shell/breadcrumb.js";
 import {
   AllIssuesCrumbs,
+  CyclesCrumbs,
+  DashboardsCrumbs,
+  InitiativesCrumbs,
   MyIssuesCrumbs,
   ProjectViewCrumbs,
   projectSettingsCrumbs,
   IssueCrumbs,
   workspaceSettingsCrumbs,
 } from "../../ui/shell/route-crumbs.js";
+import { DashboardDocumentsProvider } from "../../ui/screens/dashboards/documents.js";
 import { t } from "../../ui/strings/index.js";
+import { dashboardDocument } from "../harness/dashboards/harness.js";
 
 const iy = project({ key: "IY", name: "Issueyard" });
+iy.state.global.cycles = [
+  { id: "c12", name: "Cycle 12" } as (typeof iy.state.global.cycles)[number],
+];
 const root12 = issue({ projectId: iy.header.id, number: 12, id: "tk-root" });
 const mid20 = issue({ projectId: iy.header.id, number: 20, id: "tk-mid" });
 mid20.state.global.parentId = root12.header.id;
@@ -89,6 +97,10 @@ function data(issues = [root12, mid20, leaf42, waiting]): WorkspaceData {
   };
 }
 
+const dashboards = [
+  dashboardDocument("d1", { name: "Releases" }),
+] as PHDocument[];
+
 const ROUTES: [string, BreadcrumbSource | undefined][] = [
   ["$workspace/$projectKey", ProjectViewCrumbs],
   ["$workspace/$projectKey/view/$viewId", ProjectViewCrumbs],
@@ -101,6 +113,11 @@ const ROUTES: [string, BreadcrumbSource | undefined][] = [
   ["$workspace/settings/preferences", workspaceSettingsCrumbs("preferences")],
   ["$workspace/settings/backup", workspaceSettingsCrumbs("backup")],
   ["$workspace/$projectKey/settings/labels", projectSettingsCrumbs("labels")],
+  ["$workspace/dashboards/$dashboardId", DashboardsCrumbs],
+  ["$workspace/initiatives", InitiativesCrumbs],
+  ["$workspace/$projectKey/dashboards/overview", DashboardsCrumbs],
+  ["$workspace/$projectKey/cycles", CyclesCrumbs],
+  ["$workspace/$projectKey/cycles/$cycleId", CyclesCrumbs],
   ["$workspace/inbox", undefined],
 ];
 
@@ -115,12 +132,14 @@ function Shell(props: { initial: WorkspaceData }) {
   return (
     <WorkspaceProvider data={workspaceData}>
       <WorkspaceViewsProvider views={views}>
-        <TooltipProvider>
-          <header>
-            <HeaderBreadcrumb />
-          </header>
-          <Outlet />
-        </TooltipProvider>
+        <DashboardDocumentsProvider documents={dashboards}>
+          <TooltipProvider>
+            <header>
+              <HeaderBreadcrumb />
+            </header>
+            <Outlet />
+          </TooltipProvider>
+        </DashboardDocumentsProvider>
       </WorkspaceViewsProvider>
     </WorkspaceProvider>
   );
@@ -223,6 +242,30 @@ describe("the header breadcrumb", () => {
     expect(await trail()).toBe(nav);
     expect(await readTrail()).toEqual(["Issueyard </acme/IY>", "IY-43"]);
     expect((await trail()).querySelector("[data-provisional]")).toBeNull();
+  });
+
+  it("names dashboards, initiatives and cycles, and the one that is open", async () => {
+    renderAt("/acme/dashboards/d1");
+    expect(await readTrail()).toEqual([
+      "Dashboards </acme/dashboards>",
+      "Releases",
+    ]);
+    cleanup();
+    renderAt("/acme/dashboards/unknown");
+    expect(await readTrail()).toEqual(["Dashboards"]);
+    cleanup();
+    renderAt("/acme/initiatives");
+    expect(await readTrail()).toEqual(["Initiatives"]);
+    cleanup();
+    renderAt("/acme/iy/dashboards/overview");
+    expect(await readTrail()).toEqual(["Issueyard </acme/IY>", "Dashboards"]);
+    cleanup();
+    renderAt("/acme/iy/cycles/c12");
+    expect(await readTrail()).toEqual([
+      "Issueyard </acme/IY>",
+      "Cycles </acme/IY/cycles>",
+      "Cycle 12",
+    ]);
   });
 
   it("shows Settings › page in the workspace door, Account › page in the account door", async () => {
