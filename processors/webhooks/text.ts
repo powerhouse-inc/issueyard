@@ -44,9 +44,11 @@ export function excerptOf(markdown: string, most: number): string {
     // A picture is only named, and a link or a mention is what it is called:
     // where a mention leads is somebody's address.
     .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (_, name: string) => name || "🖼")
-    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    // A link at the end may be cut off in its address.
+    .replace(/\[([^\]\n]*)\]\([^)\n]*(?:\)|$)/g, "$1")
     .replace(/^\s*(?:>\s?|#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?)+/gm, "")
-    .replace(/\*\*|~~|`/g, "");
+    .replace(/\*\*|~~|`/g, "")
+    .replace(/(?<![\w*_])([*_])(?=\S)([^*_\n]*[^\s*_])\1(?![\w*_])/g, "$2");
   return oneLine(words, most);
 }
 

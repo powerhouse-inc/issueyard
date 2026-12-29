@@ -8,7 +8,6 @@ import { deletedDocumentId } from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import {
-  askerOf,
   behind,
   deleterOf,
   signerOf,
@@ -19,7 +18,6 @@ import {
   inputOf,
   workspaceMoving,
   type Clock,
-  addedFor,
   isBotChore,
   isForged,
   memberAssignees,
@@ -28,6 +26,7 @@ import {
   newComment,
   newlyAssigned,
   operatorOf,
+  signedFor,
   timeOf,
 } from "../shared/index.js";
 import type { Access, AgentInfo, WorkspaceAccess } from "../notifier/index.js";
@@ -138,15 +137,7 @@ export class WebhookEngine {
     const type = actionType(entry);
     const input = inputOf<Record<string, unknown>>(entry) ?? {};
     const assignees = memberAssignees(state.assignees, workspace.members);
-    const doer = this.doerOf(
-      issueId,
-      entry.operation.action.id,
-      type,
-      input,
-      state,
-      operator,
-      workspace,
-    );
+    const doer = this.doerOf(entry, type, input, state, operator, workspace);
     const isNews = this.isNews(entry, type, state, operator.kind === "BOT");
     const now = this.clock.nowMs();
 
@@ -283,8 +274,7 @@ export class WebhookEngine {
   }
 
   private doerOf(
-    issueId: string,
-    actionId: string,
+    entry: OperationWithContext,
     type: string,
     input: Record<string, unknown>,
     state: IssueState,
@@ -304,21 +294,13 @@ export class WebhookEngine {
     if (type === "APPLY_REMOTE") return github(null);
     const webhook = webhookDoing(type, input, state.comments);
     if (webhook !== null) return { kind: "WEBHOOK", name: webhook };
-    const noted = behind(actionId);
-    const agent = workspace.agents.find((one) => one.appKey === noted?.appKey);
-    if (agent) return { kind: "AGENT", id: agent.id };
-    if (noted?.address)
-      return {
-        kind: "PERSON",
-        address: noted.address.toLowerCase(),
-        ...(noted.through && { through: noted.through }),
-      };
-    const by = addedFor(type, input);
+    const by = signedFor(entry, workspace, state.comments);
+    if (by?.kind === "AGENT") return { kind: "AGENT", id: by.agent.id };
     if (by)
       return {
         kind: "PERSON",
         address: by.address,
-        ...(by.label && { through: by.label }),
+        ...(by.through && { through: by.through }),
       };
     const label =
       type === "ADD_COMMENT" &&
@@ -332,8 +314,7 @@ export class WebhookEngine {
       );
     if (typeof input.reason === "string" && input.reason.startsWith("PR_"))
       return github(null);
-    const asker = askerOf(issueId, type);
-    return asker ? { kind: "PERSON", address: asker } : { kind: "ISSUEYARD" };
+    return { kind: "ISSUEYARD" };
   }
 
   /** What waits of an issue that moved is only for those who may know both projects. */

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 30_000 });
 import { fixture } from "../../../tests/harness/operations/fixtures.js";
 import { LATER } from "../../../document-models/shared/testing.js";
+import { noteAsker, noteBehind } from "../../shared/index.js";
 import { agentStarted } from "../engine.js";
 import {
   AGENT_KEY,
@@ -560,6 +561,89 @@ describe("bot writes", () => {
     expect(
       (await told()).map(([address, type]) => [address, type]),
     ).toContainEqual([BOB, "commented"]);
+  });
+
+  // AC 11-33
+  it("names whoever was logged in for a change without a signature, and doesn't tell them", async () => {
+    w = await world();
+    const { issue } = w.actions;
+    const unsigned = (action: unknown) =>
+      w!.issue(action, BOT_ADDRESS, BOT_KEY);
+    await w.create(ALICE);
+    await w.comment("c0", "first", BOB);
+    const before = (await w.rows()).length;
+    const told = async () =>
+      (await w!.rows())
+        .slice(before)
+        .map((row) => [
+          row.address,
+          row.type,
+          row.actor_kind,
+          row.actor_address,
+        ]);
+
+    noteAsker(w.issueId, "ADD_COMMENT", ALICE);
+    await unsigned(
+      issue.addComment({ id: "c1", body: "Fixed", internal: false, at: AT }),
+    );
+    expect(await told()).toEqual([[BOB, "commented", "HUMAN", ALICE]]);
+
+    noteAsker(w.issueId, "SET_STATUS", BOB);
+    await unsigned(
+      issue.setStatus({ statusId: "progress", sortKey: "a1", at: AT }),
+    );
+    expect((await told()).slice(1)).toEqual([
+      [ALICE, "status_changed", "HUMAN", BOB],
+    ]);
+  });
+
+  it("names the agent that a change was made for", async () => {
+    w = await world();
+    await w.create(ALICE);
+    await w.comment("c0", "first", BOB);
+    const before = (await w.rows()).length;
+    const action = w.actions.issue.setStatus({
+      statusId: "progress",
+      sortKey: "a1",
+      at: AT,
+    });
+    noteBehind([action.id], { address: ALICE, appKey: AGENT_KEY });
+    await w.issue(action, BOT_ADDRESS, BOT_KEY);
+    expect((await w.rows()).slice(before)).toMatchObject([
+      { address: BOB, actor_kind: "AGENT", agent_id: "agent-1" },
+    ]);
+  });
+
+  it("names Issueyard for an automatic step, a pull request and a change by nobody known, and tells everyone", async () => {
+    w = await world();
+    const { issue } = w.actions;
+    await w.create(ALICE);
+    await w.comment("c0", "first", BOB);
+    const before = (await w.rows()).length;
+    const move = async (statusId: string, more = {}, note = false) => {
+      const action = issue.setStatus({
+        statusId,
+        sortKey: "a1",
+        at: AT,
+        ...more,
+      });
+      if (note)
+        noteBehind([action.id], {
+          address: ALICE,
+          through: "through an automatic step",
+          automatic: true,
+        });
+      await w!.issue(action, BOT_ADDRESS, BOT_KEY);
+    };
+    await move("progress");
+    noteAsker(w.issueId, "SET_STATUS", ALICE);
+    await move("done", {}, true);
+    await move("progress", { reason: "PR_OPENED" });
+    const rows = (await w.rows()).slice(before);
+    expect(rows).toHaveLength(6);
+    for (const row of rows)
+      expect(row).toMatchObject({ actor_kind: "BOT", actor_address: null });
+    expect(types(rows, ALICE)).toHaveLength(3);
   });
 
   // AC 11-11

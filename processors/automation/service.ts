@@ -336,11 +336,14 @@ export class AutomationService {
     cause?: OperationWithContext,
   ) {
     if (actions.length === 0) return;
-    if (cause)
-      noteBehind(
-        actions.map(({ id }) => id),
-        { through: "through an automatic step", ...behindOf(cause) },
-      );
+    noteBehind(
+      actions.map(({ id }) => id),
+      {
+        through: "through an automatic step",
+        ...(cause ? behindOf(cause) : { address: null }),
+        automatic: true,
+      },
+    );
     try {
       await this.dispatcher.execute(documentId, "main", actions);
     } catch (error) {

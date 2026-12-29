@@ -40,7 +40,6 @@ import {
   signerOf,
   workspaceMoving,
   type Clock,
-  addedFor,
   isBotChore,
   isForged,
   memberAssignees,
@@ -49,6 +48,7 @@ import {
   newComment,
   newlyAssigned,
   operatorOf,
+  signedFor,
   timeOf,
 } from "../shared/index.js";
 import {
@@ -479,11 +479,29 @@ export class NotifierEngine {
       candidates: [],
       details: {},
     };
-    if (operator.kind === "AGENT") {
-      const { agent } = operator;
+    const bot = operator.kind === "BOT";
+    const { comments = [] } = globalStateOf<Partial<IssueState>>(entry) ?? {};
+    const by = bot ? signedFor(entry, workspace, comments) : operator;
+    if (!by || ("automatic" in by && by.automatic))
       return {
         ...base,
-        bot: false,
+        bot,
+        human: null,
+        row: {
+          ...SYSTEM,
+          actor_label: webhookDoing(
+            actionType(entry),
+            inputOf<Json>(entry) ?? {},
+            comments,
+          ),
+        },
+        actor: { kind: "BOT", address: null },
+      };
+    if (by.kind === "AGENT") {
+      const { agent } = by;
+      return {
+        ...base,
+        bot,
         human: agent.onBehalfOf,
         row: {
           actor_kind: "AGENT",
@@ -494,39 +512,17 @@ export class NotifierEngine {
         actor: { kind: "AGENT", address: null, human: agent.onBehalfOf },
       };
     }
-    if (operator.kind === "BOT") {
-      const type = actionType(entry);
-      const input = inputOf<Json>(entry) ?? {};
-      const by = addedFor(type, input)?.address;
-      const { comments = [] } = globalStateOf<Partial<IssueState>>(entry) ?? {};
-      return {
-        ...base,
-        bot: true,
-        human: by ?? null,
-        row: by
-          ? {
-              actor_kind: "HUMAN",
-              actor_address: by,
-              agent_id: null,
-              actor_label: null,
-            }
-          : { ...SYSTEM, actor_label: webhookDoing(type, input, comments) },
-        actor: by
-          ? { kind: "HUMAN", address: by }
-          : { kind: "BOT", address: null },
-      };
-    }
     return {
       ...base,
-      bot: false,
-      human: operator.address,
+      bot,
+      human: by.address,
       row: {
         actor_kind: "HUMAN",
-        actor_address: operator.address,
+        actor_address: by.address,
         agent_id: null,
         actor_label: null,
       },
-      actor: { kind: "HUMAN", address: operator.address },
+      actor: { kind: "HUMAN", address: by.address },
     };
   }
 

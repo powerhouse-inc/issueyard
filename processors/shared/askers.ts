@@ -6,7 +6,7 @@ import { behind, noteBehind } from "./behind.js";
  * Who asked the Switchboard for a change that carries no signature of its own,
  * such as one from a script or a coding agent. The Switchboard signs it with an
  * empty name, but it had asked who may make it: that answer is kept here for a
- * moment, for the webhooks.
+ * moment, for the inbox and the webhooks.
  */
 type Asked = { address: string; at: number };
 

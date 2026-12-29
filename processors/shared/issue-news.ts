@@ -10,6 +10,8 @@ import { planOperations } from "../../document-models/plan/policy.js";
 import { projectOperations } from "../../document-models/project/policy.js";
 import { webhookDoing } from "../../document-models/shared/webhook-label.js";
 import { workspaceOperations } from "../../document-models/workspace/policy.js";
+import { askerOf } from "./askers.js";
+import { behind } from "./behind.js";
 import {
   DOCUMENT_TYPES,
   actionType,
@@ -103,6 +105,65 @@ export function operatorOf<A extends AgentKey>(
   if (signedByBot(signer, workspace.bot, operationTime(entry)))
     return { kind: "BOT" };
   return { kind: "HUMAN", address: signer.address };
+}
+
+export type SignedFor<A extends AgentKey> = (
+  | { kind: "AGENT"; agent: A }
+  | { kind: "HUMAN"; address: string; through?: string }
+) & {
+  /** They only set off a step that Issueyard takes by itself. */
+  automatic: boolean;
+};
+
+/**
+ * Whom the Switchboard signed a change for: whoever it noted (behind.ts), for
+ * whom a chat's bot added an issue, or whoever was logged in for a change that
+ * came without a signature (askers.ts). Null for what a webhook, GitHub or
+ * Issueyard itself did, and once this server has forgotten who it was.
+ */
+export function signedFor<A extends AgentKey>(
+  entry: OperationWithContext,
+  workspace: { agents: readonly A[] },
+  comments: readonly {
+    id: string;
+    author?: { label?: string | null } | null;
+  }[],
+): SignedFor<A> | null {
+  const type = actionType(entry);
+  const input = inputOf<Record<string, unknown>>(entry) ?? {};
+  if (type === "APPLY_REMOTE" || webhookDoing(type, input, comments) !== null)
+    return null;
+  const noted = behind(entry.operation.action.id);
+  const automatic = noted?.automatic === true;
+  const agent = workspace.agents.find((one) => one.appKey === noted?.appKey);
+  if (agent) return { kind: "AGENT", agent, automatic };
+  if (noted?.address)
+    return {
+      kind: "HUMAN",
+      address: noted.address.toLowerCase(),
+      ...(noted.through && { through: noted.through }),
+      automatic,
+    };
+  if (automatic) return null;
+  const by = addedFor(type, input);
+  if (by)
+    return {
+      kind: "HUMAN",
+      address: by.address,
+      ...(by.label && { through: by.label }),
+      automatic,
+    };
+  const fromGitHub =
+    type === "IMPORT_REMOTE_COMMENT" ||
+    (type === "INIT_ISSUE" && input.source === "GITHUB") ||
+    (typeof input.reason === "string" && input.reason.startsWith("PR_"));
+  // The bot of a chat wrote it, and says for whom.
+  const labelled =
+    type === "ADD_COMMENT" &&
+    !!newComment(type, input, comments)?.author?.label;
+  if (fromGitHub || labelled) return null;
+  const asker = askerOf(entry.context.documentId, type);
+  return asker ? { kind: "HUMAN", address: asker, automatic } : null;
 }
 
 /** The operation's own `at`, else its stored time. */

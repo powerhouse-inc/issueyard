@@ -1,8 +1,8 @@
 /**
  * Who is behind what the Switchboard signs itself: whoever asked a chat's bot,
  * deleted a document in the app, or set off an automatic step. An operation has
- * no room for that, so whoever sends one notes it here, and the webhooks look
- * it up moments later. It lasts as long as this server runs.
+ * no room for that, so whoever sends one notes it here, and the inbox and the
+ * webhooks look it up moments later. It lasts as long as this server runs.
  */
 import type { OperationWithContext } from "document-model";
 import { signerOf } from "./operations.js";
@@ -12,6 +12,8 @@ export type Behind = {
   appKey?: string | null;
   /** By what means, such as "through the bot Helper". */
   through?: string;
+  /** Issueyard's own step, which that person only set off. */
+  automatic?: true;
 };
 
 const MOST = 5_000;

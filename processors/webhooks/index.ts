@@ -44,6 +44,7 @@ export {
 } from "./incoming-store.js";
 export { kindOf, logWebhooks } from "./log.js";
 export { webhookDb } from "./api.js";
+export { excerptOf } from "./text.js";
 export {
   ARRIVALS,
   type Arrival,

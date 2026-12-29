@@ -31,6 +31,7 @@ import {
   type InboxScope,
   type NotificationsTable,
 } from "../../processors/notifier/index.js";
+import { excerptOf } from "../../processors/webhooks/index.js";
 import * as admin from "./admin.js";
 import { fail, invalid, limit, notFound } from "./errors.js";
 import type { IssueyardSubgraph } from "./index.js";
@@ -84,10 +85,10 @@ const chunks = <T>(items: readonly T[]): T[][] =>
     items.slice(i * CHUNK, (i + 1) * CHUNK),
   );
 
-/** The first line of an activity summary's `excerpt`, or null. */
-const excerptOf = (summary: unknown): string | null => {
+/** The words of an activity summary's `excerpt` without the Markdown, or null. */
+const previewOf = (summary: unknown): string | null => {
   const text = (summary as { excerpt?: unknown } | null)?.excerpt;
-  return typeof text === "string" && text !== "" ? text : null;
+  return typeof text === "string" ? excerptOf(text, text.length) || null : null;
 };
 
 async function itemsOf(
@@ -153,7 +154,7 @@ async function itemsOf(
             .where("operation_id", "in", sourceIds)
             .where(readable(scope, "activity", "issue_id"))
             .execute()
-        ).map((a) => [a.operation_id, excerptOf(a.summary)] as const)
+        ).map((a) => [a.operation_id, previewOf(a.summary)] as const)
       : [],
   );
   return rows.flatMap((row) => {

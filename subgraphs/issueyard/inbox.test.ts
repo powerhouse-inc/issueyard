@@ -392,6 +392,38 @@ describe("the inbox queries", () => {
     expect(JSON.stringify(await world.rows())).not.toContain("First line");
   });
 
+  // AC 11-34
+  it("shows a comment's first line without its Markdown", async () => {
+    const world = await seeded();
+    const first = async (id: string, body: string) => {
+      await world.deliver(comment(world, "t1", id, body));
+      const { rows } = await inbox.inbox(subgraphOf(world), as(ALICE), {
+        workspaceId: "w1",
+        first: 10,
+      });
+      return rows.find((row) => row.commentId === id)?.excerpt;
+    };
+    expect(
+      await first(
+        "c1",
+        "**Automatic UDP ports are live** (28 December).\nMore",
+      ),
+    ).toBe("Automatic UDP ports are live (28 December).");
+    expect(
+      await first(
+        "c2",
+        "## See `rtc.yaml` and [the _notes_](https://a.example)",
+      ),
+    ).toBe("See rtc.yaml and the notes");
+    // The stored line ends after 140 characters, here inside an address.
+    expect(
+      await first("c3", `Read [this](https://a.example/${"x".repeat(200)})`),
+    ).toBe("Read this");
+    expect(await first("c4", "2 * 3 * 4 in snake_case_names")).toBe(
+      "2 * 3 * 4 in snake_case_names",
+    );
+  });
+
   it("drops a redacted comment's excerpt from the inbox", async () => {
     const world = await seeded();
     await world.deliver(comment(world, "t1", "c1", "Secret words"));
