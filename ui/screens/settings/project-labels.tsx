@@ -241,11 +241,20 @@ export function ProjectLabels(props: {
             )
           }
         >
-          {labels.length === 0 && (
-            <CompactEmpty art="empty">
-              {t("settings.project.labels.empty")}
-            </CompactEmpty>
-          )}
+          {labels.length === 0 &&
+            (group || p.labels.length > 0 ? (
+              <p className="py-1.5 text-xs text-muted-foreground">
+                {t(
+                  group
+                    ? "settings.project.labels.emptyGroup"
+                    : "settings.project.labels.allGrouped",
+                )}
+              </p>
+            ) : (
+              <CompactEmpty art="empty">
+                {t("settings.project.labels.empty")}
+              </CompactEmpty>
+            ))}
           {p.labels.length === 0 && !group && canEdit && (
             <div className="flex justify-center pb-2">
               <Button
@@ -266,7 +275,7 @@ export function ProjectLabels(props: {
             <div
               key={label.id}
               data-testid={`label-row-${label.name}`}
-              className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
+              className="-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent max-sm:flex-wrap max-sm:gap-y-1"
             >
               <ColorInput
                 label={t("settings.project.labels.color", { name: label.name })}
@@ -279,7 +288,7 @@ export function ProjectLabels(props: {
                 value={label.name}
                 maxLength={50}
                 disabled={!canEdit}
-                className="h-8 w-40 border-transparent bg-transparent shadow-none hover:border-input"
+                className="h-8 w-40 border-transparent bg-transparent shadow-none hover:border-input max-sm:w-0 max-sm:flex-1"
                 onCommit={(name) => updateLabel(label, { name })}
               />
               <CommitInput
@@ -293,41 +302,45 @@ export function ProjectLabels(props: {
                 placeholder={t(
                   "settings.project.labels.descriptionPlaceholder",
                 )}
-                className="h-8 flex-1 border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input"
+                className="h-8 flex-1 border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input max-sm:order-2 max-sm:ms-9"
                 onCommit={(description) =>
                   updateLabel(label, { description: description || null })
                 }
               />
-              <Select
-                disabled={!canEdit}
-                value={label.groupId ?? NO_GROUP}
-                onValueChange={(value) =>
-                  updateLabel(label, {
-                    groupId: value === NO_GROUP ? null : value,
-                  })
-                }
-              >
-                <SelectTrigger
-                  size="sm"
-                  className="w-32"
-                  aria-label={t("settings.project.labels.group", {
-                    name: label.name,
-                  })}
+              {p.labelGroups.length > 0 && (
+                <Select
+                  disabled={!canEdit}
+                  value={label.groupId ?? NO_GROUP}
+                  onValueChange={(value) =>
+                    updateLabel(label, {
+                      groupId: value === NO_GROUP ? null : value,
+                    })
+                  }
                 >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_GROUP}>
-                    {t("settings.project.labels.noGroup")}
-                  </SelectItem>
-                  {p.labelGroups.map((g) => (
-                    <SelectItem key={g.id} value={g.id}>
-                      {g.name}
+                  <SelectTrigger
+                    size="sm"
+                    className="w-32 max-sm:order-2"
+                    aria-label={t("settings.project.labels.group", {
+                      name: label.name,
+                    })}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_GROUP}>
+                      {t("settings.project.labels.noGroup")}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <span className="w-16 text-end text-xs text-muted-foreground tabular-nums">
+                    {p.labelGroups.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {/* On a phone, what comes in order 2 has a line of its own. */}
+              <span aria-hidden className="order-1 w-full sm:hidden" />
+              <span className="w-16 shrink-0 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                 {t("settings.project.labels.count", { count: count(label.id) })}
               </span>
               {canEdit && (

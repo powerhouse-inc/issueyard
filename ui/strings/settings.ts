@@ -280,6 +280,9 @@ export const settingsStrings = {
   "settings.project.labels.ungrouped": "Without a group",
   "settings.project.labels.empty":
     "No labels yet. Click New label to create one.",
+  "settings.project.labels.emptyGroup":
+    "No labels in this group yet. Choose the group beside a label to move it here.",
+  "settings.project.labels.allGrouped": "Every label is in a group.",
   "settings.project.labels.groupName": "Group name",
   "settings.project.labels.groupColor": "Color of {name}",
   "settings.project.labels.deleteGroup": "Delete group {name}",

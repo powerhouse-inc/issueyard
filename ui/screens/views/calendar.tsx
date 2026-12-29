@@ -173,12 +173,12 @@ export function CalendarLayout(props: {
   };
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid="calendar">
+    <div className="flex min-h-0 flex-1 max-md:flex-col" data-testid="calendar">
       {props.display.showUnscheduled && (
         <aside
           data-testid="calendar-unscheduled"
           aria-label={t("views.calendar.unscheduled")}
-          className="w-56 shrink-0 overflow-auto border-e p-2"
+          className="shrink-0 overflow-auto p-2 max-md:max-h-36 max-md:border-b md:w-56 md:border-e"
           onDragOver={(event) => props.canEdit && event.preventDefault()}
           onDrop={() => drop((row) => dropOnUnscheduled(datesOf(row), field))}
         >
@@ -200,8 +200,8 @@ export function CalendarLayout(props: {
           )}
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-1 border-b px-2 py-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-1 border-b px-2 py-1 max-md:flex-wrap">
           <Button variant="ghost" size="sm" onClick={() => shift(-1)}>
             {t("views.calendar.prev")}
           </Button>
@@ -216,7 +216,7 @@ export function CalendarLayout(props: {
             {t("views.calendar.next")}
           </Button>
           <h2
-            className="ms-2 truncate text-sm font-medium"
+            className="ms-2 truncate text-sm font-medium max-md:-order-1 max-md:w-full max-md:pt-1"
             data-testid="calendar-title"
           >
             {month
@@ -265,9 +265,7 @@ export function CalendarLayout(props: {
               cell.length > 1
                 ? formatRange(first, cell[cell.length - 1])
                 : month
-                  ? first.endsWith("-01")
-                    ? formatDate(first)
-                    : String(Number(first.slice(8)))
+                  ? String(Number(first.slice(8)))
                   : `${formatWeekday(first)}, ${formatDate(first)}`;
             const outside =
               month && first.slice(0, 7) !== props.anchor.slice(0, 7);
@@ -295,7 +293,16 @@ export function CalendarLayout(props: {
                         "font-semibold text-foreground",
                     )}
                   >
-                    {label}
+                    {month && first.endsWith("-01") ? (
+                      <>
+                        <span className="md:hidden">{label}</span>
+                        <span className="max-md:hidden">
+                          {formatDate(first)}
+                        </span>
+                      </>
+                    ) : (
+                      label
+                    )}
                   </span>
                   {props.canEdit && (
                     <Button
