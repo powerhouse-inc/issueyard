@@ -583,7 +583,7 @@ function CardBody(props: { row: IssueRow; selected?: boolean }) {
             : "bg-kanban-card hover:bg-kanban-card-hover",
       )}
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-h-6 items-center gap-1.5">
         {has(properties, "source") && <SourceMark row={row} />}
         {has(properties, "key") && (
           <KeyWithAncestors row={row} data={view.data} />
