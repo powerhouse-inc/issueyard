@@ -86,7 +86,7 @@ export function SectionHeading(props: {
   return (
     <div className="flex min-h-7 items-center gap-1.5">
       <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <h2 className="text-sm font-medium">
+      <h2 className="text-sm font-medium whitespace-nowrap">
         {props.title}
         {props.count != null && props.count !== 0 && (
           <span className="ms-1.5 text-xs font-normal text-muted-foreground tabular-nums">
@@ -160,7 +160,7 @@ function SubIssueProgress(props: { done: number; total: number }) {
       aria-valuenow={done}
       aria-label={label}
       data-complete={complete || undefined}
-      className="relative inline-flex h-6 items-center gap-1 overflow-hidden rounded-full bg-muted px-2.5 text-xs text-muted-foreground tabular-nums data-complete:text-foreground"
+      className="relative inline-flex h-6 items-center gap-1 overflow-hidden rounded-full bg-muted px-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums data-complete:text-foreground"
     >
       <span
         aria-hidden
