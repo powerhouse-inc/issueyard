@@ -62,7 +62,7 @@ All four layouts are v1 and work in both scopes; board and table ship in M2, tim
 - Modes: `month` (month grid), `byDay` (1–7 day columns) and `byWeek` (1–4 week columns, each split into day sections when `splitByDay` is on). `weekStart` sets the first day of the week.
 - Issues are placed on `dateField` (`dueDate` or `startDate`). A month cell shows up to 3 issues, then "+N more", which opens a popover with the rest. Within a day, issues are ordered by priority, then key.
 - Hovering a day shows `+`: the new-issue dialog opens with that date in `dateField`. The `+` passes `<dateField>:<day>` (`dueDate:2026-12-24`) in the `group` search parameter, the one the board's column `+` uses, so the new issue gets that date.
-- The **Unscheduled** panel at the start edge lists issues with no value in `dateField`. It collapses (`showUnscheduled`).
+- The **Unscheduled** panel at the start edge lists issues with no value in `dateField`. It collapses (`showUnscheduled`). Below 768 px it lies above the month instead, so the days keep their width.
 - Dragging an issue to another day sets `dateField`; if the issue has the other date too, both shift by the same number of days, keeping its duration. Dragging from Unscheduled to a day sets the date. Dragging onto Unscheduled clears `dateField` only. Each drop is one `SET_DATES`.
 
 ## Saved views

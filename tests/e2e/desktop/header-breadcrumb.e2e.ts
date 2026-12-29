@@ -100,9 +100,10 @@ test(
 
     // At 800 px (sidebar as a rail) and 700 px (sidebar as a sheet) the trail
     // is narrower than it is long: what folds is always the start, the menu
-    // offers it, and the current key stays whole. At 700 px the project's
-    // name no longer fits.
+    // offers it, and the current key stays whole. Which of the two is too
+    // narrow for the project's name depends on the machine's fonts.
     const full = [PROJECT, parent, child];
+    const folds: number[] = [];
     for (const width of [800, 700]) {
       await page.setViewportSize({ width, height: 900 });
       const current = trail(page).locator("[aria-current=page]");
@@ -114,7 +115,7 @@ test(
       const shown = await segments(page).allTextContents();
       const folded = full.length - shown.length;
       expect(shown).toEqual(full.slice(folded));
-      if (width === 700) expect(folded).toBeGreaterThan(0);
+      folds.push(folded);
       if (folded > 0) {
         await trail(page)
           .getByRole("button", { name: t("breadcrumb.earlier") })
@@ -126,6 +127,7 @@ test(
       }
       await shoot(page, `issue-page-${width}`);
     }
+    expect(Math.max(...folds)).toBeGreaterThan(0);
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(segments(page)).toHaveText(full);
 

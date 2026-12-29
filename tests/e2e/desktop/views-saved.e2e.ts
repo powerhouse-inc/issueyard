@@ -75,7 +75,7 @@ test(
     };
     await openMenu();
     await page
-      .getByRole("menuitem", { name: t("views.tabs.favorite") })
+      .getByRole("menuitem", { name: t("views.tabs.favorite"), exact: true })
       .click();
     const sidebar = page.getByRole("navigation", { name: t("sidebar.label") });
     await sidebar
