@@ -123,15 +123,23 @@ export const POLL_MS = 30_000;
 
 type Socket = { origin: string; token: () => Promise<string | undefined> };
 
-/** `inboxChanged` over `graphql-transport-ws`, reconnecting with backoff; polls `inboxCount` meanwhile. */
+/**
+ * `inboxChanged` over `graphql-transport-ws`, reconnecting with backoff; polls `inboxCount` meanwhile.
+ *
+ * A page that the browser puts to sleep hangs up, as Power Chat's stream does:
+ * a phone does that a minute after the app is left, and the server's signs of
+ * life would go on waking its radio for a page that can't read them.
+ */
 function watchCount(
   socket: Socket,
   send: IndexGraphql,
   workspaceId: string,
   onCount: (totals: InboxTotals) => void,
 ): () => void {
-  let stopped = false;
   let ws: WebSocket | undefined;
+  /** Counts the connections: what an earlier one still says is no longer heard. */
+  let turn = 0;
+  let asleep = false;
   let connected = false;
   let backoff = 1000;
   let reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -154,10 +162,11 @@ function watchCount(
     if (!connected && visible) void poll();
   }, POLL_MS);
   const connect = async () => {
-    if (stopped || typeof WebSocket === "undefined") return;
+    if (typeof WebSocket === "undefined") return;
+    const mine = ++turn;
     const token = await socket.token();
     // Nobody is left to close a connection made now.
-    if (stopped) return;
+    if (mine !== turn) return;
     try {
       ws = new WebSocket(
         `${socket.origin.replace(/^http/, "ws")}/graphql/subscriptions`,
@@ -203,19 +212,45 @@ function watchCount(
         current.close();
     };
     current.onclose = () => {
+      if (mine !== turn) return;
       connected = false;
-      if (stopped) return;
       reconnect = setTimeout(() => void connect(), backoff);
       backoff = Math.min(backoff * 2, 30_000);
     };
   };
+  const hangUp = () => {
+    turn++;
+    connected = false;
+    clearTimeout(reconnect);
+    ws?.close();
+    ws = undefined;
+  };
+  const sleep = () => {
+    asleep = true;
+    hangUp();
+  };
+  const wake = () => {
+    if (!asleep) return;
+    asleep = false;
+    backoff = 1000;
+    void connect();
+  };
+  /** Seen again without having been told that the sleep is over. */
+  const seen = () => {
+    if (document.visibilityState !== "hidden") wake();
+  };
+  const page = typeof document === "undefined" ? undefined : document;
+  page?.addEventListener("freeze", sleep);
+  page?.addEventListener("resume", wake);
+  page?.addEventListener("visibilitychange", seen);
   void poll();
   void connect();
   return () => {
-    stopped = true;
     clearInterval(timer);
-    clearTimeout(reconnect);
-    ws?.close();
+    page?.removeEventListener("freeze", sleep);
+    page?.removeEventListener("resume", wake);
+    page?.removeEventListener("visibilitychange", seen);
+    hangUp();
   };
 }
 
