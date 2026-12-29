@@ -54,11 +54,15 @@ export function axisLabels(
     }));
   const every = periods.length <= 16;
   let named: string | null = null;
-  return periods.map(({ start }) => {
+  let namedAt = -2;
+  return periods.map(({ start }, i) => {
     if (!every && !isMonday(start)) return { month: null, day: null };
     const month = start.slice(0, 7);
     const first = month !== named;
     named = month;
+    if (first) namedAt = i;
+    // "Dec 18" is wider than its bars, so it takes the place of the 19 too.
+    else if (i === namedAt + 1) return { month: null, day: null };
     return { month: first ? monthOf(start) : null, day: dayOfMonth(start) };
   });
 }

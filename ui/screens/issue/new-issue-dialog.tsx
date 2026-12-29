@@ -587,10 +587,10 @@ export function NewIssueDialog(props: {
         )}
         <textarea
           aria-label={t("issue.description.label")}
-          placeholder={t("issue.description.placeholder")}
+          placeholder={t("issue.new.descriptionPlaceholder")}
           value={draft.description}
           maxLength={20_000}
-          className="field-sizing-content min-h-20 resize-none bg-transparent p-2 font-mono text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+          className="field-sizing-content min-h-20 resize-none bg-transparent p-2 text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
           onChange={(e) => setDraft({ description: e.target.value })}
         />
         <div className="mt-4 flex flex-wrap gap-2">

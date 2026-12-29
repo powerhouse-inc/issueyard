@@ -106,7 +106,7 @@ export function SettingsPage(props: {
     >
       {props.banner}
       <header className="mb-10 flex flex-wrap items-start gap-4">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
           {props.scope && <ScopeChip scope={props.scope} />}
           <h1 className="text-2xl font-semibold tracking-tight">
             {props.title}
@@ -175,7 +175,12 @@ export function SettingsGroup(props: {
   return (
     <section className="flex flex-col border-t pt-10 first:border-t-0 first:pt-0">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
+        <div
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-0.5",
+            props.description ? "basis-64" : "basis-32",
+          )}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <h2
               className={cn(

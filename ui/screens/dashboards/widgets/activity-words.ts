@@ -59,6 +59,15 @@ function exactly(
           : "dashboards.activity.agent_working",
         { key },
       );
+    case "add_relation":
+      switch (summary.kind) {
+        case "BLOCKS":
+          return t("dashboards.activity.blocks", { key });
+        case "DUPLICATES":
+          return t("dashboards.activity.duplicates", { key });
+        default:
+          return t("dashboards.activity.relates", { key });
+      }
     case "archive":
     case "restore":
       return t(`dashboards.activity.${type}`, { key });

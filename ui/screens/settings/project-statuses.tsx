@@ -16,7 +16,6 @@ import {
 } from "../../components/ui/dialog.js";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -236,6 +235,16 @@ function CategorySection(props: {
               className="h-8 flex-1 border-transparent bg-transparent shadow-none hover:border-input"
               onCommit={(next) => props.onUpdate(status.id, { name: next })}
             />
+            {status.collapsedByDefault && (
+              <Badge variant="outline">
+                {t("settings.project.statuses.isCollapsed")}
+              </Badge>
+            )}
+            {status.isDefault && props.statuses.length > 1 && (
+              <Badge variant="secondary">
+                {t("settings.project.statuses.isDefault")}
+              </Badge>
+            )}
             <ColorInput
               label={t("settings.project.statuses.color", {
                 name: status.name,
@@ -271,16 +280,6 @@ function CategorySection(props: {
                 </SelectContent>
               </Select>
             )}
-            {status.collapsedByDefault && (
-              <Badge variant="outline">
-                {t("settings.project.statuses.isCollapsed")}
-              </Badge>
-            )}
-            {status.isDefault && props.statuses.length > 1 && (
-              <Badge variant="secondary">
-                {t("settings.project.statuses.isDefault")}
-              </Badge>
-            )}
             {props.canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -306,14 +305,19 @@ function CategorySection(props: {
                       category: t(CATEGORY_LABEL[props.category]),
                     })}
                   </DropdownMenuItem>
-                  <DropdownMenuCheckboxItem
-                    checked={status.collapsedByDefault}
-                    onCheckedChange={(on) =>
-                      props.onUpdate(status.id, { collapsedByDefault: on })
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      props.onUpdate(status.id, {
+                        collapsedByDefault: !status.collapsedByDefault,
+                      })
                     }
                   >
-                    {t("settings.project.statuses.collapse")}
-                  </DropdownMenuCheckboxItem>
+                    {t(
+                      status.collapsedByDefault
+                        ? "settings.project.statuses.expand"
+                        : "settings.project.statuses.collapse",
+                    )}
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={index === 0}

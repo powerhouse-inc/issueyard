@@ -273,7 +273,7 @@ function IssueDetailBody(props: DetailProps) {
           : "bg-background/85",
       )}
     >
-      {crumbs}
+      {props.container === "panel" && crumbs}
       <span className="text-xs text-muted-foreground" role="status">
         {note === "saving"
           ? t("issue.save.saving")

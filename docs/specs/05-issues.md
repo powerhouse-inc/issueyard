@@ -531,7 +531,7 @@ The side panel and the full page render the same content. This section is the si
 
 **Full page**: the same header. At viewport widths of 1280 px and up, properties move to a right sidebar, 340 px wide, resizable from 260 to 560 px, with the width saved per device in local storage. Narrower, they render as the panel's pill row.
 
-**Sticky header**: breadcrumb (`Project › ancestors › IY-42`), save state, Copy link, Copy agent prompt, Watch, a menu (Copy ID, Copy title, Move to project, Archive or Restore, Delete or Stop tracking, Open on GitHub, Publish to GitHub per [08](08-github-sync.md)), Expand (panel only) and Close.
+**Sticky header**: breadcrumb (`Project › ancestors › IY-42`; the full page has it in the app header instead), save state, Copy link, Copy agent prompt, Watch, a menu (Copy ID, Copy title, Move to project, Archive or Restore, Delete or Stop tracking, Open on GitHub, Publish to GitHub per [08](08-github-sync.md)), Expand (panel only) and Close.
 
 **Body order**:
 

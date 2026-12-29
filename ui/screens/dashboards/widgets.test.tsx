@@ -665,7 +665,7 @@ describe("throughput", () => {
     ).toBeTruthy();
   });
 
-  it("puts day numbers under the bars, the month on its first label, and only Mondays past 16 bars", () => {
+  it("puts day numbers under the bars, the month on its first label with room after it, and only Mondays past 16 bars", () => {
     const days = (start: string, count: number) =>
       Array.from({ length: count }, (_, i) => ({
         start: new Date(Date.parse(start) + i * 86_400_000)
@@ -678,9 +678,9 @@ describe("throughput", () => {
       [label.month, label.day].filter((part) => part !== null).join(" ");
     expect(axisLabels(days("2026-11-29", 4), "DAY").map(text)).toEqual([
       "Nov 29",
-      "30",
+      "",
       "Dec 1",
-      "2",
+      "",
     ]);
     expect(
       axisLabels(days("2026-11-25", 17), "DAY").map(text).filter(Boolean),

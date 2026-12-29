@@ -40,6 +40,12 @@ describe("activityWords", () => {
     ],
     ["add_assignee", "PEOPLE", { address: "0xAA" }, "assigned IY-1 to Ivan"],
     ["remove_assignee", "PEOPLE", { githubLogin: "ivo" }, "took IY-1 off ivo"],
+    [
+      "add_relation",
+      "RELATIONS",
+      { kind: "DUPLICATES" },
+      "marked IY-1 as a duplicate",
+    ],
     ["agent_finished", "PEOPLE", {}, "finished working on IY-1"],
     ["restore", "ARCHIVE", {}, "restored IY-1"],
     [

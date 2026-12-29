@@ -258,6 +258,7 @@ export const settingsStrings = {
   "settings.project.statuses.duplicate": "Duplicate",
   "settings.project.statuses.isCollapsed": "Collapsed on boards",
   "settings.project.statuses.collapse": "Collapse on boards",
+  "settings.project.statuses.expand": "Show open on boards",
   "settings.project.statuses.isDefault": "Default",
   "settings.project.statuses.makeDefault": "Make default for {category}",
   "settings.project.statuses.menu": "Actions for {name}",

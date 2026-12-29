@@ -101,7 +101,7 @@ export const issueStrings = {
   "issue.details.createdBy": "{who} · {when}",
   "issue.details.webhook": "Through the webhook {name}",
   "issue.details.source": "Source",
-  "issue.details.native": "Native",
+  "issue.details.native": "Issueyard",
   "issue.details.former": "Previous IDs",
 
   "issue.description.label": "Description",
@@ -352,6 +352,8 @@ export const issueStrings = {
   "issue.delete.submit": "Delete issue",
 
   "issue.new.title": "New issue",
+  "issue.new.descriptionPlaceholder":
+    "What is wrong or needed, whom it affects, and how to tell that it is done…",
   "issue.new.description": "Create an issue in the chosen project.",
   "issue.new.needsProject": "Every issue belongs to a project.",
   "issue.new.askAdmin": "Ask a workspace admin to create a project.",

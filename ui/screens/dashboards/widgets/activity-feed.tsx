@@ -127,7 +127,7 @@ export function ActivityFeedWidget(props: WidgetProps) {
                       }
                     >
                       {avatarOf(row)}
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="line-clamp-2 min-w-0 flex-1">
                         <span className="font-medium">{nameOf(row)}</span>{" "}
                         {activityWords(row, data ?? undefined)}{" "}
                         <span className="text-muted-foreground">
