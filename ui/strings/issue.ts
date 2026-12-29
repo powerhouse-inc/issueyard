@@ -138,6 +138,14 @@ export const issueStrings = {
   "issue.subIssues.addExistingBody":
     "Issues of this project that can be a sub-issue here without a loop or more than 8 levels.",
   "issue.subIssues.chooseIssue": "Choose an issue",
+  "issue.done.title":
+    "{count, plural, one {A sub-issue is still open} other {# sub-issues are still open}}",
+  "issue.done.body":
+    "{key} will be {status}, but {count, plural, one {this stays open} other {these stay open}}:",
+  "issue.done.bodyMany": "Their parents will be {status}, but these stay open:",
+  "issue.done.more": "and {count} more",
+  "issue.done.cancel": "Cancel",
+  "issue.done.submit": "Set to {status} anyway",
 
   "issue.relation.add": "Add relation",
   "issue.relation.addBody": "Relations can point at issues of any project.",

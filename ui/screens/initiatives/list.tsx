@@ -419,10 +419,12 @@ function Item(props: {
         </div>
       </td>
       <td className="px-2 py-2">
-        <PriorityIcon
-          priority={row.priority}
-          label={t(`priority.${row.priority}`)}
-        />
+        {row.priority !== "NONE" && (
+          <PriorityIcon
+            priority={row.priority}
+            label={t(`priority.${row.priority}`)}
+          />
+        )}
       </td>
       <td className="px-2 py-2">
         {row.ownerAddress ? (

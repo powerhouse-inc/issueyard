@@ -837,6 +837,27 @@ describe("changing issues", () => {
       address: alice.address.toLowerCase(),
       through: "through the bot Helper",
     });
+    // And the history keeps it, also after a restart.
+    const [signed] = await until(
+      async () =>
+        (
+          (await ctxFor([alice]).ask(
+            "issueyard",
+            `query ($w: PHID!, $id: PHID!) { issueSignedFor(workspaceId: $w, issueId: $id) { actionId address through } }`,
+            { w: workspace.workspaceId, id: login },
+          )) as { issueSignedFor: unknown[] }
+        ).issueSignedFor,
+      (rows) => rows.length > 0,
+      10_000,
+    );
+    expect(signed).toEqual({
+      actionId: actionIds(changeId, "change", 1)[0],
+      address: alice.address.toLowerCase(),
+      through: "through the bot Helper",
+    });
+    expect(await tell("issueyard_issue", { issue: "API-1" })).toContain(
+      `Alice (through the bot Helper) set the status to ${closed.name}`,
+    );
     // The same change again isn't made again.
     expect(
       (
@@ -1008,6 +1029,30 @@ describe("what the app fills in as well", () => {
       label: "Then",
       after: "Its open sub-issues are closed too",
     });
+    // Without that setting they stay as they are, and the card says so.
+    const { automation } = await stateOf<ProjectState>(plan);
+    const closes = (closeChildrenWhenParentCloses: boolean) =>
+      run(
+        plan,
+        Project.actions.setAutomation({
+          automation: { ...automation, closeChildrenWhenParentCloses },
+          at: at(),
+        }),
+      );
+    await closes(false);
+    const leaving = async (status: string) =>
+      (
+        await propose(ctxFor([alice]), "issueyard_update_issue", {
+          issue: chain[0],
+          status,
+        })
+      ).lines.at(-1);
+    expect(await leaving("completed")).toEqual({
+      label: "Still open",
+      after: "1 sub-issue",
+    });
+    expect(await leaving("canceled")).toMatchObject({ label: "Status" });
+    await closes(true);
     // By their ids, which the index needn't know yet.
     for (let level = 2; level <= 8; level++) {
       const { id } = await done("issueyard_add_issue", {

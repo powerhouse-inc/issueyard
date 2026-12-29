@@ -6,11 +6,13 @@ import {
   useGitHubStateConfirm,
   type StateChange,
 } from "../../issue/github-state.js";
+import { becomesDone, useDoneConfirm } from "../../issue/open-sub-issues.js";
 import { useReactorClient } from "../../../lib/reactor.js";
-import { useCallback, useState } from "react";
+import { createElement, Fragment, useCallback, useState } from "react";
 import { toast } from "sonner";
 import { failureToasts } from "../../../components/failure-toast.js";
 import type { IssueRow } from "../../../lib/index-api.js";
+import { isClosed } from "../../../lib/statuses.js";
 import { t } from "../../../strings/index.js";
 import { useLinkInitiativeProject } from "../../initiatives/new-issue-pill.js";
 import { useRunEdits } from "../data/dispatch.js";
@@ -95,6 +97,7 @@ export function useViewEdits(options: {
   const { data, list, scope } = options;
   const runEdits = useRunEdits();
   const { confirm, dialog } = useGitHubStateConfirm();
+  const { confirm: confirmDone, dialog: doneDialog } = useDoneConfirm();
   const client = useReactorClient() as unknown as OperationReader | undefined;
   const linkInitiative = useLinkInitiativeProject();
   const [progress, setProgress] = useState<{
@@ -167,6 +170,28 @@ export function useViewEdits(options: {
                 : t("views.drop.notDroppable"),
         );
       if (plan.edits.length === 0) return;
+      // A sub-issue that this gesture closes too doesn't stay open.
+      const closing = new Set(
+        plan.edits.flatMap((e) =>
+          e.patch.statusCategory && isClosed(e.patch.statusCategory)
+            ? [e.issueId]
+            : [],
+        ),
+      );
+      const unfinished = plan.edits.flatMap((e) => {
+        if (!becomesDone(e.row.statusCategory, e.patch.statusCategory))
+          return [];
+        const open = (data.openSubIssues?.(e.issueId) ?? []).filter(
+          ({ id }) => !closing.has(id),
+        );
+        const status = projectById(data, e.row.projectId)?.statuses.find(
+          ({ id }) => id === e.patch.statusId,
+        );
+        return open.length
+          ? [{ key: issueKey(e.row, data), status: status?.name ?? "", open }]
+          : [];
+      });
+      if (unfinished.length && !(await confirmDone(unfinished))) return;
       // One question for the whole gesture when any card would close or
       // reopen its GitHub issue (06 "Selection and bulk edit").
       const changes: StateChange[] = plan.edits.flatMap((e) =>
@@ -241,7 +266,7 @@ export function useViewEdits(options: {
         action: { label: t("views.undo"), onClick: () => void undo(done) },
       });
     },
-    [data, list, runEdits, undo, confirm, linkInitiative],
+    [data, list, runEdits, undo, confirm, confirmDone, linkInitiative],
   );
 
   const apply = useCallback(
@@ -284,5 +309,14 @@ export function useViewEdits(options: {
     });
   }, [undo]);
 
-  return { apply, bulk, undo, undoLast, progress, setProgress, dialog };
+  const dialogs = createElement(Fragment, null, doneDialog, dialog);
+  return {
+    apply,
+    bulk,
+    undo,
+    undoLast,
+    progress,
+    setProgress,
+    dialog: dialogs,
+  };
 }

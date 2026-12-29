@@ -4,7 +4,8 @@ import {
   type ReadableFilter,
 } from "@powerhousedao/reactor-api";
 import { consumeSearch } from "../../processors/agent-gateway/index.js";
-import { fail } from "./errors.js";
+import { signedForOfIssue } from "../../processors/notifier/index.js";
+import { fail, notFound } from "./errors.js";
 import * as queries from "./queries.js";
 
 export * from "./queries.js";
@@ -37,3 +38,18 @@ export const searchIssues: typeof queries.searchIssues = async (
     });
   return queries.searchIssues(db, scope, args, ...rest);
 };
+
+/** For the issue's history: whom the Switchboard signed its operations for. */
+export async function issueSignedFor(
+  db: queries.IndexReader,
+  scope: queries.Scope,
+  issueId: string,
+) {
+  const issue = await db
+    .selectFrom("issues")
+    .select("id")
+    .where("id", "=", issueId)
+    .where(queries.readable(scope, "issues", "id"))
+    .executeTakeFirst();
+  return issue ? signedForOfIssue(issueId) : notFound("issue");
+}

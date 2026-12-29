@@ -18,6 +18,7 @@ import {
   activityEntries,
   foldRows,
   groupEntries,
+  timeOf,
   type Entry,
   type Family,
   type Names,
@@ -46,6 +47,36 @@ export function useIssueOperations(issueId: string): Operation[] {
     if (hasNextPage && !isLoading) fetchNextPage();
   }, [hasNextPage, isLoading, fetchNextPage]);
   return operations as unknown as Operation[];
+}
+
+/** How long a change of the bot may wait for the name of whoever is behind it. */
+const NAMED_WITHIN_MS = 60_000;
+
+/** Whom the bot signed the issue's operations for, from the index (18 `issueSignedFor`). */
+function useSignedFor(scope: IssueScope, operations: readonly Operation[]) {
+  const { appKey } = scope.workspace.state.global.switchboard;
+  const last = appKey
+    ? operations.findLast(
+        ({ action }) => action.context?.signer?.app?.key === appKey,
+      )
+    : undefined;
+  const id = last?.action.id;
+  const workspaceId = scope.workspace.header.id;
+  const issueId = scope.issue.header.id;
+  const rows = usePlanRead(
+    id ? scope.api : undefined,
+    workspaceId,
+    `${issueId} ${id}`,
+    (api) => api.issueSignedFor({ workspaceId, issueId }),
+    (known) =>
+      !last ||
+      known.some((one) => one.actionId === id) ||
+      Date.now() - timeOf(last) > NAMED_WITHIN_MS,
+  );
+  return useMemo(
+    () => new Map(rows?.map((row) => [row.actionId, row])),
+    [rows],
+  );
 }
 
 /** Matches the issue's stored failures against the journal (05 "Changes that didn't apply"). */
@@ -118,6 +149,15 @@ export function actorLabel(
     });
   return personName(scope, signer.address) || t("issue.actor.system");
 }
+
+/** Who an entry is of: whom the bot signed it for, or its signer. */
+const entryActor = (scope: IssueScope, { by, signer, webhook }: Entry) => {
+  if (!by) return actorLabel(scope, signer, webhook);
+  const name = personName(scope, by.address);
+  return by.through
+    ? t("issue.actor.through", { name, through: by.through })
+    : name;
+};
 
 /**
  * What an entry says after its actor, such as "finished working on this ·
@@ -200,15 +240,26 @@ export function ActivityView(props: {
   const planRows = usePlanRead(scope.api, workspaceId, issueId, (api) =>
     api.planActivity({ workspaceId, issueId }),
   )?.rows;
+  const signedFor = useSignedFor(scope, props.operations);
   const issueKey = keyOf(scope, scope.issue);
   const entries = useMemo(
     () =>
       [
-        ...activityEntries(props.operations, namesFor(scope, now)),
+        ...activityEntries(props.operations, {
+          ...namesFor(scope, now),
+          signedFor,
+        }),
         ...planTimelineEntries(planRows ?? [], issueKey, scope.workspace),
       ].sort((a, b) => a.at - b.at),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.operations, scope.project, scope.issues, scope.workspace, planRows],
+    [
+      props.operations,
+      scope.project,
+      scope.issues,
+      scope.workspace,
+      planRows,
+      signedFor,
+    ],
   );
   const comments = scope.issue.state.global.comments;
   const visible = entries.filter((e) => {
@@ -230,12 +281,7 @@ export function ActivityView(props: {
       {entry.family === "github" ? null : (
         <>
           <span className="text-foreground">
-            {entry.by
-              ? t("issue.actor.through", {
-                  name: personName(scope, entry.by.address),
-                  through: entry.by.through,
-                })
-              : actorLabel(scope, entry.signer, entry.webhook)}
+            {entryActor(scope, entry)}
           </span>{" "}
         </>
       )}
@@ -283,7 +329,7 @@ export function ActivityView(props: {
           }
         >
           <span className="text-foreground">
-            {actorLabel(scope, row.entries[0].signer, row.entries[0].webhook)}
+            {entryActor(scope, row.entries[0])}
           </span>{" "}
           {t("issue.activity.group", {
             families: row.families

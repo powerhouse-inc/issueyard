@@ -133,6 +133,7 @@ type IndexStatus {
 # ---- One issue (05, 07, 09, 11) ----
 
 type RelationRow { id: OID! kind: RelationKind! source: IssueRef! target: IssueRef! sourceStatusCategory: StatusCategory! targetStatusCategory: StatusCategory! }
+type SignedFor { actionId: String! address: EthereumAddress! through: String }   # through: "through the bot Helper"
 type IssueCycles { stretches: [CycleStretch!]! cycleIds: [OID!]! carriedOver: Int! }   # cycleIds and carriedOver follow 09 Carry-over history
 type CycleStretch { cycleId: OID! enteredAt: DateTime! leftAt: DateTime }
 type StatusStretch { statusId: OID! category: StatusCategory! enteredAt: DateTime! leftAt: DateTime }
@@ -329,6 +330,7 @@ type Query {
   # One issue
   issueChildren(workspaceId: PHID!, parentIds: [PHID!]!, includeArchived: Boolean! = false): [IssueRow!]!   # ≤ 100 parents; by parent, then sortKey; 100 rows per parent
   issueRelations(workspaceId: PHID!, issueIds: [PHID!]!): [RelationRow!]!                   # ≤ 500 ids; rows where an id is the source or the target
+  issueSignedFor(workspaceId: PHID!, issueId: PHID!): [SignedFor!]!                          # whom the Switchboard signed the issue's operations for; empty where no notifier runs
   issueCycles(workspaceId: PHID!, issueId: PHID!): IssueCycles!
   statusHistory(workspaceId: PHID!, issueId: PHID!): [StatusStretch!]!                       # oldest first
   issuePlans(workspaceId: PHID!, issueId: PHID!, includeArchived: Boolean! = false): [PlanRow!]!
@@ -432,7 +434,7 @@ A module's read function runs in the same process as the subgraph, like the writ
 
 | From | Fields |
 |---|---|
-| M1 | `listIssues` (one project, no filters, search or grouping), `resolveRef`, `firstSortKey`, `issueChildren`, `issueRelations`, `issueCounts`, `indexStatus`, `account`, `serverInfo` |
+| M1 | `listIssues` (one project, no filters, search or grouping), `resolveRef`, `firstSortKey`, `issueChildren`, `issueRelations`, `issueSignedFor`, `issueCounts`, `indexStatus`, `account`, `serverInfo` |
 | M2 | `issueGroups`, the full `listIssues`, `listIssueIds`, `issuesByIds`, `searchIssues`, `indexChanges` |
 | M3 | `githubConflictCounts` |
 | M4 | `issuePlans`, `planRevisions`, `planActivity`, `agents` |

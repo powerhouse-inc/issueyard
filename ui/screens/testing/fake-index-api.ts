@@ -11,6 +11,7 @@ import {
   type IndexApi,
   type RefResult,
   type RelationRow,
+  type SignedFor,
   type SearchHit,
   type IssueGroup,
   type IssueQuery,
@@ -37,6 +38,7 @@ export class FakeIndexApi implements IndexApi {
   /** Ids of rows the view's filters exclude: lists skip them, children don't. */
   unmatched = new Set<string>();
   relations: RelationRow[] = [];
+  signedFor: SignedFor[] = [];
   hits: SearchHit[] = [];
   /** Revisions by plan id, newest first. */
   revisions = new Map<string, PlanRevision[]>();
@@ -466,6 +468,9 @@ export class FakeIndexApi implements IndexApi {
           input.issueIds.includes(r.target.id),
       ),
     );
+  }
+  issueSignedFor(input: Input<"issueSignedFor">) {
+    return this.record("issueSignedFor", input, () => this.signedFor);
   }
   searchIssues(input: Input<"searchIssues">) {
     return this.record("searchIssues", input, () => this.hits);

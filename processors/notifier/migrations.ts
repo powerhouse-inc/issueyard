@@ -11,6 +11,7 @@ export const TABLES = [
   "notifier_errors",
   "notifier_repository",
   "notifier_sync_errors",
+  "signed_for",
 ] as const;
 
 export async function up(db: IRelationalDb<any>): Promise<void> {
@@ -119,4 +120,21 @@ export async function up(db: IRelationalDb<any>): Promise<void> {
     .addColumn("first_seen_at", "timestamptz", (col) => col.notNull())
     .ifNotExists()
     .execute();
+  await db.schema
+    .createTable("signed_for")
+    .addColumn("action_id", ID, (col) => col.primaryKey())
+    .addColumn("operation_id", ID, (col) => col.notNull())
+    .addColumn("issue_id", ID, (col) => col.notNull())
+    .addColumn("address", ID, (col) => col.notNull())
+    .addColumn("through", "text")
+    .addColumn("at", "timestamptz", (col) => col.notNull())
+    .ifNotExists()
+    .execute();
+  for (const column of ["operation_id", "issue_id", "address"])
+    await db.schema
+      .createIndex(`signed_for_${column}`)
+      .on("signed_for")
+      .column(column)
+      .ifNotExists()
+      .execute();
 }

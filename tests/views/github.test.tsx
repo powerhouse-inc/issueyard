@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -99,6 +100,58 @@ describe("GitHub in the views", () => {
     });
     await act(() => done);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks once before parents with open sub-issues move to Done, and not for one that moves along", async () => {
+    const [first, second, along, free] = [row(), row(), row(), row()];
+    const rows = [first, second, along, free];
+    const index = new FakeIndexApi();
+    index.rows = rows;
+    for (const item of rows) reactor.seed(item);
+    const open = (id: string) => ({ id, key: `IY-${id}`, title: `Open ${id}` });
+    const under = new Map([
+      [first.id, [open("x"), open(along.id)]],
+      [second.id, [open("y")]],
+    ]);
+    const { result } = renderHook(
+      () =>
+        useViewEdits({
+          data: { ...workspace, openSubIssues: (id) => under.get(id) ?? [] },
+          list: useIssueList(null),
+          scope: { kind: "project", projectId: IY.id },
+        }),
+      {
+        wrapper: ({ children }) => (
+          <IndexApiProvider api={index}>{children}</IndexApiProvider>
+        ),
+      },
+    );
+    const move = (value: string) => {
+      let moved!: Promise<void>;
+      act(() => {
+        moved = result.current.bulk(rows, { kind: "status", value });
+      });
+      return moved;
+    };
+    const answer = (name: string) => {
+      const view = render(result.current.dialog);
+      const dialog = screen.getByRole("dialog", {
+        name: t("issue.done.title", { count: 2 }),
+      });
+      expect(within(dialog).getByText("Open x")).toBeTruthy();
+      expect(within(dialog).getByText("Open y")).toBeTruthy();
+      expect(within(dialog).queryByText(`Open ${along.id}`)).toBeNull();
+      fireEvent.click(within(dialog).getByText(name));
+      view.unmount();
+    };
+    let moved = move("iy-done");
+    answer(t("issue.done.cancel"));
+    await act(() => moved);
+    expect(reactor.writes).toHaveLength(0);
+    moved = move("iy-done");
+    answer(t("issue.done.submit", { status: "Done" }));
+    await act(() => moved);
+    await waitFor(() => expect(reactor.writes).toHaveLength(4));
   });
 
   // AC 06-27

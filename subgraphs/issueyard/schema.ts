@@ -252,6 +252,15 @@ export const RelationRow = ph.object("RelationRow", {
   },
 });
 
+/** Whom the Switchboard signed an operation for, such as whoever approved a bot's change. */
+export const SignedFor = ph.object("SignedFor", {
+  fields: {
+    actionId: ph.String(required),
+    address: ph.EthereumAddress(required),
+    through: ph.String(),
+  },
+});
+
 // ---- Accounts and the server (02, 04, 15) ----
 
 export const Membership = ph.object("Membership", {

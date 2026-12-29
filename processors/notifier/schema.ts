@@ -88,6 +88,16 @@ export interface NotifierSyncErrorsTable {
   first_seen_at: Timestamp;
 }
 
+/** Whom the Switchboard signed a change for (signed-for.ts). */
+export interface SignedForTable {
+  action_id: string;
+  operation_id: string;
+  issue_id: string;
+  address: string;
+  through: string | null;
+  at: Timestamp;
+}
+
 export interface DB {
   notifications: NotificationsTable;
   notifier_issue: NotifierIssueTable;
@@ -97,4 +107,5 @@ export interface DB {
   notifier_errors: NotifierErrorsTable;
   notifier_repository: NotifierRepositoryTable;
   notifier_sync_errors: NotifierSyncErrorsTable;
+  signed_for: SignedForTable;
 }

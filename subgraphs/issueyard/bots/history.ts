@@ -7,6 +7,7 @@ import {
   throughWebhook,
   webhookDoing,
 } from "../../../document-models/shared/webhook-label.js";
+import { signedForOfIssue } from "../../../processors/notifier/index.js";
 import type { RosterOperation } from "../roster-sync.js";
 import type { BotContext, Values } from "./agreement.js";
 import {
@@ -78,11 +79,17 @@ export async function eventsOf(
   issue: Issue,
   since?: string,
 ): Promise<Event[]> {
-  const [operations, actor, person] = await Promise.all([
-    operationsOf<RosterOperation>(ctx, issue.id, since),
+  const [operations, actor, person, signedFor] = await Promise.all([
+    operationsOf<RosterOperation & { action: { id: string } }>(
+      ctx,
+      issue.id,
+      since,
+    ),
     actorsFor(ctx, yard),
     namesFor(ctx, yard),
+    signedForOfIssue(issue.id),
   ]);
+  const behind = new Map(signedFor.map((one) => [one.actionId, one]));
   return operations.flatMap(
     ({ action, error, deniedReason, timestampUtcMs }) => {
       const words = WORDS[action.type] as (typeof WORDS)[string] | undefined;
@@ -91,15 +98,18 @@ export async function eventsOf(
       const signer = action.context?.signer;
       const hook = webhookDoing(action.type, input, issue.state.comments);
       // What the Switchboard signed for somebody says for whom.
+      const by = behind.get(action.id);
       const who =
         action.type === "INIT_ISSUE"
           ? actor(issue.state.createdBy)
-          : actor({
-              address: signer?.user?.address,
-              appKey: signer?.app?.key,
-              label:
-                hook === null ? text(input.actorLabel) : throughWebhook(hook),
-            });
+          : by
+            ? actor({ address: by.address, label: by.through })
+            : actor({
+                address: signer?.user?.address,
+                appKey: signer?.app?.key,
+                label:
+                  hook === null ? text(input.actorLabel) : throughWebhook(hook),
+              });
       const said = words(input, { person, issue });
       return [{ at: timestampUtcMs, said: `${who} ${said}` }];
     },

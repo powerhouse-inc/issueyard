@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 30_000 });
 import { fixture } from "../../../tests/harness/operations/fixtures.js";
 import { LATER } from "../../../document-models/shared/testing.js";
-import { noteAsker, noteBehind } from "../../shared/index.js";
+import { noteAsker, noteBehind, type Behind } from "../../shared/index.js";
+import {
+  operationsSignedFor,
+  signedForOfIssue,
+  signedForOperations,
+} from "../signed-for.js";
 import { agentStarted } from "../engine.js";
 import {
   AGENT_KEY,
@@ -595,6 +600,48 @@ describe("bot writes", () => {
     expect((await told()).slice(1)).toEqual([
       [ALICE, "status_changed", "HUMAN", BOB],
     ]);
+  });
+
+  it("keeps for the history whom the Switchboard signed a change for, until the issue is deleted", async () => {
+    w = await world();
+    const { issue } = w.actions;
+    await w.create(ALICE);
+    const move = async (statusId: string, by?: Behind) => {
+      const action = issue.setStatus({ statusId, sortKey: "a1", at: AT });
+      if (by) noteBehind([action.id], by);
+      await w!.issue(action, BOT_ADDRESS, BOT_KEY);
+      return action.id;
+    };
+    const through = "through the bot Helper";
+    const moved = await move("progress", { address: BOB, through });
+    await move("done", { address: ALICE, automatic: true });
+    await move("progress");
+    // Whoever signs it is in the operation already.
+    const entry = await w.issue(
+      issue.setStatus({ statusId: "done", sortKey: "a1", at: AT }),
+      ALICE,
+    );
+    expect(await signedForOfIssue(w.issueId)).toEqual([
+      { actionId: moved, address: BOB, through },
+    ]);
+    const [operationId] = await operationsSignedFor(BOB);
+    expect(await signedForOperations([operationId, "another"])).toEqual(
+      new Map([[operationId, BOB]]),
+    );
+    await w.redeliver({
+      operation: {
+        ...entry.operation,
+        id: "del",
+        action: {
+          ...entry.operation.action,
+          type: "DELETE_DOCUMENT",
+          scope: "document",
+          input: { documentId: w.issueId },
+        },
+      },
+      context: { ...entry.context, scope: "document" },
+    });
+    expect(await signedForOfIssue(w.issueId)).toEqual([]);
   });
 
   it("names the agent that a change was made for", async () => {

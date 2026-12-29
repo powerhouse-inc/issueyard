@@ -38,6 +38,11 @@ import { DATE_SHORTCUTS, dateShortcuts, dueState } from "./dates.js";
 import { Picker, issueItems, memberItems, type PickerItem } from "./picker.js";
 import { LabelDot, LabelPicker } from "./label-picker.js";
 import type { Operation } from "./activity.js";
+import {
+  becomesDone,
+  openSubIssues,
+  useDoneConfirm,
+} from "./open-sub-issues.js";
 import type { useIssueEdit } from "./scope.js";
 import { keyOf, permissions, type IssueScope } from "./scope.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
@@ -192,6 +197,7 @@ export function StatusControl(props: {
     : undefined;
   const github = scope.issue.state.global.github;
   const { confirm, dialog } = useGitHubStateConfirm();
+  const done = useDoneConfirm();
   const items: PickerItem[] = project
     ? orderedStatuses(project.statuses).map((s) => ({
         value: s.id,
@@ -211,6 +217,17 @@ export function StatusControl(props: {
           if (statusId === scope.issue.state.global.statusId) return;
           const target = project?.statuses.find((s) => s.id === statusId);
           const name = target?.name ?? "";
+          if (
+            becomesDone(status?.category, target?.category) &&
+            !(await done.confirm([
+              {
+                key: keyOf(scope, scope.issue),
+                status: name,
+                open: openSubIssues(scope.issue.header.id, scope),
+              },
+            ]))
+          )
+            return;
           if (
             github?.tracking === "TRACKED" &&
             crossesClosedLine(status?.category, target?.category) &&
@@ -253,6 +270,7 @@ export function StatusControl(props: {
           </Trigger>
         }
       />
+      {done.dialog}
       {dialog}
     </Row>
   );

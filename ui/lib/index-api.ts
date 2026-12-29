@@ -328,6 +328,14 @@ export type RelationRow = {
   targetStatusCategory: StatusCategory;
 };
 
+/** Whom the Switchboard signed an operation for: whoever approved a bot's change. */
+export type SignedFor = {
+  actionId: string;
+  address: string;
+  /** Such as "through the bot Helper". */
+  through: string | null;
+};
+
 export type RefResult = {
   kind: "ISSUE" | "PLAN" | "MOVED" | "DELETED" | "NOT_FOUND";
   issueId?: string | null;
@@ -516,6 +524,11 @@ export interface IndexApi {
     workspaceId: string;
     issueIds: string[];
   }): Promise<RelationRow[]>;
+  /** Whom the Switchboard signed the issue's operations for, as far as it knows. */
+  issueSignedFor(input: {
+    workspaceId: string;
+    issueId: string;
+  }): Promise<SignedFor[]>;
   searchIssues(input: {
     workspaceId: string;
     text: string;
@@ -631,6 +644,7 @@ export const INDEX_OPERATIONS = {
   issuesByIds: `query IssuesByIds($workspaceId: PHID!, $ids: [PHID!]!) { issuesByIds(workspaceId: $workspaceId, ids: $ids) { ${ROW} } }`,
   issueChildren: `query IssueChildren($workspaceId: PHID!, $parentIds: [PHID!]!, $includeArchived: Boolean!) { issueChildren(workspaceId: $workspaceId, parentIds: $parentIds, includeArchived: $includeArchived) { ${ROW} } }`,
   issueRelations: `query IssueRelations($workspaceId: PHID!, $issueIds: [PHID!]!) { issueRelations(workspaceId: $workspaceId, issueIds: $issueIds) { id kind sourceStatusCategory targetStatusCategory source { ${REF} } target { ${REF} } } }`,
+  issueSignedFor: `query IssueSignedFor($workspaceId: PHID!, $issueId: PHID!) { issueSignedFor(workspaceId: $workspaceId, issueId: $issueId) { actionId address through } }`,
   searchIssues: `query SearchIssues($workspaceId: PHID!, $text: String!, $projectId: PHID, $includeArchived: Boolean!, $first: Int!) { searchIssues(workspaceId: $workspaceId, text: $text, projectId: $projectId, includeArchived: $includeArchived, first: $first) { row { ${ROW} } rank titleMarked snippet snippetSource } }`,
   indexStatus: `query IndexStatus($workspaceId: PHID!) { indexStatus(workspaceId: $workspaceId) { state indexed total cursor error } }`,
   planRevisions: `query PlanRevisions($workspaceId: PHID!, $planId: PHID!, $revision: Int, $withBody: Boolean!, $first: Int!, $after: String) { planRevisions(workspaceId: $workspaceId, planId: $planId, revision: $revision, withBody: $withBody, first: $first, after: $after) { rows { revision revisionId title body charsAdded charsRemoved ${ACTOR} at operationId restoredFrom } endCursor hasMore } }`,
@@ -829,6 +843,7 @@ export function graphqlIndexApi(options: {
           }),
     issueRelations: async (input) =>
       input.issueIds.length === 0 ? [] : call("issueRelations", input),
+    issueSignedFor: (input) => call("issueSignedFor", input),
     searchIssues: (input) =>
       call("searchIssues", {
         workspaceId: input.workspaceId,

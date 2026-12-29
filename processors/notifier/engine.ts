@@ -60,6 +60,7 @@ import {
   type WorkspaceAccess,
 } from "./access.js";
 import type { DB, Json } from "./schema.js";
+import { keepSignedFor } from "./signed-for.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Older than this on arrival, an operation notifies nobody (long offline stretches). */
@@ -164,6 +165,8 @@ type Draft = {
   sourceId?: string;
   bot: boolean;
   human: string | null;
+  /** Whom the bot signed it for, unless they only set it off. */
+  signedFor?: { address: string; through: string | null };
 };
 
 export type Listener = (
@@ -426,10 +429,11 @@ export class NotifierEngine {
       .where("deleted_at", "is", null)
       .execute();
     if (issue)
-      await this.db
-        .deleteFrom("notifier_issue")
-        .where("issue_id", "=", documentId)
-        .execute();
+      for (const table of ["notifier_issue", "signed_for"] as const)
+        await this.db
+          .deleteFrom(table)
+          .where("issue_id", "=", documentId)
+          .execute();
     else
       await this.db
         .deleteFrom("notifier_plan")
@@ -481,8 +485,9 @@ export class NotifierEngine {
     };
     const bot = operator.kind === "BOT";
     const { comments = [] } = globalStateOf<Partial<IssueState>>(entry) ?? {};
-    const by = bot ? signedFor(entry, workspace, comments) : operator;
-    if (!by || ("automatic" in by && by.automatic))
+    const behind = bot ? signedFor(entry, workspace, comments) : null;
+    const by = bot ? behind : operator;
+    if (!by || behind?.automatic)
       return {
         ...base,
         bot,
@@ -516,6 +521,9 @@ export class NotifierEngine {
       ...base,
       bot,
       human: by.address,
+      ...(behind?.kind === "HUMAN" && {
+        signedFor: { address: behind.address, through: behind.through ?? null },
+      }),
       row: {
         actor_kind: "HUMAN",
         actor_address: by.address,
@@ -822,6 +830,15 @@ export class NotifierEngine {
     const behind =
       before !== undefined && entry.operation.index <= before.head_index;
     if (behind && !replay) return;
+    // Later, whoever asked for something may have asked for something else.
+    if (draft.signedFor && !replay)
+      await keepSignedFor(this.db, {
+        ...draft.signedFor,
+        actionId: entry.operation.action.id,
+        operationId: entry.operation.id,
+        issueId,
+        at: draft.at,
+      });
     const input = inputOf<Record<string, unknown>>(entry);
     const assignees = memberAssignees(state.assignees, workspace.members);
     const added = newlyAssigned(

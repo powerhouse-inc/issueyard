@@ -96,7 +96,9 @@ export function SourceMark(props: { row: IssueRow }) {
   );
 }
 
+/** Nothing without a priority: empty bars on every card say nothing. */
 export function PriorityMark(props: { row: IssueRow }) {
+  if (props.row.priority === "NONE") return null;
   return (
     <span title={t(`priority.${props.row.priority}`)} className="inline-flex">
       <PriorityIcon priority={props.row.priority} />

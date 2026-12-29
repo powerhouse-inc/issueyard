@@ -110,6 +110,8 @@ export function localIndex(options: {
       ),
     issueRelations: ({ workspaceId, issueIds }) =>
       inScope(workspaceId, (s) => queries.issueRelations(index, s, issueIds)),
+    // Here nobody signs for somebody else.
+    issueSignedFor: () => Promise.resolve([]),
     issueCounts: ({ workspaceId, projectId }) =>
       inScope(workspaceId, (s) => queries.issueCounts(index, s, projectId)),
     firstSortKey: ({ workspaceId, projectId, statusId }) =>

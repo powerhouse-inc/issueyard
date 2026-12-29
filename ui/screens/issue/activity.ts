@@ -48,6 +48,8 @@ export type Family =
   | "plan"
   | "github";
 
+export type SignedBy = { address: string; through?: string | null };
+
 /** One change, as words the timeline formats: `verb` is a string key suffix. */
 export type Entry = {
   id: string;
@@ -59,7 +61,7 @@ export type Entry = {
   /** The incoming webhook the bot signed it for. */
   webhook?: string | null;
   /** Whom the bot signed it for, and how: "through the bot Helper". */
-  by?: { address: string; through: string } | null;
+  by?: SignedBy | null;
   verb: string;
   values: Record<string, string>;
   commentId?: string;
@@ -81,6 +83,8 @@ export type Names = {
    * from the bot's operations; on anyone else's it is ignored.
    */
   isBot?: (signer: Signer) => boolean;
+  /** Whom the bot signed an operation for, by its action's id. */
+  signedFor?: ReadonlyMap<string, SignedBy>;
   /** The project's auto-archive days for a status, 0 when the rule is off. */
   autoArchiveDays?: (statusId: string) => number;
   /** Synced field names as words, joined: "title and labels". */
@@ -123,7 +127,7 @@ function signerOf(operation: Operation): Signer {
   };
 }
 
-const timeOf = (operation: Operation) =>
+export const timeOf = (operation: Operation) =>
   typeof operation.timestampUtcMs === "number"
     ? operation.timestampUtcMs
     : Date.parse(operation.timestampUtcMs) || Number(operation.timestampUtcMs);
@@ -158,14 +162,20 @@ export function activityEntries(
         author: { label: str(input.actorLabel) },
         createdAt: str(input.at),
       });
+    const isBot = names.isBot?.(signer) === true;
+    const id = operation.action.id ?? `op-${operation.index}`;
     const base = {
-      id: operation.action.id ?? `op-${operation.index}`,
+      id,
       at: timeOf(operation),
       signer,
-      webhook: names.isBot?.(signer)
-        ? webhookDoing(type, input, comments)
+      webhook: isBot ? webhookDoing(type, input, comments) : null,
+      by: isBot
+        ? ((type === "INIT_ISSUE" ? askedBy(input) : null) ??
+          names.signedFor?.get(id) ??
+          null)
         : null,
     };
+    const actor = base.by?.address ?? signer.address;
     const push = (
       family: Family,
       verb: string,
@@ -192,7 +202,6 @@ export function activityEntries(
           names.person(a),
         );
         push("created", "created");
-        if (names.isBot?.(signer)) entries.at(-1)!.by = askedBy(input);
         break;
       case "SET_TITLE":
         if (str(fields.title) !== str(input.title))
@@ -256,9 +265,7 @@ export function activityEntries(
         const who = names.person(input);
         if (assignees.includes(who)) break;
         assignees.push(who);
-        const self =
-          base.signer.address &&
-          str(input.address).toLowerCase() === base.signer.address;
+        const self = actor && str(input.address).toLowerCase() === actor;
         push("people", self ? "selfAssigned" : "assigned", { who });
         break;
       }
@@ -478,8 +485,12 @@ function askedBy({ createdBy }: Input): Entry["by"] {
     : null;
 }
 
-const sameActor = (a: Signer, b: Signer) =>
-  a.address === b.address && a.appKey === b.appKey;
+const sameActor = (a: Entry, b: Entry) =>
+  a.signer.address === b.signer.address &&
+  a.signer.appKey === b.signer.appKey &&
+  a.webhook === b.webhook &&
+  a.by?.address === b.by?.address &&
+  a.by?.through === b.by?.through;
 
 /**
  * 05 "Grouping": consecutive entries of one family by one actor merge while
@@ -506,8 +517,7 @@ export function groupEntries(entries: readonly Entry[]): Row[] {
       entry.family !== "comment" &&
       entry.family !== "created" &&
       entry.groupKey === last.groupKey &&
-      sameActor(entry.signer, last.signer) &&
-      entry.webhook === last.webhook &&
+      sameActor(entry, last) &&
       entry.at - last.at <= FIVE_MINUTES &&
       entry.at - run[0].at <= THIRTY_MINUTES;
     if (!merges) flush();

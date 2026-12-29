@@ -20,6 +20,10 @@ import {
   IssueIndex,
 } from "../../processors/issue-index/index.js";
 import {
+  operationsSignedFor,
+  signedForOperations,
+} from "../../processors/notifier/index.js";
+import {
   assertMinimumClientVersion,
   minimumClientVersion,
   onRosterOperation,
@@ -44,7 +48,7 @@ import { startBrowserCleanup } from "./closed-browsers.js";
 import { inboxEntries, watchSync } from "./inbox.js";
 import { InboxPush } from "./push.js";
 import { initiativeEntries } from "./initiatives.js";
-import { widgetEntries } from "./widgets.js";
+import { widgetEntries, type Behind } from "./widgets.js";
 import { createAccountEntry, sharingEntries } from "./sharing-entries.js";
 import { webhookEntries } from "./webhook-entries.js";
 import { DocumentAccess, type DriveDocument } from "./document-access.js";
@@ -94,6 +98,7 @@ import {
   RepoConflictCount,
   SearchHit,
   ServerInfo,
+  SignedFor,
   IssueCounts,
   IssueGroup,
   IssuePage,
@@ -356,6 +361,16 @@ export class IssueyardSubgraph extends Subgraph {
             subgraph.index(),
             await subgraph.scope(request, args.workspaceId),
             args.issueIds,
+          ) as never,
+      }),
+      schema.query("issueSignedFor", {
+        args: { workspaceId, issueId: ph.PHID(required) },
+        type: ph.list(ph.ref(SignedFor, required), required),
+        resolve: async ({ args, request, subgraph }) =>
+          reads.issueSignedFor(
+            subgraph.index(),
+            await subgraph.scope(request, args.workspaceId),
+            args.issueId,
           ) as never,
       }),
       schema.query("account", {
@@ -666,6 +681,9 @@ export class IssueyardSubgraph extends Subgraph {
   }
 
   /** The `issue-index` tables, read-only. */
+  /** Absent on the reader of a drive that lives in a browser. */
+  readonly behind?: Behind = { signedForOperations, operationsSignedFor };
+
   index(): reads.IndexReader {
     return IssueIndex.query("index", this.relationalDb);
   }

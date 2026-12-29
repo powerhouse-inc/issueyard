@@ -154,7 +154,7 @@ Status colors are data on each `Status` ([domain model](03-domain-model.md#proje
 | Canceled | CANCELED | `#ef4444` |
 
 - **Status icon** (14 px circle in the status color): dashed outline for BACKLOG, plain outline for UNSTARTED, half-filled for STARTED, filled with a check for COMPLETED, filled with a cross for CANCELED.
-- **Priority icon** (14 px): three ascending bars, filled 1, 2 or 3 for low, medium and high in the priority color; urgent is a filled rounded square with `!` in `priority-urgent`; none is three empty ascending bars in `priority-none`.
+- **Priority icon** (14 px): three ascending bars, filled 1, 2 or 3 for low, medium and high in the priority color; urgent is a filled rounded square with `!` in `priority-urgent`; none is three empty ascending bars in `priority-none`, only where a priority is chosen or named: a card or row without a priority shows no icon.
 - **Labels** render as a 6 px dot in the label color plus the name, on a `muted` pill. Label and status colors are never used as text color.
 - **Health** ([09](09-planning.md#progress-and-health)) has three colors, `health-on-track`, `health-at-risk` and `health-off-track`. A health badge is an 8 px dot in the health color plus the words "On track", "At risk" or "Off track" in `foreground`, with no fill. "No health" is a `muted-foreground` ring and text. The colors are used for the dot, the fill of the initiative's timeline meter and the caption mark of a burn-up, never as text color.
 

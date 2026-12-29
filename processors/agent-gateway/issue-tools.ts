@@ -22,6 +22,7 @@ import {
 import { issuePolicy } from "../../document-models/issue/policy.js";
 import { liveAgentId } from "../../packages/filters/src/sql.js";
 import { fullTextAvailable, tsQuery } from "../issue-index/index.js";
+import { signedForOperations } from "../notifier/index.js";
 import { workspaceMoving } from "../shared/index.js";
 import { denied, invalid, toolError, type ToolError } from "./errors.js";
 import {
@@ -776,6 +777,7 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
     .selectFrom("activity")
     .select([
       "id",
+      "operation_id",
       "type",
       "at",
       "actor_address",
@@ -816,6 +818,11 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
     .limit(activityLimit + 1)
     .execute();
   const activityPage = activityRows.slice(0, activityLimit).reverse();
+  const people = await signedForOperations(
+    activityPage.flatMap((row) =>
+      row.actor_kind === "BOT" ? [row.operation_id] : [],
+    ),
+  );
   const activity = activityPage.map((row) => {
     const agentEntry = row.agent_id
       ? workspace.agents.find((entry) => entry.id === row.agent_id)
@@ -825,9 +832,12 @@ async function issueGet(ctx: Ctx, args: Args): Promise<Perform> {
           appKey: agentEntry.appKey,
           label: row.actor_label,
         })
-      : row.actor_kind === "BOT"
+      : row.actor_kind === "BOT" && !people.has(row.operation_id)
         ? "Automation"
-        : personName(workspace, row.actor_address);
+        : personName(
+            workspace,
+            people.get(row.operation_id) ?? row.actor_address,
+          );
     return {
       type: row.type,
       at: new Date(row.at).toISOString(),

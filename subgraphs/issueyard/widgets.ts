@@ -680,6 +680,12 @@ function readActivityCursor(after: string, hash: string) {
   return { at: new Date(value.at), id: value.id };
 }
 
+/** Whom the Switchboard signed operations for; a drive in a browser has none. */
+export type Behind = {
+  signedForOperations(ids: readonly string[]): Promise<Map<string, string>>;
+  operationsSignedFor(address: string): Promise<string[]>;
+};
+
 export async function activityFeed(
   db: IndexReader,
   scope: Scope,
@@ -691,6 +697,7 @@ export async function activityFeed(
     first: number;
     after?: string | null;
   },
+  behind?: Behind,
 ) {
   limit("first", args.first, 100);
   let rows = activityBase(db, scope, args.query)
@@ -715,8 +722,16 @@ export async function activityFeed(
     .orderBy("activity.at", "desc")
     .orderBy("activity.id", "desc");
   if (args.issueId) rows = rows.where("activity.issue_id", "=", args.issueId);
-  if (args.actor)
-    rows = rows.where("activity.actor_address", "=", args.actor.toLowerCase());
+  if (args.actor) {
+    const address = args.actor.toLowerCase();
+    const others = (await behind?.operationsSignedFor(address)) ?? [];
+    rows = rows.where((eb) =>
+      eb.or([
+        eb("activity.actor_address", "=", address),
+        ...(others.length ? [eb("activity.operation_id", "in", others)] : []),
+      ]),
+    );
+  }
   if (args.families?.length) {
     rows = rows.where(
       sql<SqlBool>`(${sql.join(args.families.map(familyCondition), sql` or `)})`,
@@ -761,6 +776,9 @@ export async function activityFeed(
     .slice(0, args.first + 1);
   const page = found.slice(0, args.first);
   const last = page.at(-1);
+  const people = await behind?.signedForOperations(
+    page.flatMap((row) => (row.actor_kind === "BOT" ? [row.operation_id] : [])),
+  );
   return {
     rows: page.map((row) => ({
       id: row.id,
@@ -772,12 +790,19 @@ export async function activityFeed(
       operationId: row.operation_id,
       type: row.type,
       family: familyOfType(row.type),
-      actor: {
-        kind: row.actor_kind,
-        address: row.actor_address,
-        agentId: row.agent_id,
-        label: row.actor_label,
-      },
+      actor: people?.has(row.operation_id)
+        ? {
+            kind: "HUMAN",
+            address: people.get(row.operation_id)!,
+            agentId: null,
+            label: null,
+          }
+        : {
+            kind: row.actor_kind,
+            address: row.actor_address,
+            agentId: row.agent_id,
+            label: row.actor_label,
+          },
       agentCallId: row.agent_call_id,
       at: row.at,
       summary: (typeof row.summary === "string"
@@ -1150,6 +1175,7 @@ export function widgetEntries(
           subgraph.index(),
           await subgraph.scope(request, args.query.workspaceId),
           args as never,
+          subgraph.behind,
         ) as never,
     }),
     schema.query("statusHistory", {

@@ -128,7 +128,9 @@ function IssueRow(props: {
         </span>
         <span className="truncate">{issue.state.global.title}</span>
       </AppLink>
-      <PriorityIcon priority={issue.state.global.priority} />
+      {issue.state.global.priority !== "NONE" && (
+        <PriorityIcon priority={issue.state.global.priority} />
+      )}
       {props.onRemove && (
         <Button
           variant="ghost"

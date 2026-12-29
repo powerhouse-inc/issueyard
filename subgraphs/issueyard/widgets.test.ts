@@ -755,6 +755,42 @@ describe("activityFeed and pulse", () => {
     expect(comments.rows.every((row) => row.family === "COMMENT")).toBe(true);
   });
 
+  it("names whom the Switchboard signed a change for, also in one person's feed", async () => {
+    const w = await world();
+    await w.deliver(w.issue("t1"));
+    const entry = w.docs.issueOp(
+      "t1",
+      "SET_TITLE",
+      (s) => (s.title = "Renamed"),
+      {
+        input: { title: "Renamed" },
+        signer: { address: BOT_ADDRESS, appKey: BOT_KEY },
+        at: at(4, 2),
+      },
+    );
+    await w.deliver(entry);
+    const { id } = entry.operation;
+    const behind = {
+      signedForOperations: (ids: readonly string[]) =>
+        Promise.resolve(new Map(ids.includes(id) ? [[id, ALICE]] : [])),
+      operationsSignedFor: (address: string) =>
+        Promise.resolve(address === ALICE ? [id] : []),
+    };
+    const of = async (actor?: string) =>
+      (
+        await widgets.activityFeed(
+          w.store,
+          w.scope,
+          { query: query(), families: ["FIELDS"], actor, first: 20 },
+          behind,
+        )
+      ).rows.map((row) => row.actor);
+    const alice = { kind: "HUMAN", address: ALICE, agentId: null, label: null };
+    expect(await of()).toEqual([alice]);
+    expect(await of(ALICE)).toEqual([alice]);
+    expect(await of(`${ALICE.slice(0, -1)}f`)).toEqual([]);
+  });
+
   it("files a GitHub edit under GITHUB, in the feed and on the issue", async () => {
     const w = await world();
     await w.deliver(

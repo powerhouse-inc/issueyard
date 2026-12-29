@@ -359,10 +359,12 @@ function PreviewContent(props: {
             {preview.status.name}
           </span>
         )}
-        <span className="inline-flex items-center gap-1">
-          <PriorityIcon priority={preview.priority} className="size-3" />
-          {t(PRIORITY[preview.priority])}
-        </span>
+        {preview.priority !== "NONE" && (
+          <span className="inline-flex items-center gap-1">
+            <PriorityIcon priority={preview.priority} className="size-3" />
+            {t(PRIORITY[preview.priority])}
+          </span>
+        )}
         {preview.assignees.length > 0 ? (
           <span
             className="flex -space-x-1.5"

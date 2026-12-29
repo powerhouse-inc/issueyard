@@ -28,6 +28,7 @@ function history(
     (
       | ReturnType<typeof Issue.actions.addLabel>
       | ReturnType<typeof Issue.actions.addComment>
+      | ReturnType<typeof Issue.actions.setStatus>
     ),
   ][],
 ) {
@@ -329,4 +330,40 @@ it("names whom a chat's bot added an issue for, and believes only the Switchboar
   // One from GitHub says so itself, and a webhook has no person.
   expect(created(BOB, { address: ALICE, label: null })).toBeNull();
   expect(created(BOB, { address: null, label: through })).toBeNull();
+});
+
+it("names whom the Switchboard signed a change for, and doesn't group two people", () => {
+  const move = (statusId: string) =>
+    Issue.actions.setStatus({ statusId, sortKey: "a", at });
+  const operations = history([
+    [0, BOB, move("s2")],
+    [1, BOB, move("s1")],
+    [2, BOB, move("s2")],
+    [3, ALICE, move("s1")],
+  ]);
+  const through = "through the bot Helper";
+  // The first one is the creation.
+  const idOf = (step: number) => operations[step + 1].action.id!;
+  const [, ...entries] = activityEntries(operations, {
+    ...names,
+    isBot: ({ address }) => address === BOB.toLowerCase(),
+    // Nobody signs for the person who signed it: that one is ignored.
+    signedFor: new Map([
+      [idOf(0), { address: ALICE, through }],
+      [idOf(1), { address: ALICE, through }],
+      [idOf(2), { address: BOB, through: null }],
+      [idOf(3), { address: BOB, through }],
+    ]),
+  });
+  expect(entries.map(({ by }) => by?.address ?? null)).toEqual([
+    ALICE,
+    ALICE,
+    BOB,
+    null,
+  ]);
+  expect(groupEntries(entries).map(({ kind }) => kind)).toEqual([
+    "group",
+    "single",
+    "single",
+  ]);
 });

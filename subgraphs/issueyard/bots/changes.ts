@@ -77,6 +77,7 @@ import {
   issueIn,
   levelsAbove,
   levelsBelow,
+  openBelow,
   lyingHere,
   memberIn,
   namesFor,
@@ -1323,6 +1324,12 @@ const updateIssue: Kind = {
       !isClosed(statusOf(issue)) &&
       project.automation.closeChildrenWhenParentCloses &&
       (await levelsBelow(ctx, yard, issue)) > 1;
+    const stayOpen =
+      isMoved &&
+      status.category === "COMPLETED" &&
+      !project.automation.closeChildrenWhenParentCloses
+        ? await openBelow(ctx, yard, issue)
+        : 0;
     return {
       title: cardTitle(`Change ${key} `, state.title),
       lines: [
@@ -1330,6 +1337,14 @@ const updateIssue: Kind = {
         ...lines,
         ...(closesOthers
           ? [{ label: "Then", after: "Its open sub-issues are closed too" }]
+          : []),
+        ...(stayOpen > 0
+          ? [
+              {
+                label: "Still open",
+                after: `${stayOpen} ${stayOpen === 1 ? "sub-issue" : "sub-issues"}`,
+              },
+            ]
           : []),
       ],
       on: issue,

@@ -9,6 +9,10 @@ import {
 } from "../../../../packages/agent-sessions/src/index.js";
 import type { RowSession } from "../../../lib/agent-sessions.js";
 import {
+  openSubIssues,
+  type OpenSubIssue,
+} from "../../issue/open-sub-issues.js";
+import {
   atLeast,
   type ProjectState,
   type Role,
@@ -65,6 +69,8 @@ export type ViewsWorkspace = {
   sessions?: ReadonlyMap<string, readonly AgentSessionRow[]>;
   /** Every paired agent's label by id, revoked ones too. */
   agentLabels?: ReadonlyMap<string, string>;
+  /** What stays open under an issue set to Done, from this device's copy. */
+  openSubIssues?: (issueId: string) => readonly OpenSubIssue[];
 };
 
 /** The list screens' reading of the route's workspace. */
@@ -84,6 +90,7 @@ export function viewsWorkspace(data: WorkspaceData): ViewsWorkspace {
     role: data.role,
     sessions: sessionsByIssue(data),
     agentLabels: new Map(state.agents.map((a) => [a.id, a.label])),
+    openSubIssues: (issueId) => openSubIssues(issueId, data),
   };
 }
 

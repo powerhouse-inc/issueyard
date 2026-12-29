@@ -586,6 +586,21 @@ export async function idsBelow(
   return levels;
 }
 
+/** How many sub-issues right under an issue are still open. */
+export async function openBelow(ctx: BotContext, yard: Yard, issue: Issue) {
+  const { issueChildren } = (await askIndex(
+    ctx,
+    `query IssueyardOpenBelow($workspaceId: PHID!, $ids: [PHID!]!) {
+      issueChildren(workspaceId: $workspaceId, parentIds: $ids) { statusCategory }
+    }`,
+    { workspaceId: yard.workspace.id, ids: [issue.id] },
+  )) as { issueChildren: { statusCategory: string }[] };
+  return issueChildren.filter(
+    ({ statusCategory }) =>
+      statusCategory !== "COMPLETED" && statusCategory !== "CANCELED",
+  ).length;
+}
+
 /** How many levels an issue has with its sub-issues: 1 without any. */
 export const levelsBelow = async (ctx: BotContext, yard: Yard, issue: Issue) =>
   Math.min((await idsBelow(ctx, yard, issue)).length + 1, MOST_WALKED);

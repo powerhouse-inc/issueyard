@@ -473,7 +473,14 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
         return (
           <PickerCell row={row}>
             <PriorityMark row={row} />
-            <span className="truncate">{t(`priority.${row.priority}`)}</span>
+            <span
+              className={cn(
+                "truncate",
+                row.priority === "NONE" && "text-muted-foreground",
+              )}
+            >
+              {t(`priority.${row.priority}`)}
+            </span>
           </PickerCell>
         );
       case "labels":
