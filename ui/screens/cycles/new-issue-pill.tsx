@@ -28,14 +28,23 @@ export function CyclePill(props: {
       trigger={
         <button
           type="button"
-          aria-label={t("cycles.property.label")}
+          aria-label={
+            current
+              ? t("issue.new.property", {
+                  name: t("cycles.property.label"),
+                  value: current.name,
+                })
+              : t("cycles.property.label")
+          }
           className={cn(
-            "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
+            "iy-property inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent max-md:min-h-10",
             current ? "bg-muted" : "text-muted-foreground",
           )}
         >
-          <CalendarRange aria-hidden className="size-3.5" />
-          {current ? current.name : t("cycles.property.none")}
+          <CalendarRange aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">
+            {current ? current.name : t("cycles.property.label")}
+          </span>
         </button>
       }
     />

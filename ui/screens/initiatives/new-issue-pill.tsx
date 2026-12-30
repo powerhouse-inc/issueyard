@@ -22,24 +22,32 @@ export function InitiativePill(props: {
       projectId={props.projectId}
       value={props.value}
       onChange={(initiativeId) => props.onChange(initiativeId)}
-      trigger={({ name, loading }) => (
-        <button
-          type="button"
-          aria-label={t("initiatives.pill.label")}
-          className={cn(
-            "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
-            name ? "bg-muted" : "text-muted-foreground",
-          )}
-        >
-          <Target aria-hidden className="size-3.5" />
-          {props.value
-            ? (name ??
-              (loading
-                ? t("initiatives.picker.loading")
-                : t("initiatives.picker.none")))
-            : t("initiatives.pill.label")}
-        </button>
-      )}
+      trigger={({ name, loading }) => {
+        const label = t("initiatives.pill.label");
+        const value =
+          props.value &&
+          (name ??
+            t(
+              loading
+                ? "initiatives.picker.loading"
+                : "initiatives.picker.none",
+            ));
+        return (
+          <button
+            type="button"
+            aria-label={
+              value ? t("issue.new.property", { name: label, value }) : label
+            }
+            className={cn(
+              "iy-property inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent max-md:min-h-10",
+              name ? "bg-muted" : "text-muted-foreground",
+            )}
+          >
+            <Target aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{value ?? label}</span>
+          </button>
+        );
+      }}
     />
   );
 }

@@ -9,7 +9,7 @@ import { expect, finishFirstRun, type AccountName } from "./fixture.js";
 export async function pick(
   page: Page,
   scope: Locator,
-  property: string,
+  property: string | RegExp,
   option: string | RegExp,
   multi = false,
 ) {
@@ -105,7 +105,7 @@ export async function createIssues(
       .getByRole("button", { name: t("header.newIssue"), exact: true })
       .click();
     const dialog = page.getByRole("dialog", { name: t("issue.new.title") });
-    await pick(page, dialog, t("issue.property.status"), issue.status);
+    await pick(page, dialog, /^Status: /, issue.status);
     if (issue.high)
       await pick(
         page,

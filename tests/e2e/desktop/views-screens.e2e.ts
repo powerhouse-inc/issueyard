@@ -189,10 +189,13 @@ test(
     const dialog = page.getByRole("dialog", { name: t("issue.new.title") });
     await expect(
       dialog.getByRole("button", {
-        name: t("issue.property.status"),
+        name: t("issue.new.property", {
+          name: t("issue.property.status"),
+          value: "In Review",
+        }),
         exact: true,
       }),
-    ).toContainText("In Review");
+    ).toBeVisible();
     await shot("new-issue-from-column");
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);

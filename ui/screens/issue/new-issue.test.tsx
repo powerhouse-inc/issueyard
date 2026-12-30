@@ -36,7 +36,7 @@ import { ALICE, BOT, project, issue, workspace } from "../testing/documents.js";
 import { heldAttachments } from "../testing/held-attachments.js";
 import { renderIssue } from "../testing/issue-harness.js";
 import type { AttachmentService } from "./attach.js";
-import { NewIssueDialog } from "./new-issue-dialog.js";
+import { NewIssueDialog, type NewIssuePrefill } from "./new-issue-dialog.js";
 import { resetUploads } from "./uploads.js";
 import { CreatedToast } from "./new-issue-host.js";
 import type { IssueWriter } from "./writer.js";
@@ -63,8 +63,8 @@ const AT = "2026-12-01T10:00:00.000Z";
 const acme = () =>
   workspace({ members: [{ address: ALICE, handle: "alice" }] });
 
-function setup(ws = acme()) {
-  const iy = project({ key: "IY" });
+function setup(ws = acme(), prefill: NewIssuePrefill = {}) {
+  const iy = project({ key: "IY", name: "Harbour website" });
   const others = [
     issue({ projectId: iy.header.id, sortKey: "a0" }),
     issue({ projectId: iy.header.id, sortKey: "Zz" }),
@@ -88,7 +88,7 @@ function setup(ws = acme()) {
     <NewIssueDialog
       open
       onOpenChange={() => undefined}
-      prefill={{ projectId: iy.header.id }}
+      prefill={{ projectId: iy.header.id, ...prefill }}
       workspace={ws}
       projects={[iy]}
       issues={others}
@@ -276,6 +276,121 @@ describe("an issue that is already there", () => {
   });
 });
 
+describe("the properties of a new issue", () => {
+  const button = (name: string) => screen.queryByRole("button", { name });
+  const more = () => button(t("issue.new.more"));
+
+  it("shows five, and the others behind More, which stays as it was left", async () => {
+    const first = setup();
+    expect(button("Project: Harbour website")).toBeTruthy();
+    for (const name of [
+      "Status: Todo",
+      "Priority",
+      "Assignee",
+      "Labels",
+      "Due date",
+    ])
+      expect(button(name)).toBeTruthy();
+    expect(button("Start date")).toBeNull();
+    expect(button("Parent")).toBeNull();
+    await userEvent.click(more()!);
+    expect(button("Start date")).toBeTruthy();
+    expect(button("Parent")).toBeTruthy();
+    first.result.unmount();
+    setup();
+    expect(button("Start date")).toBeTruthy();
+    await userEvent.click(button(t("issue.new.less"))!);
+    expect(button("Start date")).toBeNull();
+  });
+
+  it("shows a folded one that has a value, and says name and value", () => {
+    const year = new Date().getFullYear();
+    setup(acme(), {
+      priority: "HIGH",
+      startDate: `${year}-01-02`,
+      dueDate: `${year}-01-05`,
+    });
+    expect(more()).toBeTruthy();
+    expect(button("Priority: High")?.textContent).toBe("High");
+    expect(button("Start date: Jan 2")?.textContent).toBe("StartJan 2");
+    expect(button("Due date: Jan 5")?.textContent).toBe("DueJan 5");
+  });
+
+  it("works where the browser keeps nothing", async () => {
+    const refuse = () => {
+      throw new Error("no storage");
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: refuse,
+      setItem: refuse,
+      removeItem: refuse,
+      clear: () => undefined,
+    });
+    try {
+      setup();
+      await userEvent.click(more()!);
+      expect(button("Start date")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("Discard draft", () => {
+  const discard = () =>
+    screen.queryByRole("button", { name: t("issue.new.discard") });
+
+  it("shows once there is something to discard, and goes when that is gone", async () => {
+    setup();
+    expect(discard()).toBeNull();
+    await userEvent.type(screen.getByLabelText(t("issue.title")), "Half");
+    await userEvent.click(discard()!);
+    expect(discard()).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Priority" }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: t("priority.high") }),
+    );
+    await userEvent.click(discard()!);
+    expect(screen.getByRole("button", { name: "Priority" })).toBeTruthy();
+    expect(discard()).toBeNull();
+  });
+
+  it("doesn't count what the dialog was opened with", () => {
+    setup(acme(), {
+      priority: "HIGH",
+      assignees: [ALICE],
+      dueDate: "2026-12-24",
+    });
+    expect(discard()).toBeNull();
+  });
+});
+
+describe("the new-issue dialog on a phone", () => {
+  const width = window.innerWidth;
+  afterEach(() => {
+    window.innerWidth = width;
+  });
+
+  it("has one Create button, before the title, which creates", async () => {
+    window.innerWidth = 390;
+    const { created } = setup();
+    const create = screen.getByRole<HTMLButtonElement>("button", {
+      name: t("issue.new.create"),
+    });
+    const title = screen.getByLabelText(t("issue.title"));
+    expect(
+      create.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(create.disabled).toBe(true);
+    expect(
+      screen.getAllByRole("button", { name: t("issue.close") }),
+    ).toHaveLength(1);
+    await userEvent.type(title, "From a phone");
+    await userEvent.click(create);
+    await waitFor(() => expect(created).toHaveLength(1));
+  });
+});
+
 describe("the provisional key", () => {
   // AC 05-3
   it("shows IY-·xxxx until ASSIGN_NUMBER arrives, then IY-n in the panel and the open toast, without a reload", async () => {
@@ -454,14 +569,10 @@ describe("a new issue with no open project", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: t("issue.new.project") })
-          .textContent,
+        screen.getByRole("button", { name: "Project: Tracker" }).textContent,
       ).toContain("IY"),
     );
-    expect(
-      screen.getByRole("button", { name: t("issue.property.status") })
-        .textContent,
-    ).toContain("Todo");
+    expect(screen.getByRole("button", { name: "Status: Todo" })).toBeTruthy();
   });
 
   // AC 05-35

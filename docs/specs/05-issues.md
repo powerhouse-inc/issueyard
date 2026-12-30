@@ -99,17 +99,17 @@ Members and above create issues from: the header `+` button, `N` or `⌘⌥K` ([
 
 | Part | Behavior |
 |---|---|
-| Header | "New issue", a project pill, and an origin line when set ("Sub-issue of IY-12", "Related to IY-9"). The project defaults to the current project; in workspace views to the last project used, then `workspace.settings.defaultProjectId`. |
+| Header | "New issue", a project pill with the project's key and name, and an origin line when set ("Sub-issue of IY-12", "Related to IY-9"). The project defaults to the current project; in workspace views to the last project used, then `workspace.settings.defaultProjectId`. |
 | Title | Single-line input with focus on open. **Enter creates the issue.** |
 | Already there? | While a title is typed, up to three issues of any project that say the same are named under it, open ones first. "Open" leads to the issue, and "Relate" adds a `RELATES` relation to the new one once it is created. It is a hint and stops nobody. |
 | Description | The [description editor](#description-editor). While it is empty it says what helps: what is wrong or needed, whom it affects, and how to tell that it is done. `⌘Enter` creates from anywhere in the dialog. |
-| Pill row | Status, Priority, Assignees, Labels, Estimate, Cycle, Initiative, Start date, Due date, Parent. Pills for disabled features are hidden. Unset pills show an icon and a placeholder. |
-| Footer | "Publish to `owner/repo`" toggle (only when the project has a default repository; on by default when `publishNewIssues` is on; see [08](08-github-sync.md)), "Create more" toggle, "Create issue" button. |
+| Pill row | Status, Priority, Assignees, Labels and Due date. "More" adds Estimate, Start date, Cycle, Initiative and Parent, and "Less" folds them again; the browser remembers the choice. A folded pill with a value still shows, and "More" is hidden when every pill shows. Pills for disabled features are hidden. An unset pill shows an icon and the property's name; a set one shows its value, with a word before it where the value doesn't explain itself ("Due Jan 5", "Parent IY-2"). Screen readers hear name and value ("Priority: High"). |
+| Footer | "Publish to `owner/repo`" toggle (only when the project has a default repository; on by default when `publishNewIssues` is on; see [08](08-github-sync.md)), "Create more" toggle, "Create issue" button. On a phone "Create issue" is in the header instead, above the keyboard. |
 | Files | The attachment box under the description ([Attachments](#attachments)); drop or paste anywhere in the dialog. |
-| Size | Can expand to full screen. |
+| Size | Can expand to full screen. Below 768 px it always fills the screen. |
 | No project | When the workspace has no open project, the dialog shows the empty state in [12](12-design-system.md#52-new-issue-dialog) instead of this form. An owner or admin can create the project from there. Once it exists, the draft returns with that project and its default status, and a title already saved in the draft stays. |
 
-Create is disabled while the title is empty. Escape closes the dialog and keeps the draft. The draft (project, title, description, pills) is stored locally per workspace and restored the next time the dialog opens; "Discard draft" in the dialog menu clears it.
+Create is disabled while the title is empty. Escape closes the dialog and keeps the draft. The draft (project, title, description, pills) is stored locally per workspace and restored the next time the dialog opens; "Discard draft" in the footer clears it, and shows only when there is something to discard: text, files or a property someone set.
 
 ### Prefill
 

@@ -1,13 +1,5 @@
 import { Issue } from "document-models/issue";
-import {
-  CalendarDays,
-  FolderPlus,
-  GitFork,
-  Hash,
-  Tag,
-  UserRound,
-  X,
-} from "lucide-react";
+import { ChevronDown, FolderPlus, X } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -16,28 +8,22 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { PriorityIcon } from "../../components/priority-icon.js";
-import { StatusIcon } from "../../components/status-icon.js";
 import { Button } from "../../components/ui/button.js";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog.js";
-import { Input } from "../../components/ui/input.js";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "../../components/ui/popover.js";
 import { Switch } from "../../components/ui/switch.js";
+import { useIsMobile } from "../../hooks/use-mobile.js";
 import { at, newId } from "../../lib/dispatch.js";
 import { errorCodeOf, errorSentence } from "../../lib/errors.js";
 import type { Priority } from "../../lib/index-api.js";
-import { defaultStatus, orderedStatuses } from "../../lib/statuses.js";
+import { defaultStatus } from "../../lib/statuses.js";
 import { cn } from "../../lib/utils.js";
 import type {
   ProjectDocument,
@@ -47,20 +33,15 @@ import type {
   WorkspaceDocument,
 } from "../../lib/workspace.js";
 import { atLeast, issueKey } from "../../lib/workspace.js";
-import { CyclePill } from "../cycles/new-issue-pill.js";
-import {
-  InitiativePill,
-  useLinkInitiativeProject,
-} from "../initiatives/new-issue-pill.js";
+import { useLinkInitiativeProject } from "../initiatives/new-issue-pill.js";
 import { useCreateProject } from "../project/create-project-host.js";
 import { t } from "../../strings/index.js";
 import type { AttachmentService } from "./attach.js";
 import { AttachmentBox } from "./attachment-box.js";
 import { takesFiles } from "./file-drop.js";
-import { LabelPicker } from "./label-picker.js";
 import { useNewIssueFiles } from "./new-issue-files.js";
-import { Picker, issueItems, memberItems } from "./picker.js";
-import { EstimatePicker, PRIORITIES, PRIORITY_LABEL } from "./properties.js";
+import { NewIssueProperties, PropertyPill } from "./new-issue-properties.js";
+import { Picker } from "./picker.js";
 import { FieldLabel } from "./sections.js";
 import { SimilarHint } from "./similar-hint.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
@@ -86,7 +67,7 @@ export type NewIssuePrefill = {
   fromLink?: boolean;
 };
 
-type Draft = {
+export type Draft = {
   projectId: string;
   title: string;
   description: string;
@@ -122,6 +103,19 @@ const writeDraft = (workspaceId: string, draft: Draft | null) => {
   }
 };
 
+/** The properties that count as a draft once they aren't as the dialog gave them. */
+const SETTABLE = [
+  "priority",
+  "assignees",
+  "labelIds",
+  "estimate",
+  "startDate",
+  "dueDate",
+  "parentId",
+  "cycleId",
+  "initiativeId",
+] as const;
+
 export type CreatedIssue = { id: string; projectId: string };
 
 /**
@@ -130,7 +124,8 @@ export type CreatedIssue = { id: string; projectId: string };
  * state instead of the draft. Enter in the title creates, ⌘Enter creates
  * from anywhere, Escape closes and keeps the draft with its files. Files
  * go up while someone writes, and the issue is created once they are up
- * (new-issue-files.ts).
+ * (new-issue-files.ts). On a phone it fills the screen, with Create at the
+ * top, above the keyboard.
  */
 export function NewIssueDialog(props: {
   open: boolean;
@@ -151,8 +146,7 @@ export function NewIssueDialog(props: {
 }) {
   const workspaceId = props.workspace.header.id;
   const open = props.projects.filter((p) => !p.state.global.archivedAt);
-  const initial = (): Draft => {
-    const saved = props.prefill.fromLink ? undefined : readDraft(workspaceId);
+  const initial = (saved?: Partial<Draft>): Draft => {
     const projectId =
       props.prefill.projectId ??
       saved?.projectId ??
@@ -200,7 +194,9 @@ export function NewIssueDialog(props: {
       files: [],
     };
   };
-  const [draft, setDraftState] = useState<Draft>(initial);
+  const [draft, setDraftState] = useState<Draft>(() =>
+    initial(props.prefill.fromLink ? undefined : readDraft(workspaceId)),
+  );
   const [relatedTo, setRelatedTo] = useState(props.prefill.relatedTo);
   const files = useNewIssueFiles({
     workspaceId,
@@ -218,6 +214,7 @@ export function NewIssueDialog(props: {
   const [createMore, setCreateMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const isPhone = useIsMobile();
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const ids = useId();
   const titleInput = useRef<HTMLInputElement>(null);
@@ -296,21 +293,41 @@ export function NewIssueDialog(props: {
     saveNames();
   }, [names]);
 
+  const blank: Draft = {
+    ...initial(),
+    title: "",
+    description: "",
+    assignees: [],
+    labelIds: [],
+    estimate: null,
+    startDate: null,
+    dueDate: null,
+  };
   const discard = () => {
     files.clear();
     setLostFiles([]);
     writeDraft(workspaceId, null);
-    setDraftState({
-      ...initial(),
-      title: "",
-      description: "",
-      assignees: [],
-      labelIds: [],
-      estimate: null,
-      startDate: null,
-      dueDate: null,
-    });
+    setDraftState(blank);
+    // The button that had the focus goes away.
+    titleInput.current?.focus();
   };
+  // Another project brings its own default status, which nobody set.
+  const blankStatusId =
+    draft.projectId === blank.projectId
+      ? blank.statusId
+      : (defaultStatus(p?.statuses ?? [], "UNSTARTED")?.id ?? "");
+  const given: Partial<Draft> = props.prefill;
+  const hasDraft =
+    !!draft.title ||
+    !!draft.description ||
+    files.names.length > 0 ||
+    lostFiles.length > 0 ||
+    draft.statusId !== blankStatusId ||
+    SETTABLE.some(
+      (field) =>
+        String(draft[field]) !== String(blank[field]) &&
+        String(draft[field]) !== String(given[field]),
+    );
 
   const canCreate = !!draft.title.trim() && !!p && !!props.writer && !busy;
   const submit = () => canCreate && files.wait.submit();
@@ -409,9 +426,6 @@ export function NewIssueDialog(props: {
       submit();
     }
   };
-  const parentCandidates = props.issues.filter(
-    (x) => x.state.global.projectId === draft.projectId,
-  );
   const projectKey = p?.key ?? "";
   const keyOfLocal = (x: IssueDocument) =>
     issueKey(projectKey, x.state.global.number, x.header.id);
@@ -438,12 +452,7 @@ export function NewIssueDialog(props: {
           })(),
         })
       : undefined;
-  const status = p?.statuses.find((s) => s.id === draft.statusId);
   const canCreateProject = atLeast(props.role, "admin");
-  const people = memberItems(props.workspace.state.global.members, props.me);
-  const nameOf = (address: string) =>
-    people.find((person) => person.value === address.toLowerCase())?.label ??
-    t("issue.new.assigneeCount", { count: 1 });
 
   if (open.length === 0) {
     return (
@@ -481,10 +490,79 @@ export function NewIssueDialog(props: {
     );
   }
 
+  const projectPicker = (
+    <Picker
+      label={t("issue.new.project")}
+      items={open.map((pp) => ({
+        value: pp.header.id,
+        label: `${pp.state.global.key} ${pp.state.global.name}`,
+      }))}
+      selected={[draft.projectId]}
+      onPick={(projectId) => {
+        const next = props.projects.find((pp) => pp.header.id === projectId);
+        setDraft({
+          projectId,
+          statusId: next
+            ? (defaultStatus(next.state.global.statuses, "UNSTARTED")?.id ?? "")
+            : "",
+          labelIds: [],
+          parentId: null,
+          cycleId: null,
+        });
+      }}
+      trigger={
+        <PropertyPill
+          name={t("issue.new.project")}
+          before={<span className="font-mono">{projectKey}</span>}
+          value={p?.name}
+        >
+          <ChevronDown
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        </PropertyPill>
+      }
+    />
+  );
+  const createButton = (
+    <Button
+      className="max-md:h-10"
+      disabled={!canCreate || files.wait.isWaiting}
+      onClick={submit}
+    >
+      {files.wait.isWaiting
+        ? t("uploads.wait.button", { count: files.wait.waitingFor })
+        : t("issue.new.create")}
+    </Button>
+  );
+  const messages = (
+    <>
+      {error && (
+        <p role="alert" className="text-xs text-destructive-text">
+          {errorSentence(error)}
+        </p>
+      )}
+      {files.wait.why && (
+        <p
+          role="status"
+          className={cn(
+            "text-xs",
+            files.wait.isWaiting
+              ? "text-muted-foreground"
+              : "text-destructive-text",
+          )}
+        >
+          {files.wait.why}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col p-0 sm:max-w-[640px]"
+        showCloseButton={!isPhone}
+        className="flex max-h-[calc(100dvh-2rem)] max-w-none flex-col gap-0 p-0 max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-h-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0 sm:max-w-none md:max-w-[640px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleInput.current?.focus();
@@ -492,60 +570,57 @@ export function NewIssueDialog(props: {
         onKeyDown={onKey}
         {...takesFiles(files.add)}
       >
-        <div className="min-h-0 overflow-y-auto">
-          <div ref={setRoot} className="relative flex flex-col gap-4 p-6">
-            <DialogHeader className="flex-row items-center gap-2 text-start">
-              <DialogTitle className="text-sm">
+        {isPhone && (
+          <div className="flex shrink-0 flex-col gap-2 border-b px-2 pt-[max(8px,env(safe-area-inset-top))] pb-2">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+              <DialogClose asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label={t("issue.close")}
+                >
+                  <X aria-hidden />
+                </Button>
+              </DialogClose>
+              <div className="flex min-w-0 justify-center">{projectPicker}</div>
+              {createButton}
+            </div>
+            {messages}
+          </div>
+        )}
+        <div className="min-h-0 overflow-y-auto max-md:flex-1 max-md:scroll-pb-16">
+          <div
+            ref={setRoot}
+            className="relative flex flex-col gap-4 p-6 max-md:min-h-full max-md:p-4 max-md:pb-0"
+          >
+            <DialogHeader
+              className={cn(
+                "flex-row items-center gap-2 text-start md:pe-6",
+                !origin && !props.prefill.fromLink && "max-md:sr-only",
+              )}
+            >
+              <DialogTitle className="shrink-0 text-sm max-md:sr-only">
                 {t("issue.new.title")}
               </DialogTitle>
-              <Picker
-                label={t("issue.new.project")}
-                items={open.map((pp) => ({
-                  value: pp.header.id,
-                  label: `${pp.state.global.key} ${pp.state.global.name}`,
-                }))}
-                selected={[draft.projectId]}
-                onPick={(projectId) => {
-                  const next = props.projects.find(
-                    (pp) => pp.header.id === projectId,
-                  );
-                  setDraft({
-                    projectId,
-                    statusId: next
-                      ? (defaultStatus(next.state.global.statuses, "UNSTARTED")
-                          ?.id ?? "")
-                      : "",
-                    labelIds: [],
-                    parentId: null,
-                    cycleId: null,
-                  });
-                }}
-                trigger={
-                  <button
-                    type="button"
-                    className="rounded-sm bg-muted px-2 py-0.5 font-mono text-xs"
-                    aria-label={t("issue.new.project")}
-                  >
-                    {projectKey}
-                  </button>
-                }
-              />
+              {!isPhone && projectPicker}
               {origin && (
-                <span className="text-xs text-muted-foreground">{origin}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {origin}
+                </span>
               )}
               {relatedTo && !props.prefill.relatedTo && (
                 <button
                   type="button"
                   aria-label={t("issue.new.unrelate")}
                   title={t("issue.new.unrelate")}
-                  className="text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground max-md:grid max-md:size-10 max-md:place-items-center"
                   onClick={() => setRelatedTo(undefined)}
                 >
                   <X aria-hidden className="size-3" />
                 </button>
               )}
               {props.prefill.fromLink && (
-                <span className="text-xs text-muted-foreground">
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {t("issue.new.fromLink")}
                 </span>
               )}
@@ -614,204 +689,32 @@ export function NewIssueDialog(props: {
                 {t("issue.new.lostFiles", { names: lostFiles.join(", ") })}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Picker
-                label={t("issue.property.status")}
-                items={
-                  p
-                    ? orderedStatuses(p.statuses).map((s) => ({
-                        value: s.id,
-                        label: s.name,
-                        icon: (
-                          <StatusIcon category={s.category} color={s.color} />
-                        ),
-                      }))
-                    : []
-                }
-                selected={[draft.statusId]}
-                onPick={(statusId) => setDraft({ statusId })}
-                trigger={
-                  <Pill label={t("issue.property.status")}>
-                    {status && (
-                      <StatusIcon
-                        category={status.category}
-                        color={status.color}
-                      />
-                    )}
-                    {status?.name}
-                  </Pill>
-                }
-              />
-              <Picker
-                label={t("issue.property.priority")}
-                items={PRIORITIES.map((value) => ({
-                  value,
-                  label: t(PRIORITY_LABEL[value]),
-                  icon: <PriorityIcon priority={value} />,
-                }))}
-                selected={[draft.priority]}
-                onPick={(value) => setDraft({ priority: value as Priority })}
-                trigger={
-                  <Pill
-                    label={t("issue.property.priority")}
-                    muted={draft.priority === "NONE"}
-                  >
-                    <PriorityIcon priority={draft.priority} />
-                    {t(PRIORITY_LABEL[draft.priority])}
-                  </Pill>
-                }
-              />
-              <Picker
-                label={t("issue.property.assignees")}
-                multiple
-                items={people.map((item) => ({
-                  ...item,
-                  disabled:
-                    draft.assignees.length >= 10 &&
-                    !draft.assignees.includes(item.value),
-                }))}
-                selected={draft.assignees}
-                onPick={(address) =>
-                  setDraft({
-                    assignees: draft.assignees.includes(address)
-                      ? draft.assignees.filter((a) => a !== address)
-                      : [...draft.assignees, address].slice(0, 10),
-                  })
-                }
-                trigger={
-                  <Pill
-                    label={t("issue.property.assignees")}
-                    muted={draft.assignees.length === 0}
-                  >
-                    <UserRound aria-hidden className="size-3.5" />
-                    {draft.assignees.length === 1
-                      ? nameOf(draft.assignees[0])
-                      : draft.assignees.length
-                        ? t("issue.new.assigneeCount", {
-                            count: draft.assignees.length,
-                          })
-                        : t("issue.assignee.none")}
-                  </Pill>
-                }
-              />
-              <LabelPicker
-                project={project}
-                selected={draft.labelIds}
-                canCreate={atLeast(props.role, "admin")}
-                onPick={toggleLabel}
-                trigger={
-                  <Pill
-                    label={t("issue.property.labels")}
-                    muted={draft.labelIds.length === 0}
-                  >
-                    <Tag aria-hidden className="size-3.5" />
-                    {draft.labelIds.length
-                      ? draft.labelIds
-                          .map((id) => p?.labels.find((l) => l.id === id)?.name)
-                          .filter(Boolean)
-                          .join(", ")
-                      : t("issue.labels.none")}
-                  </Pill>
-                }
-              />
-              {p?.features.estimates && (
-                <EstimatePicker
-                  value={draft.estimate}
-                  onChange={(estimate) => setDraft({ estimate })}
-                  trigger={
-                    <Pill
-                      label={t("issue.property.estimate")}
-                      muted={draft.estimate == null}
-                    >
-                      <Hash aria-hidden className="size-3.5" />
-                      {draft.estimate == null
-                        ? t("issue.estimate.none")
-                        : t("issue.estimate.points", {
-                            points: draft.estimate,
-                          })}
-                    </Pill>
-                  }
-                />
+            <NewIssueProperties
+              draft={draft}
+              project={project}
+              issues={props.issues}
+              members={props.workspace.state.global.members}
+              me={props.me}
+              canCreateLabels={atLeast(props.role, "admin")}
+              keyOf={keyOfLocal}
+              onChange={setDraft}
+              onLabel={toggleLabel}
+            />
+            {!isPhone && messages}
+            <DialogFooter className="flex-row items-center border-t pt-3 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:mt-auto max-md:flex-wrap max-md:bg-background max-md:px-4 max-md:pt-2 max-md:pb-[max(8px,env(safe-area-inset-bottom))]">
+              {hasDraft && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:h-10"
+                  onClick={discard}
+                >
+                  {t("issue.new.discard")}
+                </Button>
               )}
-              <DatePill
-                label={t("issue.property.startDate")}
-                value={draft.startDate}
-                max={draft.dueDate ?? undefined}
-                onChange={(startDate) => setDraft({ startDate })}
-              />
-              <DatePill
-                label={t("issue.property.dueDate")}
-                value={draft.dueDate}
-                min={draft.startDate ?? undefined}
-                onChange={(dueDate) => setDraft({ dueDate })}
-              />
-              {p?.features.cycles && (
-                <CyclePill
-                  projectId={draft.projectId}
-                  value={draft.cycleId}
-                  onChange={(cycleId) => setDraft({ cycleId })}
-                />
-              )}
-              {p?.features.initiatives && (
-                <InitiativePill
-                  projectId={draft.projectId}
-                  value={draft.initiativeId}
-                  onChange={(initiativeId) => setDraft({ initiativeId })}
-                />
-              )}
-              {(p?.features.subIssues ?? true) && (
-                <Picker
-                  label={t("issue.property.parent")}
-                  items={issueItems(parentCandidates, keyOfLocal)}
-                  selected={draft.parentId ? [draft.parentId] : []}
-                  onPick={(parentId) =>
-                    setDraft({
-                      parentId: parentId === draft.parentId ? null : parentId,
-                    })
-                  }
-                  trigger={
-                    <Pill
-                      label={t("issue.property.parent")}
-                      muted={!draft.parentId}
-                    >
-                      <GitFork aria-hidden className="size-3.5" />
-                      {draft.parentId
-                        ? keyOfLocal(
-                            props.issues.find(
-                              (x) => x.header.id === draft.parentId,
-                            )!,
-                          )
-                        : t("issue.parent.none")}
-                    </Pill>
-                  }
-                />
-              )}
-            </div>
-            {error && (
-              <p role="alert" className="text-xs text-destructive-text">
-                {errorSentence(error)}
-              </p>
-            )}
-            {files.wait.why && (
-              <p
-                role="status"
-                className={cn(
-                  "text-xs",
-                  files.wait.isWaiting
-                    ? "text-muted-foreground"
-                    : "text-destructive-text",
-                )}
-              >
-                {files.wait.why}
-              </p>
-            )}
-            <DialogFooter className="items-center border-t pt-3 sm:justify-between">
-              <Button variant="ghost" size="sm" onClick={discard}>
-                {t("issue.new.discard")}
-              </Button>
-              <div className="flex items-center gap-3">
+              <div className="ms-auto flex items-center gap-3 max-md:flex-wrap max-md:justify-end">
                 {publishTo && (
-                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <label className="flex items-center gap-1.5 text-xs text-muted-foreground max-md:min-h-10">
                     <Switch
                       checked={publish}
                       onCheckedChange={setPublish}
@@ -824,7 +727,7 @@ export function NewIssueDialog(props: {
                     })}
                   </label>
                 )}
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground max-md:min-h-10">
                   <Switch
                     checked={createMore}
                     onCheckedChange={setCreateMore}
@@ -832,84 +735,12 @@ export function NewIssueDialog(props: {
                   />
                   {t("issue.new.createMore")}
                 </label>
-                <Button
-                  disabled={!canCreate || files.wait.isWaiting}
-                  onClick={submit}
-                >
-                  {files.wait.isWaiting
-                    ? t("uploads.wait.button", { count: files.wait.waitingFor })
-                    : t("issue.new.create")}
-                </Button>
+                {!isPhone && createButton}
               </div>
             </DialogFooter>
           </div>
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Pill(
-  props: {
-    label: string;
-    muted?: boolean;
-    children: React.ReactNode;
-  } & React.ComponentProps<"button">,
-) {
-  const { label, muted, children, ...rest } = props;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      {...rest}
-      className={cn(
-        "iy-property inline-flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs hover:bg-accent",
-        muted ? "text-muted-foreground" : "bg-muted",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function DatePill(props: {
-  label: string;
-  value: string | null;
-  min?: string;
-  max?: string;
-  onChange: (value: string | null) => void;
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Pill label={props.label} muted={!props.value}>
-          <CalendarDays aria-hidden className="size-3.5" />
-          {props.value ?? props.label}
-        </Pill>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-56 flex-col gap-2 p-2">
-        <Input
-          type="date"
-          aria-label={props.label}
-          min={props.min}
-          max={props.max}
-          defaultValue={props.value ?? ""}
-          className="h-8"
-          onChange={(e) => {
-            const day = e.target.value;
-            if (!day) return;
-            if (
-              (props.min && day < props.min) ||
-              (props.max && day > props.max)
-            )
-              return;
-            props.onChange(day);
-          }}
-        />
-        <Button variant="ghost" size="sm" onClick={() => props.onChange(null)}>
-          {t("issue.date.clear")}
-        </Button>
-      </PopoverContent>
-    </Popover>
   );
 }
