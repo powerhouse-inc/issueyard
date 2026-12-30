@@ -253,7 +253,7 @@ describe("files in a comment", () => {
   });
 });
 
-it("is right under the description, with the attachments below it", async () => {
+it("is under the Attachments heading, with the files below it", async () => {
   const iy = project({ key: "IY" });
   const doc = apply(Issue, issue({ projectId: iy.header.id, number: 7 }), [
     Issue.actions.addAttachment({
@@ -276,5 +276,9 @@ it("is right under the description, with the attachments below it", async () => 
   const section = await screen.findByRole("region", {
     name: t("issue.section.attachments"),
   });
-  expect(box()!.nextElementSibling).toBe(section);
+  expect(section.contains(box())).toBe(true);
+  expect(box()!.previousElementSibling?.textContent).toContain(
+    t("issue.section.attachments"),
+  );
+  expect(box()!.nextElementSibling?.tagName).toBe("UL");
 });

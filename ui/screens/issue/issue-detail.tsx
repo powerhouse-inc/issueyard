@@ -279,7 +279,7 @@ function IssueDetailBody(props: DetailProps) {
           : "bg-background/85",
         // The wide page has it at the head of the properties: a row of its
         // own would only be empty space above the title.
-        props.wide ? "h-9" : "h-12",
+        props.wide ? "-mb-3 h-7" : "h-12",
       )}
     >
       {props.container === "panel" && crumbs}
