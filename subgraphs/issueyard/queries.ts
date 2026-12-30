@@ -45,6 +45,7 @@ export type DriveFilter =
 export type Scope = {
   workspaceId: string;
   viewer: string;
+  viewerGithubLogin: string | null;
   drives: { driveId: string; filter: DriveFilter }[];
 };
 
@@ -57,37 +58,38 @@ export async function scopeOf(
   viewer: string,
   accessFor: (driveId: string) => Promise<DriveFilter>,
 ): Promise<Scope> {
-  const workspace = await db
+  // One row per restricted drive. The left join keeps a row, with a null
+  // drive, when the workspace has none.
+  const rows = await db
     .selectFrom("workspaces")
-    .select("drive_id")
-    .where("id", "=", workspaceId)
-    .executeTakeFirst();
-  if (!workspace) return notFound("workspace");
-  const member = await db
-    .selectFrom("members")
-    .select("address")
-    .where("workspace_id", "=", workspaceId)
-    .where("address", "=", viewer)
-    .executeTakeFirst();
-  if (!member) return notFound("workspace");
-  const restricted = await db
-    .selectFrom("projects")
-    .select("drive_id")
+    .innerJoin("members", "members.workspace_id", "workspaces.id")
+    .leftJoin("projects", (join) =>
+      join
+        .onRef("projects.workspace_id", "=", "workspaces.id")
+        .onRef("projects.drive_id", "!=", "workspaces.drive_id"),
+    )
+    .select([
+      "workspaces.drive_id",
+      "members.github_login",
+      "projects.drive_id as restricted_drive_id",
+    ])
     .distinct()
-    .where("workspace_id", "=", workspaceId)
-    .where("drive_id", "!=", workspace.drive_id)
+    .where("workspaces.id", "=", workspaceId)
+    .where("members.address", "=", viewer)
     .execute();
+  if (rows.length === 0) return notFound("workspace");
+  const { drive_id: workspaceDrive, github_login: viewerGithubLogin } = rows[0];
   const drives: Scope["drives"] = [];
   for (const driveId of [
-    workspace.drive_id,
-    ...restricted.map((r) => r.drive_id),
+    workspaceDrive,
+    ...rows.flatMap((row) => row.restricted_drive_id ?? []),
   ]) {
     const filter = await accessFor(driveId);
     if (filter.kind !== "none") drives.push({ driveId, filter });
   }
-  if (!drives.some((drive) => drive.driveId === workspace.drive_id))
+  if (!drives.some((drive) => drive.driveId === workspaceDrive))
     return notFound("workspace");
-  return { workspaceId, viewer, drives };
+  return { workspaceId, viewer, viewerGithubLogin, drives };
 }
 
 /** Rows of `table` the scope reads: in one of its drives, and listed by that drive's filter. */
@@ -549,33 +551,21 @@ export async function prepare(
       ? read.set
       : invalid("filters", "A filter set must be an object.");
   });
-  if (query.projectId) {
-    const project = await db
-      .selectFrom("projects")
-      .select("id")
-      .where("id", "=", query.projectId)
-      .where("workspace_id", "=", scope.workspaceId)
-      .where(readable(scope, "projects", "id"))
-      .executeTakeFirst();
-    if (!project) notFound("project");
-  }
   const features = await db
     .selectFrom("projects")
     .select("features")
     .where("workspace_id", "=", scope.workspaceId)
-    .$if(!!query.projectId, (q) => q.where("id", "=", query.projectId!))
+    .$if(!!query.projectId, (q) =>
+      q
+        .where("id", "=", query.projectId!)
+        .where(readable(scope, "projects", "id")),
+    )
     .execute();
+  if (query.projectId && features.length === 0) notFound("project");
   const on = (name: string) =>
     features.some(
       (row) => json<Record<string, boolean>>(row.features, {})[name],
     );
-  const logins = await db
-    .selectFrom("members")
-    .select("github_login")
-    .where("workspace_id", "=", scope.workspaceId)
-    .where("address", "=", scope.viewer)
-    .where("github_login", "is not", null)
-    .execute();
   const scopeKind = query.projectId ? "project" : "workspace";
   const readableInitiatives = readable(scope, "initiatives", "id");
   const now = new Date();
@@ -586,7 +576,8 @@ export async function prepare(
       scope: scopeKind,
       workspaceId: scope.workspaceId,
       viewer: scope.viewer,
-      viewerGithubLogins: logins.map((row) => row.github_login!),
+      viewerGithubLogins:
+        scope.viewerGithubLogin === null ? [] : [scope.viewerGithubLogin],
       today: query.today,
       timeZone: query.timeZone,
       cycleToday,

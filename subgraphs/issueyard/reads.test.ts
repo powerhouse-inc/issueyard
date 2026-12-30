@@ -1155,3 +1155,158 @@ describe("index reads", () => {
     expect(groups).toEqual([]);
   });
 });
+
+describe("the scope and the query's settings", () => {
+  const EVE = "0x00000000000000000000000000000000000000ee";
+  const READ = { kind: "all" as const };
+  const NONE = { kind: "none" as const };
+
+  /** The store with only what an `IndexReader` has, counting the statements it starts. */
+  function counted(store: reads.IndexReader) {
+    const tables: string[] = [];
+    const reader = {
+      selectFrom: (table: never) => {
+        tables.push(String(table));
+        return store.selectFrom(table);
+      },
+    } as unknown as reads.IndexReader;
+    return { reader, tables };
+  }
+
+  /** Two restricted projects share one drive, a third has its own. */
+  async function restricted() {
+    const world = await seeded(1);
+    const { store, docs, index } = world;
+    await index.onOperations([
+      docs.initProject("p3", "SEC"),
+      docs.initProject("p4", "LAW"),
+      docs.initProject("p5", "HR"),
+    ]);
+    for (const [id, drive] of [
+      ["p3", "d-sec"],
+      ["p4", "d-sec"],
+      ["p5", "d-hr"],
+    ])
+      await store
+        .updateTable("projects")
+        .set({ drive_id: drive })
+        .where("id", "=", id)
+        .execute();
+    return world;
+  }
+
+  it("reads the scope in one statement and asks for access once per drive, the workspace's first", async () => {
+    const { store, docs } = await restricted();
+    const { reader, tables } = counted(store);
+    const asked: string[] = [];
+    const scope = await reads.scopeOf(reader, "w1", ALICE, (driveId) => {
+      asked.push(driveId);
+      return Promise.resolve(driveId === "d-hr" ? NONE : READ);
+    });
+    expect(tables).toHaveLength(1);
+    expect(asked[0]).toBe(docs.driveId);
+    expect([...asked].sort()).toEqual(["d-hr", "d-sec", docs.driveId]);
+    expect(scope.drives.map((drive) => drive.driveId)).toEqual([
+      docs.driveId,
+      "d-sec",
+    ]);
+  });
+
+  it("reads a query's settings in one statement", async () => {
+    const { store, scope } = await seeded(1);
+    for (const projectId of ["p1", null]) {
+      const { reader, tables } = counted(store);
+      await reads.prepare(reader, scope, query({ projectId }));
+      expect(tables).toEqual(["projects"]);
+    }
+  });
+
+  it("gives a member the workspace's drive with no restricted project, and with no project at all", async () => {
+    const { store, docs } = await seeded(0);
+    const drives = async () =>
+      (await reads.scopeOf(store, "w1", ALICE, ALL)).drives;
+    const own = [{ driveId: docs.driveId, filter: READ }];
+    expect(await drives()).toEqual(own);
+    await store.deleteFrom("projects").execute();
+    expect(await drives()).toEqual(own);
+  });
+
+  it("answers the same NOT_FOUND for no workspace, a stranger, a closed workspace drive and a removed member", async () => {
+    const { store, docs } = await restricted();
+    const asked: string[] = [];
+    const refused = (workspaceId: string, viewer: string, closed?: string) =>
+      reads
+        .scopeOf(store, workspaceId, viewer, (driveId) => {
+          asked.push(driveId);
+          return Promise.resolve(driveId === closed ? NONE : READ);
+        })
+        .then(
+          () => "resolved",
+          (error: GraphQLError) => [error.message, error.extensions],
+        );
+    const unknown = await refused("w-none", ALICE);
+    expect(unknown).toMatchObject([expect.any(String), { code: "NOT_FOUND" }]);
+    expect(await refused("w1", EVE)).toEqual(unknown);
+    expect(asked).toEqual([]);
+    expect(await refused("w1", ALICE, docs.driveId)).toEqual(unknown);
+    expect(await refused("w1", ALICE)).toBe("resolved");
+    await store.deleteFrom("members").where("address", "=", ALICE).execute();
+    expect(await refused("w1", ALICE)).toEqual(unknown);
+  });
+
+  it("answers NOT_FOUND for a project that is unknown, unreadable or of another workspace, after the argument checks", async () => {
+    const { store } = await restricted();
+    await store
+      .updateTable("projects")
+      .set({ workspace_id: "w2" })
+      .where("id", "=", "p2")
+      .execute();
+    const scope = await reads.scopeOf(store, "w1", ALICE, (driveId) =>
+      Promise.resolve(driveId === "d-sec" ? NONE : READ),
+    );
+    const answer = (extra: Partial<reads.IssueQueryInput>) =>
+      code(reads.prepare(store, scope, query(extra)));
+    for (const projectId of ["p-none", "p2", "p3"])
+      expect(await answer({ projectId })).toBe("NOT_FOUND");
+    expect(await answer({ projectId: "p5" })).toBe("resolved");
+    expect(await answer({ projectId: "p3", search: "x".repeat(201) })).toBe(
+      "LIMIT_EXCEEDED",
+    );
+    expect(
+      await answer({ projectId: "p3", group: "STATUS", subGroup: "STATUS" }),
+    ).toBe("INVALID_INPUT");
+  });
+
+  it("takes a workspace query's features from every project, also one the caller can't read", async () => {
+    const { store } = await restricted();
+    await store
+      .updateTable("projects")
+      .set({ features: JSON.stringify({ cycles: true }) })
+      .where("id", "=", "p3")
+      .execute();
+    const scope = await reads.scopeOf(store, "w1", ALICE, (driveId) =>
+      Promise.resolve(driveId === "d-sec" ? NONE : READ),
+    );
+    const cycles = async (projectId: string | null) =>
+      (await reads.prepare(store, scope, query({ projectId }))).context.features
+        ?.cycles;
+    expect(await cycles(null)).toBe(true);
+    expect(await cycles("p1")).toBe(false);
+  });
+
+  it("knows the viewer by their GitHub login, and by none when they have none", async () => {
+    const { store } = await seeded(1);
+    const logins = async () => {
+      const scope = await reads.scopeOf(store, "w1", ALICE, ALL);
+      return (await reads.prepare(store, scope, query())).context
+        .viewerGithubLogins;
+    };
+    expect(await logins()).toEqual([]);
+    await store
+      .updateTable("members")
+      .set({ github_login: "alice-gh" })
+      .where("address", "=", ALICE)
+      .execute();
+    expect(await logins()).toEqual(["alice-gh"]);
+  });
+});
