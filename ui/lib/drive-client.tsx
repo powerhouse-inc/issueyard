@@ -28,8 +28,9 @@ import {
 import { connectIsClient, keepFresh } from "./connect-client.js";
 import type { IndexApi } from "./index-api.js";
 import { OpenClientContext, openWith } from "./open-client.js";
-import { onConnectChange, ownStore } from "./own-store.js";
-import { serverClient, signedIn, type ServerClient } from "./server-client.js";
+import { ownStore } from "./own-store.js";
+import { onPerson } from "./person.js";
+import { serverClient, type ServerClient } from "./server-client.js";
 
 /** Whether a drive that has a Switchboard is read and written there. */
 const worksOnServer = () =>
@@ -128,7 +129,10 @@ export function forgetRead(): void {
 function clientOf(person: string, server: string, api: IndexApi) {
   if (holder?.person !== person) {
     forgetRead();
-    holder = { person, clients: new Map(), stop: whenGone(person, forgetRead) };
+    const stop = onPerson((now) => {
+      if (now !== person) forgetRead();
+    });
+    holder = { person, clients: new Map(), stop };
   }
   const { clients } = holder;
   const known = clients.get(server);
@@ -156,32 +160,5 @@ function once<T>(ask: () => Promise<T>): () => Promise<T> {
       throw error;
     });
     return answer;
-  };
-}
-
-/**
- * Calls `then` as soon as `person` isn't the one who is signed in, also when no
- * part of Issueyard is on the screen.
- */
-function whenGone(person: string, then: () => void): () => void {
-  let renown: PHGlobal["renown"];
-  let stopRenown: (() => void) | undefined;
-  const follow = () => {
-    const now = getPHStore()?.renown;
-    if (now === renown) return;
-    stopRenown?.();
-    renown = now;
-    stopRenown = now?.on("user", (user) => {
-      if (user?.address.toLowerCase() !== person) then();
-    });
-  };
-  const stopConnect = onConnectChange(() => {
-    follow();
-    if (signedIn() !== person) then();
-  });
-  follow();
-  return () => {
-    stopConnect();
-    stopRenown?.();
   };
 }

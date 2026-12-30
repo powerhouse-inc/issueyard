@@ -5,7 +5,6 @@ import {
   ambientRenownSigner,
   ambientRenownTokenProvider,
   DocumentCache,
-  getPHStore,
   GraphQLReactorClient,
   markLocalDriveWrite,
   OperationRejectedError,
@@ -23,6 +22,7 @@ import type { Ask } from "./connect-client.js";
 import { HeldDocuments } from "./held-documents.js";
 import { IndexApiError } from "./index-api.js";
 import type { DriveClient } from "./open-client.js";
+import { signedIn } from "./person.js";
 import { predicted } from "./predicted.js";
 import { sendChange } from "./send-change.js";
 import { stayFresh } from "./stay-fresh.js";
@@ -39,10 +39,6 @@ const DOCUMENT_DRIVE = "powerhouse/document-drive";
 const EDGES_AT_ONCE = 1000;
 /** A request without an answer for this long counts as one that didn't arrive. */
 const REQUEST_TIMEOUT_MS = 30_000;
-
-/** The person signed in to Connect at this moment. */
-export const signedIn = (): string | undefined =>
-  getPHStore()?.renown?.user?.address.toLowerCase();
 
 export type ServerClient = DriveClient & {
   /** Holds what Connect's document hooks show. */

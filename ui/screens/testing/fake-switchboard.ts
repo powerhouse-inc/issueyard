@@ -245,7 +245,7 @@ export class FakeSwitchboard {
               key,
               job: this.#job(
                 documentIdOrSlug,
-                this.#create(documentIdOrSlug, actions),
+                this.#run(documentIdOrSlug, actions),
               ),
             })),
           },
@@ -253,6 +253,15 @@ export class FakeSwitchboard {
       default:
         throw new Error(`The fake Switchboard has no ${name}: ${query}`);
     }
+  }
+
+  /** One job: a new document, a document's place in a drive, or changes. */
+  #run(id: string, actions: Action[]) {
+    const [{ type, input }] = actions;
+    if (type === "CREATE_DOCUMENT") return this.#create(id, actions);
+    if (type !== "ADD_RELATIONSHIP") return this.apply(id, actions);
+    this.link(id, (input as { targetId: string }).targetId);
+    return { allApplied: true, actions: [] };
   }
 
   /** The state a new document brings along, and the drive it is put into. */

@@ -6,6 +6,7 @@ import {
   useSyncList,
 } from "@powerhousedao/reactor-browser";
 import { useMemo } from "react";
+import { servedFrom } from "./drive-ahead.js";
 
 function originOf(url: unknown): string | undefined {
   if (typeof url !== "string" || !url) return undefined;
@@ -18,8 +19,8 @@ function originOf(url: unknown): string | undefined {
 
 /**
  * The origin of the Switchboard that holds a drive: the one the browser
- * syncs it with, else the one a Connect without a reactor of its own reads
- * from. Undefined for a drive that exists only in this browser.
+ * syncs it with, or that it was read on before its sync began, else the one a
+ * Connect without a reactor of its own reads from. Undefined for a drive that exists only in this browser.
  */
 export function useDriveSwitchboard(driveId: string): string | undefined {
   const remotes = useSyncList();
@@ -36,6 +37,7 @@ export function useDriveSwitchboard(driveId: string): string | undefined {
     const ownReactor = !!getPHStore()?.reactorClientModule;
     return (
       originOf(url) ??
+      servedFrom(driveId) ??
       (ownReactor
         ? undefined
         : (originOf(switchboardUrl) ?? originOf(drivesUrl)))

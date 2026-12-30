@@ -10,12 +10,20 @@ import { noteAskedPage } from "./asked-page.js";
 // Before anything opens the drive a second time without it.
 noteAskedPage();
 
+const id = "workspace-app";
+
+// A Switchboard loads this file too, and lists no drives.
+if (typeof window !== "undefined")
+  void import("../../ui/lib/drive-ahead.js").then(({ listDriveAhead }) =>
+    listDriveAhead(id),
+  );
+
 /** Document editor module for the "powerhouse/document-drive" document type */
 export const WorkspaceApp: EditorModule = {
   Component: lazy(() => import("./editor.js")),
   documentTypes: ["powerhouse/document-drive"],
   config: {
-    id: "workspace-app",
+    id,
     name: "Issueyard",
   },
 };
