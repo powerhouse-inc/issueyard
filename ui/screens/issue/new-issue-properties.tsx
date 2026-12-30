@@ -24,9 +24,10 @@ import type {
   MemberProfile,
   ProjectDocument,
 } from "../../lib/workspace.js";
-import { formatDate, t } from "../../strings/index.js";
+import { formatNearDate, t } from "../../strings/index.js";
 import { CyclePill } from "../cycles/new-issue-pill.js";
 import { InitiativePill } from "../initiatives/new-issue-pill.js";
+import { viewerClock } from "../views/model/query.js";
 import { LabelPicker } from "./label-picker.js";
 import type { Draft } from "./new-issue-dialog.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
@@ -344,7 +345,11 @@ function DatePill(props: {
           name={props.name}
           icon={<CalendarDays aria-hidden className="size-3.5 shrink-0" />}
           before={props.before}
-          value={props.value ? formatDate(props.value) : undefined}
+          value={
+            props.value
+              ? formatNearDate(props.value, viewerClock().today)
+              : undefined
+          }
         />
       </PopoverTrigger>
       <PopoverContent align="start" className="flex w-56 flex-col gap-2 p-2">
