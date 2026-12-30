@@ -5,6 +5,9 @@
 // `ClientTooOldError` and the "Update required" banner stays up.
 // `tests/ui/update-required.test.tsx` lists them and fails when a screen
 // imports one directly.
+//
+// Connect's own write functions take the page's client. When the open drive has
+// one of its own (`drive-client.tsx`), the door hands out that one instead.
 import {
   addDocument as addDocumentCore,
   getFullReactorClient as getFullReactorClientCore,
@@ -22,6 +25,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 import { useMemo } from "react";
 import { ClientTooOldError, updateRequiredFor } from "./client-gate.js";
+import { openClient, useAccountClient, useOwnClient } from "./open-client.js";
 
 /** Throws `ClientTooOldError` while the server's minimum is above this build. */
 export function assertWritable(): void {
@@ -61,6 +65,8 @@ const READS: ReadonlySet<string | symbol> = new Set([
   "undoRedoAvailability",
   "getNode",
   "listNodes",
+  "enforcesPolicies",
+  "filesOf",
 ]);
 
 type Client = NonNullable<ReturnType<typeof useReactorClientCore>>;
@@ -116,7 +122,13 @@ function guardedHook<A extends unknown[], R extends readonly unknown[]>(
 ): (...args: A) => R {
   return (...args) => {
     const result = hook(...args);
-    const [first, dispatch] = result;
+    const [first, connects] = result;
+    const own = useOwnClient();
+    const id = (first as { header?: { id: string } } | undefined)?.header?.id;
+    const dispatch = useMemo(
+      () => (own && id ? own.dispatchTo(id) : connects),
+      [own, id, connects],
+    );
     return useMemo(
       () =>
         typeof dispatch === "function"
@@ -133,15 +145,34 @@ export function useReactorClient(): Client | undefined {
   return client && gateWrites(client);
 }
 
-export function getFullReactorClient(): FullClient | undefined {
-  const client = getFullReactorClientCore();
+/** The client of the person's account, which is one for every drive shown. */
+export function useAccountReactorClient(): Client | undefined {
+  const connects = useReactorClientCore();
+  const client =
+    (useAccountClient() as unknown as Client | undefined) ?? connects;
   return client && gateWrites(client);
 }
+
+const fullClient = (own: ReturnType<typeof openClient>) => {
+  const client =
+    (own as unknown as FullClient | undefined) ?? getFullReactorClientCore();
+  return client && gateWrites(client);
+};
+
+export const getFullReactorClient = (): FullClient | undefined =>
+  fullClient(openClient());
+
+/** The same while rendering, when the drive around may not be open yet. */
+export const useFullReactorClient = (): FullClient | undefined =>
+  fullClient(useOwnClient());
 
 /** Like `addDocument`, rejecting with `ClientTooOldError` below the minimum. */
 export const addDocument: typeof addDocumentCore = async (...args) => {
   assertWritable();
-  return addDocumentCore(...args);
+  const own = openClient();
+  if (!own) return addDocumentCore(...args);
+  const [driveId, name, documentType, parentFolder] = args;
+  return own.addDocument(driveId, name, documentType, parentFolder);
 };
 
 /** Like the reactor's `useDispatch`, but a refused dispatch reports through `onErrors`. */

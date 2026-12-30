@@ -3,7 +3,7 @@
 // and the favorites and last tab kept in the account.
 import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
 import { attachPolicy } from "../../lib/document-policy.js";
-import { getFullReactorClient, useReactorClient } from "../../lib/reactor.js";
+import { useFullReactorClient, useReactorClient } from "../../lib/reactor.js";
 import type { PHDocument } from "document-model";
 import {
   createContext,
@@ -144,7 +144,7 @@ export interface DashboardWriter {
   execute(documentId: string, actions: unknown[]): Promise<void>;
 }
 
-type Client = NonNullable<ReturnType<typeof getFullReactorClient>>;
+type Client = NonNullable<ReturnType<typeof useFullReactorClient>>;
 
 export function dashboardWriter(client: Client): DashboardWriter {
   const writer = reactorWriter(client);
@@ -201,11 +201,11 @@ export function DashboardWriterProvider(props: {
 export function useDashboardWriter(): DashboardWriter | undefined {
   const provided = useContext(WriterContext);
   const ready = useReactorClient() !== undefined;
+  const client = useFullReactorClient();
   return useMemo(() => {
     if (provided) return provided;
-    const client = ready ? getFullReactorClient() : undefined;
-    return client ? dashboardWriter(client) : undefined;
-  }, [provided, ready]);
+    return ready && client ? dashboardWriter(client) : undefined;
+  }, [provided, ready, client]);
 }
 
 export type DashboardFavorite = {

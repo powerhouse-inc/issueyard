@@ -4,9 +4,15 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  bindPHStoreToWindow,
+  createPHStore,
+} from "@powerhousedao/reactor-browser";
 import { IndexApiError } from "../../ui/lib/index-api.js";
+import { openClient } from "../../ui/lib/open-client.js";
 import { IndexApiProvider } from "../../ui/lib/use-index-api.js";
 import { forgetOpenedDrives } from "../../ui/lib/use-open-drive.js";
+import { fakeConnect } from "../../ui/screens/testing/fake-connect.js";
 import { FakeIndexApi } from "../../ui/screens/testing/fake-index-api.js";
 import { renderInRouter } from "../../ui/screens/testing/render.js";
 import { t } from "../../ui/strings/index.js";
@@ -84,6 +90,24 @@ describe("opening a drive", () => {
       appUrl: `${window.location.origin}${window.location.pathname}`,
     });
     expect(router.state.location.pathname).toBe("/d/web-team");
+  });
+
+  it("works on the drive's Switchboard, or in this browser for a drive that is only here", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ data: { openDrive: {} } })),
+    );
+    fakeConnect({ reactorClientModule: {} }).renown.signIn("0xa");
+    open(null);
+    await screen.findByText(APP);
+    expect(openClient()).toBeDefined();
+    cleanup();
+    expect(openClient()).toBeUndefined();
+
+    world.origin = undefined;
+    open(null);
+    await screen.findByRole("status");
+    expect(openClient()).toBeUndefined();
+    bindPHStoreToWindow(createPHStore());
   });
 
   it("waits for a new workspace to arrive with the drive's sync", async () => {

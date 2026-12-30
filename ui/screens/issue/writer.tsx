@@ -3,7 +3,7 @@
 // Connect's reactor client, so they are signed and work offline (02 "Write
 // path"). Tests put a fake in its place.
 import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
-import { getFullReactorClient, useReactorClient } from "../../lib/reactor.js";
+import { useFullReactorClient, useReactorClient } from "../../lib/reactor.js";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { issuePolicy } from "../../../document-models/issue/policy.js";
 import { attachPolicy } from "../../lib/document-policy.js";
@@ -56,7 +56,7 @@ type Receipt = {
     };
   };
 };
-type Client = NonNullable<ReturnType<typeof getFullReactorClient>>;
+type Client = NonNullable<ReturnType<typeof useFullReactorClient>>;
 
 function check(receipt: unknown) {
   const result = (receipt as Receipt | undefined)?.job?.result;
@@ -146,9 +146,9 @@ export function IssueWriterProvider(props: {
 export function useIssueWriter(): IssueWriter | undefined {
   const provided = useContext(WriterContext);
   const ready = useReactorClient() !== undefined;
+  const client = useFullReactorClient();
   return useMemo(() => {
     if (provided) return provided;
-    const client = ready ? getFullReactorClient() : undefined;
-    return client ? reactorWriter(client) : undefined;
-  }, [provided, ready]);
+    return ready && client ? reactorWriter(client) : undefined;
+  }, [provided, ready, client]);
 }

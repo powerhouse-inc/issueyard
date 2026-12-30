@@ -427,6 +427,19 @@ describe("The write door", () => {
     /import\s*\*\s*as\s+\w+\s+from\s*"@powerhousedao\/reactor-browser"/;
 
   // AC 15-9
+  it("is the only one that hands out the client of the open drive", () => {
+    const own = /\b(?:openClient|useOwnClient|useAccountClient)\b/;
+    const users = sources("ui").filter(
+      (file) =>
+        !file.includes(".test.") && own.test(readFileSync(file, "utf8")),
+    );
+    expect(users.sort((a, b) => a.localeCompare(b))).toEqual([
+      join("ui", "lib", "open-client.ts"),
+      join("ui", "lib", "reactor.ts"),
+    ]);
+  });
+
+  // AC 15-9
   it("is the only importer of the reactor's dispatch, client and document creation under ui/", () => {
     const door = join("ui", "lib", "reactor.ts");
     const offenders = sources("ui").filter((file) => {

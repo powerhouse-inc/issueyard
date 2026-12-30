@@ -7,7 +7,7 @@
 // reading it needs no request to the Switchboard. Every screen shares one
 // lookup and one subscription.
 import { useUser } from "@powerhousedao/reactor-browser";
-import { useReactorClient } from "./reactor.js";
+import { useAccountReactorClient } from "./reactor.js";
 import { Account } from "document-models/account";
 import { useCallback, useSyncExternalStore } from "react";
 import { at } from "./dispatch.js";
@@ -69,7 +69,7 @@ export function parsePreferences(text: string | null | undefined): Preferences {
   }
 }
 
-type Client = NonNullable<ReturnType<typeof useReactorClient>>;
+type Client = NonNullable<ReturnType<typeof useAccountReactorClient>>;
 type SetPreference = ReturnType<typeof Account.actions.setPreference>;
 
 /** One lookup of the account document, shared by every hook that reads it. */
@@ -223,7 +223,7 @@ function storeFor(client: Client, address: string): Store {
 
 /** The signed-in person's account document and its preferences. */
 export function useAccount(): AccountState {
-  const client = useReactorClient();
+  const client = useAccountReactorClient();
   const address = useUser()?.address?.toLowerCase();
   const store = client && address ? storeFor(client, address) : undefined;
   return useSyncExternalStore(
@@ -259,7 +259,7 @@ const setPreferenceAction = (input: PreferenceInput): SetPreference =>
 
 /** Writes one preference to the account; a no-op while there is none. */
 export function useSetPreference() {
-  const client = useReactorClient();
+  const client = useAccountReactorClient();
   const account = useAccount();
   const id = account.status === "ready" ? account.id : undefined;
   return useCallback(

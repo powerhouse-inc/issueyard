@@ -1,0 +1,357 @@
+// Issueyard's own client: it reads and writes on the drive's Switchboard, not
+// in the copy this browser keeps. Every change is signed here, by the person,
+// as in Connect's own client.
+import {
+  ambientRenownSigner,
+  ambientRenownTokenProvider,
+  DocumentCache,
+  getPHStore,
+  GraphQLReactorClient,
+  markLocalDriveWrite,
+  OperationRejectedError,
+  type GraphQLReactorClientOptions,
+  type WriteHandle,
+} from "@powerhousedao/reactor-browser";
+import {
+  creationActions,
+  generateId,
+  type Action,
+  type PHDocument,
+} from "document-model";
+import { documentModels } from "../../document-models/document-models.js";
+import { HeldDocuments } from "./held-documents.js";
+import { IndexApiError } from "./index-api.js";
+import type { DriveClient } from "./open-client.js";
+import { isUnreachable } from "./unreachable.js";
+import { isChildEdge } from "./workspace.js";
+
+type Subscribe = DriveClient["subscribe"];
+type OnEvent = Parameters<Subscribe>[1];
+type ChangeEvent = Parameters<OnEvent>[0];
+
+/** The kind of drive Connect makes. It lists its documents in its own state. */
+const DOCUMENT_DRIVE = "powerhouse/document-drive";
+/** So that a drive is listed in one request. The default is 100. */
+const EDGES_AT_ONCE = 1000;
+/** A request without an answer for this long counts as one that didn't arrive. */
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/** The person signed in to Connect at this moment. */
+export const signedIn = (): string | undefined =>
+  getPHStore()?.renown?.user?.address.toLowerCase();
+
+export type ServerClient = DriveClient & {
+  /** Holds what Connect's document hooks show. */
+  cache: DocumentCache;
+  /** Forgets everything it read, and sends nothing more. */
+  end(): void;
+};
+
+export function serverClient(options: {
+  /** The Switchboard's address. */
+  server: string;
+  /** Who reads and writes, lowercase. */
+  person: string;
+  enforcesPolicies: () => Promise<boolean>;
+  /** The type of a drive Connect lists, or undefined for one it doesn't. */
+  driveType: (driveId: string) => string | undefined;
+  /** For tests. */
+  connection?: Pick<
+    GraphQLReactorClientOptions,
+    "fetch" | "signer" | "tokenProvider"
+  > & { signedIn: () => string | undefined };
+}): ServerClient {
+  const { connection } = options;
+  const who = connection?.signedIn ?? signedIn;
+  let ended = false;
+  // A change waits here for its turn. If somebody else signs in meanwhile,
+  // their key must not sign it, nor their token read for the one before.
+  const assertSamePerson = () => {
+    if (ended || who() !== options.person)
+      throw new Error("Somebody else is signed in now.");
+  };
+  const server = new GraphQLReactorClient({
+    url: `${options.server}/graphql`,
+    // The index's feed says what changed (`change-feed.ts`): one connection
+    // for the page is enough, and this one gives up without a word.
+    realtime: false,
+    documentModels,
+    requestTimeoutMs: REQUEST_TIMEOUT_MS,
+    fetch: connection?.fetch,
+    tokenProvider: () => {
+      assertSamePerson();
+      return (connection?.tokenProvider ?? ambientRenownTokenProvider)();
+    },
+    signer: () => {
+      assertSamePerson();
+      const signer = connection?.signer ?? ambientRenownSigner;
+      return typeof signer === "function" ? signer() : signer;
+    },
+  });
+
+  const listeners = new Set<{
+    search: Parameters<Subscribe>[0];
+    on: OnEvent;
+  }>();
+  const subscribe: Subscribe = (search, on) => {
+    const listener = { search, on };
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  const tell = (type: "created" | "updated", document: PHDocument) => {
+    for (const { search, on } of [...listeners])
+      if (!search.type || search.type === document.header.documentType)
+        on({ type: type as ChangeEvent["type"], documents: [document] });
+  };
+
+  let forCache: OnEvent | undefined;
+  const held = new HeldDocuments(server, (_search, on) => {
+    forCache = on;
+    return subscribe({}, on);
+  });
+  const cache = new DocumentCache(held.reader);
+  held.onShown = (document) => tell("updated", document);
+
+  const execute = async (
+    documentId: string,
+    branch: string,
+    actions: Action[],
+  ): Promise<WriteHandle> => {
+    assertSamePerson();
+    try {
+      const handle = await server.write.execute(documentId, branch, actions);
+      const receipt = await handle.readable;
+      // The change is on the screen by the time its caller goes on.
+      const document = await handle.document();
+      held.take(document);
+      return settled(handle, receipt, document);
+    } catch (error) {
+      throw asFailure(error);
+    }
+  };
+
+  const get: DriveClient["get"] = async <T extends PHDocument>(id: string) => {
+    const document = await server.get<T>(id);
+    held.take(document);
+    return document;
+  };
+  const getMany: DriveClient["getMany"] = async <T extends PHDocument>(
+    ids: string[],
+  ) => {
+    const documents = await server.getMany<T>(ids);
+    for (const document of documents) held.take(document);
+    return documents;
+  };
+  const find = server.find.bind(server);
+  const getOperations = server.getOperations.bind(server);
+
+  const addFile: DriveClient["write"]["drives"]["addFile"] = async (
+    driveId,
+    document,
+    parentFolder,
+  ) => {
+    assertSamePerson();
+    try {
+      const { id: documentId, name, documentType } = document.header;
+      const listed =
+        options.driveType(driveId) ??
+        (await server.get(driveId)).header.documentType;
+      const isDocumentDrive = listed === DOCUMENT_DRIVE;
+      const created = creationActions(
+        document,
+        document.header.protocolVersions ?? {},
+      );
+      // `create` with the drive as parent is one request, but then the
+      // Switchboard makes the document and the person signs nothing. These are
+      // the steps of the reactor's own `drives.addFile`.
+      const { jobs } = await server.executeBatch({
+        jobs: [
+          {
+            key: "document",
+            documentId,
+            scope: "document",
+            branch: "main",
+            actions: isDocumentDrive
+              ? [...created, link(driveId, documentId, "child")]
+              : created,
+            dependsOn: [],
+          },
+        ],
+      });
+      await execute(driveId, "main", [
+        isDocumentDrive
+          ? action("ADD_FILE", "global", {
+              id: documentId,
+              name: name || documentId,
+              documentType,
+              parentFolder,
+            })
+          : link(driveId, documentId, "drive/child", {
+              kind: "file",
+              parentFolderId: parentFolder ?? null,
+              documentType,
+            }),
+      ]);
+      const receipt = {
+        job: jobs.document,
+        token: jobs.document.consistencyToken,
+        documentId,
+        branch: "main",
+      };
+      return {
+        jobId: jobs.document.id,
+        documentId,
+        branch: "main",
+        written: Promise.resolve(receipt),
+        readable: Promise.resolve(receipt),
+        document: <T extends PHDocument>() => get<T>(documentId),
+      };
+    } catch (error) {
+      throw asFailure(error);
+    }
+  };
+
+  const client: ServerClient = {
+    cache,
+    get,
+    getMany,
+    find,
+    getOperations,
+    subscribe,
+    read: {
+      get,
+      getMany,
+      find,
+      getOperations,
+      subscribe,
+      // The client has it, but its read half doesn't.
+      newDocument: server.newDocument.bind(server),
+    },
+    write: {
+      execute,
+      drives: {
+        addFile,
+        moveNode: (driveId, srcFolder, targetParentFolder) =>
+          execute(driveId, "main", [
+            action("MOVE_NODE", "global", { srcFolder, targetParentFolder }),
+          ]),
+      },
+    },
+    async filesOf(driveId, again) {
+      const edges = [];
+      let page = await server.getOutgoingRelationshipEdges(
+        driveId,
+        undefined,
+        undefined,
+        { cursor: "0", limit: EDGES_AT_ONCE },
+      );
+      for (;;) {
+        edges.push(...page.results);
+        if (!page.next) break;
+        page = await page.next();
+      }
+      const ids = edges.filter(isChildEdge).map((edge) => edge.targetId);
+      const documents = await held.present([...new Set(ids)], again);
+      return documents
+        .map(({ header: { id, documentType } }) => ({
+          id,
+          name: id,
+          kind: "file",
+          documentType,
+        }))
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
+    },
+    enforcesPolicies: options.enforcesPolicies,
+    async addDocument(driveId, name, documentType, parentFolder) {
+      const document = await server.newDocument(documentType);
+      document.header.name = name;
+      markLocalDriveWrite(driveId);
+      const { id } = document.header;
+      const added = await addFile(driveId, document, parentFolder);
+      tell("created", await added.document());
+      return {
+        id,
+        name,
+        documentType,
+        parentFolder: parentFolder ?? null,
+        kind: "file",
+      };
+    },
+    dispatchTo: (documentId) => (actionOrActions, onErrors, onSuccess) => {
+      const actions = [actionOrActions].flat() as Action[];
+      const typeOf = new Map(actions.map((one) => [one.id, one.type]));
+      execute(documentId, "main", actions)
+        .then(async (handle) => {
+          const { job } = await handle.readable;
+          const rejected = (job.result?.actions ?? []).flatMap(
+            (result) =>
+              OperationRejectedError.fromResult(
+                documentId,
+                typeOf.get(result.actionId) ?? "",
+                result,
+              ) ?? [],
+          );
+          const document = await handle.document();
+          if (rejected.length > 0) onErrors?.(rejected);
+          onSuccess?.(document as never, { rejected });
+        })
+        // Connect's own dispatch says nothing when a change can't be sent.
+        .catch((error: unknown) =>
+          onErrors?.([
+            error instanceof Error ? error : new Error(String(error)),
+          ]),
+        );
+    },
+    end() {
+      ended = true;
+      const deleted = "deleted" as ChangeEvent["type"];
+      // The cache has no other way to let go of a document.
+      for (const childId of held.end())
+        forCache?.({ type: deleted, documents: [], context: { childId } });
+      cache.dispose();
+      listeners.clear();
+    },
+  };
+  return client;
+}
+
+const action = (type: string, scope: string, input: unknown): Action => ({
+  id: generateId(),
+  type,
+  scope,
+  timestampUtcMs: new Date().toISOString(),
+  input,
+});
+
+const link = (
+  sourceId: string,
+  targetId: string,
+  relationshipType: string,
+  metadata?: object,
+) =>
+  action("ADD_RELATIONSHIP", "document", {
+    sourceId,
+    targetId,
+    relationshipType,
+    metadata,
+  });
+
+/** A handle of a write that is done, with the document it led to. */
+const settled = (
+  handle: WriteHandle,
+  receipt: Awaited<WriteHandle["readable"]>,
+  document: PHDocument,
+): WriteHandle => ({
+  jobId: handle.jobId,
+  documentId: handle.documentId,
+  branch: handle.branch,
+  written: Promise.resolve(receipt),
+  readable: Promise.resolve(receipt),
+  document: <T extends PHDocument>() => Promise.resolve(document as T),
+});
+
+/** The error of a write, with the words the app has for a lost connection. */
+const asFailure = (error: unknown) =>
+  isUnreachable(error)
+    ? new IndexApiError("NETWORK", "The Switchboard can't be reached.")
+    : error;

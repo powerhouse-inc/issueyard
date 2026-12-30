@@ -24,6 +24,11 @@ const probes = new WeakMap<object, Promise<boolean>>();
  * are fixed for the life of the page, so each client is asked once.
  */
 export function enforcesPolicies(client: object): Promise<boolean> {
+  // Our own client asks its Switchboard, and again when it got no answer.
+  const { enforcesPolicies: ask } = client as {
+    enforcesPolicies?: () => Promise<boolean>;
+  };
+  if (ask) return ask();
   const known = probes.get(client);
   if (known) return known;
   // The split client keeps it with the reads or the writes, by release.

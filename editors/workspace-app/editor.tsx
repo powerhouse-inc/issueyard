@@ -17,6 +17,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { Failure } from "../../ui/components/failure.js";
 import { PicturesProvider } from "../../ui/components/person-picture.js";
 import { Button } from "../../ui/components/ui/button.js";
+import { DriveClientProvider } from "../../ui/lib/drive-client.js";
 import {
   isRefusal,
   useDriveRefused,
@@ -34,6 +35,7 @@ import {
 import { useOpenDrive } from "../../ui/lib/use-open-drive.js";
 import {
   filesOfType,
+  notifyDriveChanged,
   useDriveFiles,
   WORKSPACE_TYPE,
 } from "../../ui/lib/workspace.js";
@@ -81,7 +83,11 @@ function OnServer(props: DriveProps & { server: string }) {
       graphqlIndexApi({ origin: server, token: ambientRenownTokenProvider }),
     [server],
   );
-  return <OpenedDrive {...props} api={api} />;
+  return (
+    <DriveClientProvider server={server} api={api}>
+      <OpenedDrive {...props} api={api} />
+    </DriveClientProvider>
+  );
 }
 
 /** A drive that is only in this browser, or whose Switchboard refused it. */
@@ -144,6 +150,12 @@ function OpenedDrive(
   }, []);
   const isWorkspace =
     files !== undefined && filesOfType(files, WORKSPACE_TYPE).length > 0;
+  // The Switchboard made the workspace just now, or let the person in: what it
+  // answered before that is out of date.
+  const isNew = opening.step === "open" && files !== undefined && !isWorkspace;
+  useEffect(() => {
+    if (isNew) notifyDriveChanged(props.driveId);
+  }, [isNew, props.driveId]);
 
   if (opening.step === "signed-out")
     return (

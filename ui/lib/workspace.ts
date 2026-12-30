@@ -8,8 +8,8 @@ import {
   useRenownAuth,
 } from "@powerhousedao/reactor-browser";
 import {
-  getFullReactorClient,
   useDocumentById,
+  useFullReactorClient,
   useReactorClient,
 } from "./reactor.js";
 import type { ActionOf, DocumentOf, PHDocument } from "document-model";
@@ -26,6 +26,8 @@ import {
   useState,
 } from "react";
 import { coalesce } from "./coalesce.js";
+import type { DriveClient } from "./open-client.js";
+import { isUnreachable } from "./unreachable.js";
 
 export const WORKSPACE_TYPE = "issueyard/workspace";
 export const PROJECT_TYPE = "issueyard/project";
@@ -386,7 +388,7 @@ export type DriveEdge = {
   metadata?: unknown;
 };
 
-const isChildEdge = (edge: DriveEdge) =>
+export const isChildEdge = (edge: DriveEdge) =>
   edge.relationshipType === DRIVE_CHILD || edge.relationshipType === "child";
 
 /**
@@ -428,16 +430,18 @@ export async function filesFromEdges(
 
 /** How often a stream of changes, such as a first sync, lists a drive at most. */
 export const RELIST_MS = 1000;
+/** How soon a drive is listed again when its Switchboard didn't answer. */
+const RETRY_MS = 3000;
 
-type FullClient = NonNullable<ReturnType<typeof getFullReactorClient>>;
+type FullClient = NonNullable<ReturnType<typeof useFullReactorClient>>;
 type GetDocuments = ReturnType<typeof useGetDocuments>;
 
 /** One drive's listing, shared by everything that shows the drive. */
 type Listing = {
   files: FileNode[] | undefined;
   users: Set<() => void>;
-  /** Lists the drive now. */
-  load: () => void;
+  /** Lists the drive now, and asks `again` for what was withheld. */
+  load: (again?: boolean) => void;
   stop: () => void;
 };
 
@@ -446,7 +450,7 @@ const openListings = new Map<string, Set<Listing>>();
 
 /** Tells the listings of `driveId` that this tab added or moved a document in it. */
 export function notifyDriveChanged(driveId: string) {
-  for (const listing of openListings.get(driveId) ?? []) listing.load();
+  for (const listing of openListings.get(driveId) ?? []) listing.load(true);
 }
 
 const signature = (list: FileNode[] | undefined) =>
@@ -468,9 +472,11 @@ function startListing(
   let stopped = false;
   let loading = false;
   let again = false;
+  let askWithheld = false;
   // Whether a listed document had not arrived yet. Its arrival can be a
   // change inside it, so until all are here every change counts.
   let incomplete = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   const listing: Listing = {
     files: undefined,
     users: new Set(),
@@ -494,7 +500,18 @@ function startListing(
     listing.files = found;
     for (const user of listing.users) user();
   };
+  const { filesOf } = client as Partial<DriveClient>;
   const list = async () => {
+    if (filesOf) {
+      // The Switchboard answers what the person may read and no others, so
+      // nothing is late here. The cache takes them over: see below.
+      const again = askWithheld;
+      askWithheld = false;
+      const found = await filesOf(driveId, again);
+      await getDocuments(found.map((file) => file.id));
+      publish(found);
+      return;
+    }
     const edges: DriveEdge[] = [];
     let page = await client.getOutgoingRelationshipEdges(driveId);
     for (;;) {
@@ -516,15 +533,22 @@ function startListing(
       documents.filter(hasArrived).length < edges.filter(isChildEdge).length;
     publish(found);
   };
-  listing.load = () => {
+  listing.load = (withheld = false) => {
+    askWithheld ||= withheld;
     if (loading) {
       again = true;
       return;
     }
     loading = true;
+    clearTimeout(retry);
     void list()
-      // A drive that can't be read has no files; a listing that is here stays.
-      .catch(() => listing.files === undefined && publish([]))
+      .catch((error: unknown) => {
+        // The Switchboard answers again soon, and nobody else would ask it.
+        if (isUnreachable(error))
+          retry = setTimeout(() => listing.load(), RETRY_MS);
+        // A drive that can't be read has no files; a listing that is here stays.
+        else if (listing.files === undefined) publish([]);
+      })
       .finally(() => {
         loading = false;
         if (!again || stopped) return;
@@ -538,6 +562,7 @@ function startListing(
   });
   listing.stop = () => {
     stopped = true;
+    clearTimeout(retry);
     relist.stop();
     unsubscribe();
   };
@@ -582,7 +607,8 @@ export function useDriveFiles(driveId: string): FileNode[] | undefined {
   // The hook's client narrows the reads to the hooks' own; the full client
   // is the same reactor, with the relationship reads.
   const browserClient = useReactorClient();
-  const client = browserClient && getFullReactorClient();
+  const fullClient = useFullReactorClient();
+  const client = browserClient && fullClient;
   const getDocuments = useGetDocuments();
   // The listing outlives this render, so it reads through the newest one.
   const newest = useRef(getDocuments);

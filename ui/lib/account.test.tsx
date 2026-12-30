@@ -42,7 +42,9 @@ vi.mock("@powerhousedao/reactor-browser", async (original) => ({
   ...(await original<object>()),
   useUser: () => ({ address: ADDRESS }),
 }));
-vi.mock("./reactor.js", () => ({ useReactorClient: () => mocks.client }));
+vi.mock("./reactor.js", () => ({
+  useAccountReactorClient: () => mocks.client,
+}));
 
 import {
   resetAccountSession,

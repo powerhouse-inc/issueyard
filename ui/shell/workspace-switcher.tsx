@@ -53,6 +53,7 @@ import {
   useRecordRecentProject,
   type AccountMembership,
 } from "../lib/account.js";
+import { OtherDrive } from "../lib/drive-client.js";
 import { paths, rememberWorkspace, useGo } from "../lib/links.js";
 import { cn } from "../lib/utils.js";
 import { switchboardOrigin, useIndexApi } from "../lib/use-index-api.js";
@@ -236,10 +237,12 @@ function SwitcherBody(props: {
                   />
                 ) : attached.has(membership.driveId) ? (
                   <Suspense fallback={<WorkspaceTile name={membership.name} />}>
-                    <AttachedTile
-                      driveId={membership.driveId}
-                      name={membership.name}
-                    />
+                    <OtherDrive>
+                      <AttachedTile
+                        driveId={membership.driveId}
+                        name={membership.name}
+                      />
+                    </OtherDrive>
                   </Suspense>
                 ) : (
                   <WorkspaceTile name={membership.name} />
@@ -252,7 +255,9 @@ function SwitcherBody(props: {
                   <RoleLabel role={current.role} />
                 ) : attached.has(membership.driveId) ? (
                   <Suspense fallback={null}>
-                    <AttachedRole driveId={membership.driveId} />
+                    <OtherDrive>
+                      <AttachedRole driveId={membership.driveId} />
+                    </OtherDrive>
                   </Suspense>
                 ) : null}
               </button>
@@ -382,11 +387,13 @@ function ProjectsColumn(props: {
     <>
       {heading}
       <Suspense fallback={loading}>
-        <AttachedProjects
-          membership={membership}
-          onOpen={props.onOpen}
-          onCreate={props.onCreate}
-        />
+        <OtherDrive>
+          <AttachedProjects
+            membership={membership}
+            onOpen={props.onOpen}
+            onCreate={props.onCreate}
+          />
+        </OtherDrive>
       </Suspense>
     </>
   );
