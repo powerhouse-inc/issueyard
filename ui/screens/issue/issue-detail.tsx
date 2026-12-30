@@ -759,7 +759,10 @@ function IconButton(props: {
 }
 
 /** Title: auto-growing; Enter or blur commits, Escape reverts; unchanged is skipped (05 "Editing"). */
-function TitleField(props: {
+function TitleField({
+  ref,
+  ...props
+}: {
   /** What the page is about, for those who hear it; a field is no heading. */
   heading?: string;
   ref?: Ref<HTMLDivElement>;
@@ -790,13 +793,13 @@ function TitleField(props: {
   };
   if (!props.editable)
     return (
-      <div ref={props.ref} className="flex flex-col gap-1.5">
+      <div ref={ref} className="flex flex-col gap-1.5">
         {props.actions}
         <h1 className="text-lg leading-snug font-semibold">{props.title}</h1>
       </div>
     );
   return (
-    <div ref={props.ref} className="flex flex-col gap-1.5">
+    <div ref={ref} className="flex flex-col gap-1.5">
       {props.heading && <h1 className="sr-only">{props.heading}</h1>}
       <div className="flex items-center">
         <FieldLabel htmlFor={id}>{t("issue.title")}</FieldLabel>

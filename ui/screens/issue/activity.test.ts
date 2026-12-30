@@ -8,6 +8,7 @@ import {
   groupEntries,
   type Names,
   type Operation,
+  otherComments,
 } from "./activity.js";
 
 const names: Names = {
@@ -366,4 +367,35 @@ it("names whom the Switchboard signed a change for, and doesn't group two people
     "single",
     "single",
   ]);
+});
+
+describe("comments the operations don't tell of", () => {
+  const at = "2026-12-01T10:00:00.000Z";
+  const told = activityEntries(
+    [
+      {
+        index: 1,
+        timestampUtcMs: at,
+        action: { id: "op", type: "ADD_COMMENT", input: { id: "here" } },
+      },
+    ],
+    names,
+  );
+
+  it("are shown once each: one on its way, and one from GitHub", () => {
+    const comments = ["here", "on-its-way", "from-github"].map((id) => ({
+      id,
+      createdAt: at,
+    }));
+    expect(told.map((entry) => entry.commentId)).toEqual(["here"]);
+    expect(
+      otherComments(comments, told).map(({ family, commentId }) => [
+        family,
+        commentId,
+      ]),
+    ).toEqual([
+      ["comment", "on-its-way"],
+      ["comment", "from-github"],
+    ]);
+  });
 });

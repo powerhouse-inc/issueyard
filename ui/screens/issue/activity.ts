@@ -485,6 +485,29 @@ function askedBy({ createdBy }: Input): Entry["by"] {
     : null;
 }
 
+/**
+ * The comments the issue holds and its operations don't tell of: one that is
+ * still on its way to the server, and those that came from GitHub.
+ */
+export function otherComments(
+  comments: readonly { id: string; createdAt: string }[],
+  entries: readonly Entry[],
+): Entry[] {
+  const told = new Set(entries.map((entry) => entry.commentId));
+  return comments
+    .filter(({ id }) => !told.has(id))
+    .map(({ id, createdAt }) => ({
+      id,
+      family: "comment",
+      groupKey: "comment",
+      at: Date.parse(createdAt),
+      signer: {},
+      verb: "comment",
+      values: {},
+      commentId: id,
+    }));
+}
+
 const sameActor = (a: Entry, b: Entry) =>
   a.signer.address === b.signer.address &&
   a.signer.appKey === b.signer.appKey &&

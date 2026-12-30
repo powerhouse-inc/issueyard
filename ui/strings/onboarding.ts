@@ -60,5 +60,5 @@ export const onboardingStrings = {
   "error.denied": "This change was refused because your role doesn't allow it.",
   "error.unknown": "Something went wrong. Try again.",
   "error.network":
-    "Can't reach the server. Check that Issueyard is running and try again.",
+    "Can't reach the server. Check your connection and try again.",
 } as const;

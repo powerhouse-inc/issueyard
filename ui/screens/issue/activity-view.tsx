@@ -18,6 +18,7 @@ import {
   activityEntries,
   foldRows,
   groupEntries,
+  otherComments,
   timeOf,
   type Entry,
   type Family,
@@ -259,18 +260,23 @@ export function ActivityView(props: {
   )?.rows;
   const signedFor = useSignedFor(scope, props.operations);
   const issueKey = keyOf(scope, scope.issue);
+  const { comments } = scope.issue.state.global;
   const entries = useMemo(
-    () =>
-      [
-        ...activityEntries(props.operations, {
-          ...namesFor(scope, now),
-          signedFor,
-        }),
+    () => {
+      const told = activityEntries(props.operations, {
+        ...namesFor(scope, now),
+        signedFor,
+      });
+      return [
+        ...told,
+        ...otherComments(comments, told),
         ...planTimelineEntries(planRows ?? [], issueKey, scope.workspace),
-      ].sort((a, b) => a.at - b.at),
+      ].sort((a, b) => a.at - b.at);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       props.operations,
+      comments,
       scope.project,
       scope.issues,
       scope.workspace,
@@ -278,7 +284,6 @@ export function ActivityView(props: {
       signedFor,
     ],
   );
-  const comments = scope.issue.state.global.comments;
   const visible = entries.filter((e) => {
     if (e.family === "comment") {
       const comment = comments.find((c) => c.id === e.commentId);
@@ -419,7 +424,12 @@ export function ActivityView(props: {
       <ol className="flex flex-col gap-3">
         {shown.map((row, index) => (
           <li
-            key={row.kind === "single" ? row.entry.id : row.entries[0].id}
+            key={
+              // A comment stays the same one when its operation arrives.
+              row.kind === "single"
+                ? (row.entry.commentId ?? row.entry.id)
+                : row.entries[0].id
+            }
             data-activity-row
           >
             {renderRow(row)}
