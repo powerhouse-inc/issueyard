@@ -1,8 +1,10 @@
 // 08 "Agents and GitHub": github-sync repeats the route's check for
 // operations an agent's key signed, and holds what such an agent changed.
-import { afterEach, describe, expect, it } from "vitest";
+import { generateId } from "document-model";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Project } from "../../../document-models/project/index.js";
 import { Issue } from "../../../document-models/issue/index.js";
+import { Workspace } from "../../../document-models/workspace/index.js";
 import {
   githubTime,
   type GitHubIssueState,
@@ -10,6 +12,8 @@ import {
 } from "../../../tests/harness/github/index.js";
 import {
   ALICE,
+  BOT,
+  BOT_KEY,
   WORKSPACE_ID,
   World,
 } from "../../../tests/harness/github/world.js";
@@ -152,6 +156,140 @@ describe("an agent's key without the route", () => {
     ]);
     await poll();
     expect(repo.issues[0].title).toBe("Renamed by a poster");
+  });
+});
+
+describe("the right to post is read where it decides something", () => {
+  const rows = (issueId: string) => world.service.push.rows(issueId);
+  const repositoryId = () => world.projectView().repositories[0].id;
+  const setAgent = (action: Parameters<World["apply"]>[1][number]) =>
+    world.apply(WORKSPACE_ID, [action], BOT, BOT_KEY);
+  const idOf = (appKey: string) =>
+    world.workspaceView().agents.find((agent) => agent.appKey === appKey)!.id;
+  const rename = (title: string) => Issue.actions.setTitle({ title, at: at() });
+
+  it("reads one document, and never the workspace, for an edit of an issue that isn't on GitHub", async () => {
+    await imported(0);
+    const issue = await world.nativeIssue();
+    const read = vi.spyOn(world.service.ports, "read");
+    await world.as(ALICE, issue, [rename("Only here")]);
+    expect(read.mock.calls).toEqual([[world.projectId]]);
+  });
+
+  it("queues no publish an agent that may not post asks for, and one an agent that may post does", async () => {
+    await imported(0);
+    const request = () =>
+      Issue.actions.requestPublish({ repositoryId: repositoryId(), at: at() });
+    const denied = await world.nativeIssue();
+    const silent = await world.agent({ mayPostToGitHub: false });
+    expect(await world.asAgent(silent, denied, [request()])).toBe(true);
+    expect(await rows(denied)).toEqual([]);
+
+    const allowed = await world.nativeIssue();
+    const poster = await world.agent({ mayPostToGitHub: true });
+    await world.asAgent(poster, allowed, [request()]);
+    expect(await rows(allowed)).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      "may no longer post",
+      (id: string) =>
+        Workspace.actions.updateAgent({ id, mayPostToGitHub: false, at: at() }),
+    ],
+    [
+      "is revoked",
+      (id: string) => Workspace.actions.revokeAgent({ id, at: at() }),
+    ],
+  ])("holds the next edit once the agent %s", async (_name, change) => {
+    const { repo, issue } = await imported();
+    const agent = await world.agent({ mayPostToGitHub: true });
+    await world.asAgent(agent, issue, [rename("While it may")]);
+    await poll();
+    expect(repo.issues[0].title).toBe("While it may");
+
+    await setAgent(change(idOf(agent)));
+    await world.asAgent(agent, issue, [rename("Too late")]);
+    await poll();
+    expect(repo.issues[0].title).toBe("While it may");
+    expect(await pushState(issue)).toMatchObject({
+      heldFields: ["title"],
+      heldReason: "AGENT",
+    });
+  });
+
+  it("queues no push when an agent that may not post links, resumes or resolves", async () => {
+    const { repo, issues } = await imported(2);
+    const [stopped, conflicted] = issues;
+    const agent = await world.agent({ mayPostToGitHub: false });
+
+    const stop = () => Issue.actions.stopTracking({ reason: "USER", at: at() });
+    const resume = () =>
+      Issue.actions.resumeTracking({ repositoryId: repositoryId(), at: at() });
+    await world.as(ALICE, stopped, [stop()]);
+    expect(await world.asAgent(agent, stopped, [resume()])).toBe(true);
+    expect(await rows(stopped)).toEqual([]);
+    await world.as(ALICE, stopped, [stop(), resume()]);
+    expect(await rows(stopped)).toHaveLength(1);
+
+    await world.as(ALICE, conflicted, [rename("Local")]);
+    world.github.editGitHubIssue(repo, 2, { title: "GitHub" });
+    await poll();
+    await world.advance(30_000);
+    expect(world.issue(conflicted).github!.conflict).not.toBeNull();
+    const before = await rows(conflicted);
+    const resolved = await world.asAgent(agent, conflicted, [
+      Issue.actions.resolveConflict({
+        keep: "LOCAL",
+        revisionId: generateId(),
+        at: at(),
+      }),
+    ]);
+    expect(resolved).toBe(true);
+    expect(await rows(conflicted)).toEqual(before);
+
+    const number = world.github.addGitHubIssue(repo, {
+      title: "Existing",
+      body: "",
+    }).number;
+    const native = await world.nativeIssue();
+    const prepared = await world.route("POST", "github/issue/prepare", ALICE, {
+      body: {
+        workspaceId: WORKSPACE_ID,
+        repositoryId: repositoryId(),
+        number,
+      },
+    });
+    const linked = await world.asAgent(agent, native, [
+      Issue.actions.linkGithubIssue({
+        ...(prepared.body as object),
+        keep: "REMOTE",
+        revisionId: generateId(),
+        at: at(),
+      } as never),
+    ]);
+    expect(linked).toBe(true);
+    expect(await rows(native)).toEqual([]);
+  });
+
+  it("lets any edit delay a waiting publish, and an agent that may not post cancel it", async () => {
+    await imported(0);
+    const issue = await world.nativeIssue();
+    await world.as(ALICE, issue, [
+      Issue.actions.requestPublish({ repositoryId: repositoryId(), at: at() }),
+    ]);
+    const [first] = await rows(issue);
+    world.clock.advance(10_000);
+    await world.as(ALICE, issue, [rename("One more word")]);
+    const [second] = await rows(issue);
+    expect(second.dueAt.getTime() - first.dueAt.getTime()).toBe(10_000);
+    expect(second.dueAt.getTime() - world.clock.nowMs()).toBe(30_000);
+
+    const agent = await world.agent({ mayPostToGitHub: false });
+    await world.asAgent(agent, issue, [
+      Issue.actions.cancelPublish({ at: at() }),
+    ]);
+    expect(await rows(issue)).toEqual([]);
   });
 });
 

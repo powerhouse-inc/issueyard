@@ -181,9 +181,8 @@ export class GithubSyncService {
     if (this.isBot(entry)) return;
     const state = globalStateOf<IssueState>(entry);
     await this.push.noteEdit(issueId);
-    const denied = await this.postingDenied(entry, state);
     if (type === "REQUEST_PUBLISH") {
-      if (denied) return;
+      if (await this.postingDenied(entry, state)) return;
       return this.push.enqueuePublish(
         issueId,
         new Date(state?.publishRequest?.requestedAt ?? operationTime(entry)),
@@ -191,7 +190,8 @@ export class GithubSyncService {
     }
     if (type === "CANCEL_PUBLISH") return this.push.drop(issueId, PUBLISH_ROW);
     if (state?.github?.tracking !== "TRACKED") return;
-    if (denied) return this.holdForAgent(entry, state);
+    if (await this.postingDenied(entry, state))
+      return this.holdForAgent(entry, state);
     const comment = COMMENT_OPS[type];
     if (comment) {
       const id = (entry.operation.action.input as { id: string }).id;
