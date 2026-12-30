@@ -9,7 +9,7 @@ import { useCreateIssue } from "./data/create-issue.js";
 import type { LoadedGroup } from "./model/compose.js";
 
 /** Starts where the rows' status icons do: after the checkbox column, or the phone's edge. */
-const START = "ps-11 pointer-coarse:ps-12 max-sm:ps-3!";
+const START = "ps-3 sm:ps-11 pointer-coarse:sm:ps-12";
 
 export function QuickAdd(props: { group: LoadedGroup }) {
   const create = useCreateIssue();

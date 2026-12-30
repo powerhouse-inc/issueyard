@@ -177,15 +177,13 @@ export function Table() {
   ]);
 
   // All titles start at the same place: after the longest number.
-  const keyWidth = useMemo(
+  const longestKey = useMemo(
     () =>
-      items.reduce(
-        (longest, item) =>
-          item.kind === "row"
-            ? Math.max(longest, issueKey(item.row, view.data).length)
-            : longest,
-        0,
-      ),
+      items.reduce((longest, item) => {
+        if (item.kind !== "row") return longest;
+        const key = issueKey(item.row, view.data);
+        return key.length > longest.length ? key : longest;
+      }, ""),
     [items, view.data],
   );
 
@@ -235,7 +233,9 @@ export function Table() {
       role="grid"
       aria-rowcount={items.length}
       className="relative h-full overflow-auto"
-      style={{ "--iy-key-width": `${keyWidth}ch` } as CSSProperties}
+      style={
+        { "--iy-longest-key": JSON.stringify(longestKey) } as CSSProperties
+      }
     >
       {!phone && (
         <div
@@ -609,7 +609,7 @@ function Row(props: {
                   <NestToggle row={row} className="-ms-1" />
                 )}
                 <IssueStatusIcon row={row} data={view.data} />
-                <span className="min-w-(--iy-key-width) shrink-0 text-xs text-muted-foreground tabular-nums">
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums after:invisible after:block after:h-0 after:overflow-hidden after:content-(--iy-longest-key)">
                   {issueKey(row, view.data)}
                 </span>
                 <Hits
