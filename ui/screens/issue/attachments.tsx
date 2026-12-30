@@ -3,10 +3,11 @@ import {
   Copy,
   Download,
   Ellipsis,
+  Paperclip,
   TextCursorInput,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button.js";
 import {
@@ -38,6 +39,7 @@ import { t } from "../../strings/index.js";
 import { attachmentMarkdown } from "./attach.js";
 import { AttachmentViewer } from "./attachment-viewer.js";
 import type { MarkdownContext } from "./markdown.js";
+import { SectionHeading } from "./sections.js";
 
 type Attachment = IssueState["attachments"][number];
 
@@ -56,25 +58,27 @@ export function AttachmentsSection(props: {
   onRemove: (attachment: Attachment) => void;
   /** Adds the Markdown at the end of the description; false when it doesn't fit. */
   onAddToDescription?: (markdown: string) => boolean;
+  /** Where files are added, under the heading; the section then shows without files too. */
+  children?: ReactNode;
 }) {
   const documentId = props.context.issueId;
   const once = useBytesOnce(documentId);
   const { download, question } = useDownload();
   const [removing, setRemoving] = useState<Attachment>();
   const [viewing, setViewing] = useState<number | null>(null);
-  if (props.attachments.length === 0) return null;
+  if (props.attachments.length === 0 && !props.children) return null;
   return (
     <section
       className="flex flex-col gap-2"
       aria-label={t("issue.section.attachments")}
     >
-      <h2 className="text-sm font-medium">
-        {t("issue.section.attachments")}{" "}
-        <span className="text-xs text-muted-foreground">
-          {props.attachments.length}
-        </span>
-      </h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,12rem)]">
+      <SectionHeading
+        icon={Paperclip}
+        title={t("issue.section.attachments")}
+        count={props.attachments.length}
+      />
+      {props.children}
+      <ul className="grid grid-cols-2 gap-2 empty:hidden sm:grid-cols-[repeat(auto-fill,12rem)]">
         {props.attachments.map((attachment, index) => {
           const usedBy = props.usedBy?.(attachment);
           return (

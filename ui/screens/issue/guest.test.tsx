@@ -89,7 +89,9 @@ describe("a guest on an issue", () => {
     expect(
       screen.getByRole("heading", { name: "Rotate the key" }),
     ).toBeTruthy();
-    expect(screen.queryByLabelText(t("issue.addBar"))).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: t("issue.section.subIssues") }),
+    ).toBeNull();
     for (const button of screen.getAllByRole("button")) {
       const name = button.getAttribute("aria-label") ?? "";
       if (/status|priority|assignee|label|estimate/i.test(name))
@@ -128,7 +130,9 @@ describe("a guest on an issue", () => {
     expect(
       screen.getByRole("textbox", { name: t("issue.title") }),
     ).toBeTruthy();
-    expect(screen.getByLabelText(t("issue.addBar"))).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: t("issue.section.subIssues") }),
+    ).toBeTruthy();
   });
 });
 

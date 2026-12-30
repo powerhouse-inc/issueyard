@@ -24,6 +24,7 @@ import {
   attachmentCandidates,
   useMentionCandidates,
 } from "./mention-picker.js";
+import { FieldLabel } from "./sections.js";
 
 /** What the page asks of the description editor. */
 export type DescriptionHandle = {
@@ -248,17 +249,23 @@ export function DescriptionEditor(props: {
   };
 
   if (!props.editable) {
-    return remote.description ? (
-      <Markdown text={remote.description} context={props.context} />
-    ) : (
-      <p className="text-sm text-muted-foreground">
-        {t("issue.description.empty")}
-      </p>
+    return (
+      <div className="flex flex-col gap-1.5">
+        <FieldLabel>{t("issue.description.label")}</FieldLabel>
+        {remote.description ? (
+          <Markdown text={remote.description} context={props.context} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t("issue.description.empty")}
+          </p>
+        )}
+      </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2" data-note={note}>
+    <div className="flex flex-col gap-1.5" data-note={note}>
+      <FieldLabel>{t("issue.description.label")}</FieldLabel>
       {(conflict || offered) && (
         <div
           role="alert"

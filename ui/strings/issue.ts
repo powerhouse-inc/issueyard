@@ -15,7 +15,6 @@ export const issueStrings = {
   "issue.title": "Title",
   "issue.properties": "Properties",
   "issue.breadcrumb": "Issue location",
-  "issue.addBar": "Add to this issue",
   "issue.menu": "More actions",
   "issue.expand": "Open as a page",
   "issue.close": "Close",
@@ -122,7 +121,7 @@ export const issueStrings = {
   "issue.description.attachments": "Attachments this description shows",
 
   "issue.add.attach": "Attach file",
-  "issue.add.subIssue": "Sub-issue",
+  "issue.add.subIssue": "Add or create a sub-issue",
   "issue.add.relation": "Add or create a relation",
   "issue.add.link": "Add link",
 
@@ -130,6 +129,7 @@ export const issueStrings = {
   "issue.section.relations": "Relations",
   "issue.section.links": "Links",
   "issue.section.attachments": "Attachments",
+  "issue.subIssues.none": "No sub-issues",
   "issue.subIssues.progress": "{done} / {total} done",
   "issue.subIssues.hideDone": "Hide done",
   "issue.subIssues.showDone": "Show done",

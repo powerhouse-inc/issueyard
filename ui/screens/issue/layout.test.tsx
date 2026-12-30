@@ -99,14 +99,18 @@ describe("Plans", () => {
     expect(region(t("plan.section"))).toBeNull();
     expect(region(t("issue.section.relations"))).toBeNull();
     expect(region(t("issue.section.links"))).toBeNull();
-    expect(screen.queryByLabelText(t("issue.addBar"))).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: t("issue.section.subIssues") }),
+    ).toBeNull();
   });
 
   it("comes right after the description, before the connections", async () => {
     await setup({ related: 1 });
     const plans = region(t("plan.section"))!;
     const relations = region(t("issue.section.relations"))!;
-    const addBar = screen.getByLabelText(t("issue.addBar"));
+    const addBar = screen.getByRole("region", {
+      name: t("issue.section.subIssues"),
+    });
     expect(
       addBar.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

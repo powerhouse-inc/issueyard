@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -87,6 +88,7 @@ import {
   AddExistingSubIssue,
   AddLinkDialog,
   AddRelationDialog,
+  FieldLabel,
   LinksSection,
   RelationsSection,
   SubIssuesSection,
@@ -271,10 +273,13 @@ function IssueDetailBody(props: DetailProps) {
   const header = (
     <header
       className={cn(
-        "sticky top-0 z-10 flex h-12 items-center gap-2 backdrop-blur-md",
+        "sticky top-0 z-10 flex items-center gap-2 backdrop-blur-md",
         props.container === "panel"
           ? "-mx-8 bg-card/85 px-8"
           : "bg-background/85",
+        // The wide page has it at the head of the properties: a row of its
+        // own would only be empty space above the title.
+        props.wide ? "h-9" : "h-12",
       )}
     >
       {props.container === "panel" && crumbs}
@@ -493,13 +498,6 @@ function IssueDetailBody(props: DetailProps) {
      groups that show. */
   const connections = (
     <div className="flex flex-col gap-4 [&>*+*]:border-t [&>*+*]:pt-4">
-      <SubIssuesSection
-        scope={scope}
-        onCreate={() =>
-          props.onCreateRelated?.({ parentId: scope.issue.header.id })
-        }
-        onAddExisting={() => setDialog("existing")}
-      />
       <RelationsSection
         scope={scope}
         edit={edit}
@@ -529,7 +527,7 @@ function IssueDetailBody(props: DetailProps) {
           className="relative flex flex-col gap-6"
           {...(can.edit ? takesFiles(attach) : {})}
         >
-          {header}
+          {!props.wide && header}
           <div
             className={cn(
               "flex gap-10",
@@ -563,7 +561,28 @@ function IssueDetailBody(props: DetailProps) {
                 onFiles={attach}
                 handle={description}
               />
-              <div className="flex flex-col gap-4 empty:hidden">
+              <AttachmentsSection
+                context={context}
+                attachments={state.attachments}
+                editable={can.edit}
+                onAddToDescription={
+                  can.editText
+                    ? (markdown) =>
+                        description.current?.append(markdown) ?? false
+                    : undefined
+                }
+                usedBy={(a) => {
+                  const [plan] = plansUsing(issuePlans, a.ref);
+                  return plan
+                    ? planRef(key, plan.state.global.number, plan.header.id)
+                    : undefined;
+                }}
+                onRemove={(a) =>
+                  void edit.edit(
+                    Issue.actions.removeAttachment({ id: a.id, at: at() }),
+                  )
+                }
+              >
                 {can.edit && (
                   <AttachmentBox
                     documentId={scope.issue.header.id}
@@ -571,62 +590,15 @@ function IssueDetailBody(props: DetailProps) {
                     root={root}
                   />
                 )}
-                <AttachmentsSection
-                  context={context}
-                  attachments={state.attachments}
-                  editable={can.edit}
-                  onAddToDescription={
-                    can.editText
-                      ? (markdown) =>
-                          description.current?.append(markdown) ?? false
-                      : undefined
-                  }
-                  usedBy={(a) => {
-                    const [plan] = plansUsing(issuePlans, a.ref);
-                    return plan
-                      ? planRef(key, plan.state.global.number, plan.header.id)
-                      : undefined;
-                  }}
-                  onRemove={(a) =>
-                    void edit.edit(
-                      Issue.actions.removeAttachment({ id: a.id, at: at() }),
-                    )
-                  }
-                />
-              </div>
-              {can.edit && subIssues && (
-                <div
-                  className="-ms-2.5 -mt-4 flex flex-wrap gap-1"
-                  aria-label={t("issue.addBar")}
-                >
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-muted-foreground"
-                      >
-                        <Plus aria-hidden />
-                        {t("issue.add.subIssue")}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          props.onCreateRelated?.({
-                            parentId: scope.issue.header.id,
-                          })
-                        }
-                      >
-                        {t("issue.subIssues.create")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog("existing")}>
-                        {t("issue.subIssues.addExisting")}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              )}
+              </AttachmentsSection>
+              <SubIssuesSection
+                scope={scope}
+                canAdd={subIssues}
+                onCreate={() =>
+                  props.onCreateRelated?.({ parentId: scope.issue.header.id })
+                }
+                onAddExisting={() => setDialog("existing")}
+              />
               <PlansSection
                 scope={scope}
                 context={context}
@@ -651,8 +623,9 @@ function IssueDetailBody(props: DetailProps) {
             {props.wide && (
               <aside
                 data-slot="issue-properties"
-                className="flex w-[340px] shrink-0 flex-col gap-4"
+                className="flex w-[340px] shrink-0 flex-col gap-4 self-stretch"
               >
+                {header}
                 {properties("rows")}
                 <div className="border-t pt-4 empty:hidden">{agents}</div>
                 <div className="border-t pt-4 has-[>div:empty]:hidden">
@@ -770,6 +743,7 @@ function TitleField(props: {
   editable: boolean;
   onCommit: (title: string) => void;
 }) {
+  const id = useId();
   const [draft, setDraft] = useState(props.title);
   const [shown, setShown] = useState(props.title);
   // Escape reverts and leaves the field; the blur that follows runs with the
@@ -793,29 +767,32 @@ function TitleField(props: {
       <h1 className="text-lg leading-snug font-semibold">{props.title}</h1>
     );
   return (
-    <textarea
-      aria-label={t("issue.title")}
-      value={draft}
-      rows={1}
-      maxLength={500}
-      className="field-sizing-content w-full resize-none bg-transparent px-2 py-1 text-lg leading-snug font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      onChange={(e) => setDraft(e.target.value.replace(/[\r\n]+/g, " "))}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          e.currentTarget.blur();
-        }
-        if (e.key === "Escape") {
-          // 05: Escape in the title reverts it and leaves the field; the
-          // panel closes on the next Escape, once focus is out of the field.
-          e.preventDefault();
-          reverting.current = true;
-          setDraft(props.title);
-          e.currentTarget.blur();
-        }
-      }}
-    />
+    <div className="flex flex-col gap-1.5">
+      <FieldLabel htmlFor={id}>{t("issue.title")}</FieldLabel>
+      <textarea
+        id={id}
+        value={draft}
+        rows={1}
+        maxLength={500}
+        className="field-sizing-content w-full resize-none bg-transparent px-2 py-1 text-lg leading-snug font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        onChange={(e) => setDraft(e.target.value.replace(/[\r\n]+/g, " "))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+          if (e.key === "Escape") {
+            // 05: Escape in the title reverts it and leaves the field; the
+            // panel closes on the next Escape, once focus is out of the field.
+            e.preventDefault();
+            reverting.current = true;
+            setDraft(props.title);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
   );
 }
 

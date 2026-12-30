@@ -75,6 +75,20 @@ function statusOf(scope: IssueScope, issue: IssueDocument) {
     : undefined;
 }
 
+/** The name above a field of the body, in the look of a property's name. */
+export function FieldLabel(props: { htmlFor?: string; children: string }) {
+  const look = "self-start text-xs text-muted-foreground";
+  return props.htmlFor ? (
+    <label htmlFor={props.htmlFor} className={look}>
+      {props.children}
+    </label>
+  ) : (
+    <span aria-hidden className={look}>
+      {props.children}
+    </span>
+  );
+}
+
 /** A section's heading row: icon, title, count, then its actions at the end. */
 export function SectionHeading(props: {
   icon: LucideIcon;
@@ -185,10 +199,13 @@ function SubIssueProgress(props: { done: number; total: number }) {
 /**
  * Sub-issues (05 "Sub-issues"): progress (completed over all but
  * canceled), rows by sort key, Hide done. The issues come from this
- * device's copy of the drive.
+ * device's copy of the drive. Members see the section empty too, so they can
+ * add the first one from its heading.
  */
 export function SubIssuesSection(props: {
   scope: IssueScope;
+  /** Whether the project uses sub-issues; without, only those there are show. */
+  canAdd: boolean;
   onCreate: () => void;
   onAddExisting: () => void;
 }) {
@@ -197,7 +214,8 @@ export function SubIssuesSection(props: {
   const children = childrenOf(scope.issue.header.id, scope.issues).filter(
     (c) => !c.state.global.archivedAt,
   );
-  if (children.length === 0) return null;
+  const canAdd = props.canAdd && permissions(scope).edit;
+  if (children.length === 0 && !canAdd) return null;
   const categories = children.map((c) => statusOf(scope, c)?.category);
   const counted = categories.filter((c) => c !== "CANCELED");
   const done = counted.filter((c) => c === "COMPLETED").length;
@@ -206,39 +224,64 @@ export function SubIssuesSection(props: {
     : children;
   return (
     <section
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-1"
       aria-label={t("issue.section.subIssues")}
     >
-      <SectionHeading icon={ListTree} title={t("issue.section.subIssues")}>
-        <SubIssueProgress done={done} total={counted.length} />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 text-xs max-md:px-1.5"
-          aria-pressed={hideDone}
-          onClick={() => setHideDone((h) => !h)}
-        >
-          {hideDone
-            ? t("issue.subIssues.showDone")
-            : t("issue.subIssues.hideDone")}
-        </Button>
-        {permissions(scope).edit && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={t("issue.subIssues.create")}
-            onClick={props.onCreate}
-          >
-            <Plus aria-hidden />
-          </Button>
+      <SectionHeading
+        icon={ListTree}
+        title={t("issue.section.subIssues")}
+        count={children.length}
+      >
+        {children.length > 0 && (
+          <>
+            <SubIssueProgress done={done} total={counted.length} />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs max-md:px-1.5"
+              aria-pressed={hideDone}
+              onClick={() => setHideDone((h) => !h)}
+            >
+              {hideDone
+                ? t("issue.subIssues.showDone")
+                : t("issue.subIssues.hideDone")}
+            </Button>
+          </>
+        )}
+        {canAdd && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                aria-label={t("issue.add.subIssue")}
+              >
+                <Plus aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={props.onCreate}>
+                {t("issue.subIssues.create")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={props.onAddExisting}>
+                {t("issue.subIssues.addExisting")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </SectionHeading>
-      <ul className="flex flex-col">
-        {shown.map((child) => (
-          <IssueRow key={child.header.id} scope={scope} issue={child} />
-        ))}
-      </ul>
+      {children.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t("issue.subIssues.none")}
+        </p>
+      ) : (
+        <ul className="flex flex-col">
+          {shown.map((child) => (
+            <IssueRow key={child.header.id} scope={scope} issue={child} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useDocumentOperations } from "@powerhousedao/reactor-browser";
-import { ArrowDownUp } from "lucide-react";
+import { ArrowDownUp, History } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ShortValue } from "../../components/short-value.js";
 import { Button } from "../../components/ui/button.js";
@@ -34,6 +34,7 @@ import type { MarkdownContext } from "./markdown.js";
 import { PRIORITY_LABEL, personName } from "./properties.js";
 import type { useIssueEdit } from "./scope.js";
 import { keyOf, type IssueScope } from "./scope.js";
+import { SectionHeading } from "./sections.js";
 
 type Tab = "all" | "comments" | "history";
 type Order = "oldest" | "newest";
@@ -354,13 +355,8 @@ export function ActivityView(props: {
       aria-label={t("issue.activity.title")}
       className="flex flex-col gap-4"
     >
-      <div className="flex items-center gap-2">
-        <h2 className="text-sm font-medium">{t("issue.activity.title")}</h2>
-        <Tabs
-          value={tab}
-          onValueChange={(v) => setTab(v as Tab)}
-          className="ms-auto"
-        >
+      <SectionHeading icon={History} title={t("issue.activity.title")}>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
           <TabsList className="h-8">
             <TabsTrigger value="all" className="text-xs">
               {t("issue.activity.all")}
@@ -387,7 +383,7 @@ export function ActivityView(props: {
         >
           <ArrowDownUp aria-hidden />
         </Button>
-      </div>
+      </SectionHeading>
       {props.order === "newest" && (
         <CommentComposer scope={scope} edit={props.edit} />
       )}

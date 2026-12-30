@@ -11,6 +11,7 @@ import {
 import {
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
@@ -60,6 +61,7 @@ import { LabelPicker } from "./label-picker.js";
 import { useNewIssueFiles } from "./new-issue-files.js";
 import { Picker, issueItems, memberItems } from "./picker.js";
 import { EstimatePicker, PRIORITIES, PRIORITY_LABEL } from "./properties.js";
+import { FieldLabel } from "./sections.js";
 import { SimilarHint } from "./similar-hint.js";
 import { keyAtTop, smallestKey } from "./sort-keys.js";
 import type { IssueWriter } from "./writer.js";
@@ -217,6 +219,7 @@ export function NewIssueDialog(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [root, setRoot] = useState<HTMLElement | null>(null);
+  const ids = useId();
   const titleInput = useRef<HTMLInputElement>(null);
   const createProject = useCreateProject();
   const linkInitiative = useLinkInitiativeProject();
@@ -550,21 +553,26 @@ export function NewIssueDialog(props: {
                 {t("issue.new.description")}
               </DialogDescription>
             </DialogHeader>
-            <input
-              ref={titleInput}
-              aria-label={t("issue.title")}
-              placeholder={t("issue.new.titlePlaceholder")}
-              value={draft.title}
-              maxLength={500}
-              className="bg-transparent px-2 py-1 text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
-              onChange={(e) => setDraft({ title: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-            />
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor={`${ids}-title`}>
+                {t("issue.title")}
+              </FieldLabel>
+              <input
+                ref={titleInput}
+                id={`${ids}-title`}
+                placeholder={t("issue.new.titlePlaceholder")}
+                value={draft.title}
+                maxLength={500}
+                className="bg-transparent px-2 py-1 text-lg font-semibold rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+                onChange={(e) => setDraft({ title: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
+                    e.preventDefault();
+                    submit();
+                  }
+                }}
+              />
+            </div>
             {!relatedTo && !props.prefill.parentId ? (
               <SimilarHint
                 title={draft.title}
@@ -582,14 +590,19 @@ export function NewIssueDialog(props: {
             ) : (
               <div className="h-6" />
             )}
-            <textarea
-              aria-label={t("issue.description.label")}
-              placeholder={t("issue.new.descriptionPlaceholder")}
-              value={draft.description}
-              maxLength={20_000}
-              className="field-sizing-content min-h-20 resize-none bg-transparent p-2 text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
-              onChange={(e) => setDraft({ description: e.target.value })}
-            />
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor={`${ids}-description`}>
+                {t("issue.description.label")}
+              </FieldLabel>
+              <textarea
+                id={`${ids}-description`}
+                placeholder={t("issue.new.descriptionPlaceholder")}
+                value={draft.description}
+                maxLength={20_000}
+                className="field-sizing-content min-h-20 resize-none bg-transparent p-2 text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
+                onChange={(e) => setDraft({ description: e.target.value })}
+              />
+            </div>
             <AttachmentBox
               documentId={files.draftId}
               onFiles={files.add}
