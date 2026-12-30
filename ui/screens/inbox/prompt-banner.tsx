@@ -29,11 +29,12 @@ export function PromptBanner() {
     <div
       role="region"
       aria-label={t("settings.desktop.device")}
-      className="flex items-center gap-3 border-b bg-muted/50 px-4 py-2 text-sm"
+      className="flex items-center gap-3 border-b bg-muted/50 px-4 py-2 text-sm max-md:gap-1.5 max-md:px-3 max-md:text-xs"
     >
       <span className="flex-1">{t("inbox.prompt.text")}</span>
       <Button
         size="sm"
+        className="max-md:h-10 max-md:px-2"
         onClick={() =>
           void askPermission().then((result) => {
             if (result === "granted") setDeviceEnabled(true);
@@ -43,7 +44,12 @@ export function PromptBanner() {
       >
         {t("inbox.prompt.turnOn")}
       </Button>
-      <Button size="sm" variant="ghost" onClick={dismiss}>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="max-md:h-10 max-md:px-2"
+        onClick={dismiss}
+      >
         {t("inbox.prompt.notNow")}
       </Button>
     </div>
