@@ -8,10 +8,18 @@ import {
   LayoutGrid,
   Rows3,
   Search,
+  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button.js";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
 import { useInitiatives } from "./data/use-initiatives.js";
@@ -33,6 +41,7 @@ import {
 import { publishPrefillSource } from "../issue/prefill-source.js";
 import { dialogPrefill } from "./data/create-issue.js";
 import { Board } from "./board.js";
+import { useOwnGroups } from "./board-columns.js";
 import { BulkBar } from "./bulk-bar.js";
 import {
   tabScopeKey,
@@ -45,7 +54,7 @@ import { useIssueList } from "./data/use-issue-list.js";
 import { useViewState } from "./data/use-view-state.js";
 import { DisplayPanel } from "./display-panel.js";
 import { FilterMenu, FilterPills } from "./filter-bar.js";
-import { useDebounced } from "./hooks.js";
+import { useDebounced, useIsNarrow } from "./hooks.js";
 import { composeGroups } from "./model/compose.js";
 import {
   AVAILABLE_LAYOUTS,
@@ -181,6 +190,7 @@ export function ViewScreen(props: ViewScreenProps) {
     ],
   );
   const list = useIssueList(query);
+  const loaded = useOwnGroups(overlayId, list.groups);
 
   const match = useMemo(
     () => matchContext(data, props.scope, new Date()),
@@ -538,14 +548,14 @@ export function ViewScreen(props: ViewScreenProps) {
     <ViewProvider value={api}>
       <div className="relative flex h-full min-h-0 flex-col">
         {edits.dialog}
-        <div className="flex items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1 max-md:[&>[role=tablist]]:w-[calc(100%_-_9.5rem)]">
+        <div className="flex items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">
           <ViewTabs
             fixed={fixedTabs}
             activeFixed={saved ? null : fixed.id}
             views={props.savedTabs === false ? [] : scopeViews.visible}
             hidden={props.savedTabs === false ? [] : scopeViews.hidden}
             activeView={saved?.id ?? null}
-            dirty={effective.dirty}
+            dirty={state.edited}
             favorites={scopeViews.favorites}
             viewer={data.viewer}
             canCreate={writer}
@@ -582,8 +592,8 @@ export function ViewScreen(props: ViewScreenProps) {
                 }),
             }}
           />
-          <div className="ms-auto flex shrink-0 items-center gap-1 max-md:contents">
-            <label className="relative flex items-center max-md:ms-auto">
+          <div className="ms-auto flex shrink-0 items-center gap-1 max-md:w-full!">
+            <label className="relative flex items-center max-md:min-w-0! max-md:flex-1!">
               <Search
                 aria-hidden
                 className="absolute start-2 size-3.5 text-muted-foreground"
@@ -602,7 +612,7 @@ export function ViewScreen(props: ViewScreenProps) {
                 aria-label={t("views.toolbar.search")}
                 placeholder={t("views.toolbar.search")}
                 aria-keyshortcuts="/"
-                className="h-8 w-48 max-md:w-36 rounded-md bg-transparent ps-7 pe-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="h-8 w-48 max-md:w-full! rounded-md bg-transparent ps-7 pe-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
               />
             </label>
             <FilterMenu
@@ -614,40 +624,7 @@ export function ViewScreen(props: ViewScreenProps) {
             <DisplayPanel
               onReset={() => state.change({ display: defaultDisplay() })}
             />
-            <div
-              role="radiogroup"
-              aria-label={t("views.toolbar.layout")}
-              className="flex items-center rounded-md bg-muted p-0.5"
-            >
-              {AVAILABLE_LAYOUTS.map((l, i) => {
-                const Icon = {
-                  board: LayoutGrid,
-                  table: Rows3,
-                  timeline: GanttChart,
-                  calendar: CalendarDays,
-                }[l];
-                return (
-                  <button
-                    key={l}
-                    type="button"
-                    role="radio"
-                    aria-checked={layout === l}
-                    aria-label={t(`views.layout.${l}`)}
-                    aria-keyshortcuts={String(i + 1)}
-                    title={t(`views.layout.${l}`)}
-                    onClick={() => setLayout(l)}
-                    className={cn(
-                      "flex size-7 items-center justify-center rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-                      layout === l
-                        ? "bg-background text-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    <Icon className="size-3.5" />
-                  </button>
-                );
-              })}
-            </div>
+            <LayoutSwitcher layout={layout} onChange={setLayout} />
           </div>
         </div>
         <FilterPills
@@ -655,11 +632,11 @@ export function ViewScreen(props: ViewScreenProps) {
           dropped={effective.dropped}
           onChange={setFilters}
         />
-        {(effective.dirty || state.remoteChange) && (
+        {(state.edited || state.remoteChange) && (
           <div
             role="status"
             data-testid="edit-bar"
-            className="flex h-9 items-center gap-2 bg-muted px-4 text-xs"
+            className="flex min-h-9 items-center gap-2 bg-muted px-4 text-xs"
           >
             {state.remoteChange ? (
               <>
@@ -675,7 +652,9 @@ export function ViewScreen(props: ViewScreenProps) {
               </>
             ) : (
               <>
-                <span>{t("views.edit.unsaved")}</span>
+                <span>
+                  {t(saved ? "views.edit.unsaved" : "views.edit.local")}
+                </span>
                 {writableView && (
                   <Button
                     variant="ghost"
@@ -702,7 +681,7 @@ export function ViewScreen(props: ViewScreenProps) {
                   className="h-7"
                   onClick={state.discard}
                 >
-                  {t("views.edit.discard")}
+                  {t(saved ? "views.edit.discard" : "views.edit.reset")}
                 </Button>
               </>
             )}
@@ -723,7 +702,7 @@ export function ViewScreen(props: ViewScreenProps) {
               onClear={() =>
                 setFilters({ ...effective.filters, conditions: [] })
               }
-              onDiscard={effective.dirty ? state.discard : undefined}
+              onDiscard={state.edited ? state.discard : undefined}
               onRetry={list.retry}
               onSearchAll={
                 props.scope.kind === "project"
@@ -735,7 +714,11 @@ export function ViewScreen(props: ViewScreenProps) {
                   : undefined
               }
             >
-              {layout === "board" ? <Board /> : <Table />}
+              {layout === "board" ? (
+                <Board viewId={overlayId} loaded={loaded} />
+              ) : (
+                <Table />
+              )}
             </ListState>
           )}
           <BulkBar progress={edits.progress} />
@@ -797,5 +780,82 @@ export function ViewScreen(props: ViewScreenProps) {
         />
       )}
     </ViewProvider>
+  );
+}
+
+const LAYOUT_ICONS: Record<Layout, LucideIcon> = {
+  board: LayoutGrid,
+  table: Rows3,
+  timeline: GanttChart,
+  calendar: CalendarDays,
+};
+
+/** The four layouts: side by side, and on a phone in a menu behind the current one's icon. */
+function LayoutSwitcher(props: {
+  layout: Layout;
+  onChange: (layout: Layout) => void;
+}) {
+  const { layout } = props;
+  if (useIsNarrow(768)) {
+    const Current = LAYOUT_ICONS[layout];
+    const label = t("views.toolbar.layoutNow", {
+      layout: t(`views.layout.${layout}`),
+    });
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" aria-label={label} title={label}>
+            <Current />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuRadioGroup
+            value={layout}
+            onValueChange={(next) => props.onChange(next as Layout)}
+          >
+            {AVAILABLE_LAYOUTS.map((l) => {
+              const Icon = LAYOUT_ICONS[l];
+              return (
+                <DropdownMenuRadioItem key={l} value={l}>
+                  <Icon />
+                  {t(`views.layout.${l}`)}
+                </DropdownMenuRadioItem>
+              );
+            })}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("views.toolbar.layout")}
+      className="flex items-center rounded-md bg-muted p-0.5"
+    >
+      {AVAILABLE_LAYOUTS.map((l, i) => {
+        const Icon = LAYOUT_ICONS[l];
+        return (
+          <button
+            key={l}
+            type="button"
+            role="radio"
+            aria-checked={layout === l}
+            aria-label={t(`views.layout.${l}`)}
+            aria-keyshortcuts={String(i + 1)}
+            title={t(`views.layout.${l}`)}
+            onClick={() => props.onChange(l)}
+            className={cn(
+              "flex size-7 items-center justify-center rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              layout === l
+                ? "bg-background text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            <Icon className="size-3.5" />
+          </button>
+        );
+      })}
+    </div>
   );
 }

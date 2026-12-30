@@ -60,6 +60,7 @@ export const views = {
   "views.toolbar.filter": "Filter",
   "views.toolbar.display": "Display",
   "views.toolbar.layout": "Layout",
+  "views.toolbar.layoutNow": "Layout: {layout}",
   "views.layout.board": "Board",
   "views.layout.table": "Table",
   "views.layout.timeline": "Timeline",
@@ -99,9 +100,11 @@ export const views = {
   "views.calendar.showUnscheduled": "Show unscheduled",
 
   "views.edit.unsaved": "Unsaved changes",
+  "views.edit.local": "Only you see these changes",
   "views.edit.save": "Save",
   "views.edit.saveAs": "Save as new view",
   "views.edit.discard": "Discard",
+  "views.edit.reset": "Reset",
   "views.edit.remote": "{name} changed this view",
   "views.edit.reload": "Reload",
 
@@ -306,6 +309,7 @@ export const views = {
   "views.cell.set.cycle": "Set cycle",
   "views.cell.set.initiative": "Set initiative",
 
+  "views.board.columns": "Columns",
   "views.board.hiddenColumns":
     "{count, plural, one {# hidden column} other {# hidden columns}}",
   "views.board.estimate": "{sum} pts",

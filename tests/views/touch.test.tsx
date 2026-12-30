@@ -36,9 +36,14 @@ it("wraps the toolbar and exposes board and table controls without hover", async
     name: t("views.board.columnMenu"),
   })[0];
   expect(menu.parentElement?.className).toContain("hover:hover");
-  const layout = screen.getByRole("radio", { name: t("views.layout.table") });
+  const layout = screen.getByRole("button", {
+    name: t("views.toolbar.layoutNow", { layout: t("views.layout.board") }),
+  });
   expect(layout.closest(".max-md\\:flex-wrap")).not.toBeNull();
-  fireEvent.click(layout);
+  fireEvent.keyDown(layout, { key: "Enter" });
+  fireEvent.click(
+    await screen.findByRole("menuitemradio", { name: t("views.layout.table") }),
+  );
   const table = await screen.findByTestId("issue-table");
   expect(
     table.querySelector<HTMLElement>("[role=row]")?.style.gridTemplateColumns,

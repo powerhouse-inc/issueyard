@@ -20,7 +20,13 @@ import {
   MoreHorizontal,
   Plus,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { DragPreview } from "../../components/drag-preview.js";
 import { Button } from "../../components/ui/button.js";
 import {
@@ -38,6 +44,7 @@ import { PriorityIcon, StatusIcon } from "./marks.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
 import { t } from "../../strings/index.js";
+import { ColumnRow } from "./board-columns.js";
 import { useDragScroll } from "./drag-scroll.js";
 import { useIsNarrow } from "./hooks.js";
 import { cellId, type LoadedGroup } from "./model/compose.js";
@@ -68,7 +75,7 @@ import {
 import { IssueMenuItems } from "./issue-menu.js";
 import { Hits } from "./search/hits.js";
 import { NestedChildren, RelationLines } from "./tree/nested.js";
-import { useView } from "./view-context.js";
+import { useView, type ViewApi } from "./view-context.js";
 import { viewerClock } from "./model/query.js";
 
 /** Cards list blocking and duplicate relations (06 "Board"). */
@@ -80,7 +87,25 @@ const DRAG_DISTANCE = 6;
 const has = (properties: readonly Property[], p: Property) =>
   properties.includes(p);
 
-export function Board() {
+/** Whether a column shows as a strip. Swimlane cells never do. */
+const columnCollapsed = (view: ViewApi, key: string) =>
+  isCollapsed(
+    view.display.board.groupCollapse,
+    key,
+    collapsedByDefault(
+      key,
+      view.display.board.group,
+      view.data,
+      view.scope,
+      view.myIssues,
+    ),
+  );
+
+export function Board(props: {
+  viewId: string;
+  /** The groups are this view's, not the last one's. */
+  loaded: boolean;
+}) {
   const view = useView();
   const display = view.display.board;
   const [dragging, setDragging] = useState<IssueRow[] | null>(null);
@@ -93,6 +118,9 @@ export function Board() {
   );
   const scroller = useRef<HTMLDivElement>(null);
   useDragScroll(scroller, DRAG_DISTANCE);
+  // The row of columns reads the board's element, which is there after the first render.
+  const [board, setBoardElement] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setBoardElement(scroller.current), []);
 
   const lanes = useMemo(() => {
     if (display.subGroup === "none") return [null];
@@ -115,6 +143,12 @@ export function Board() {
 
   const setBoard = (patch: Partial<BoardDisplay>) =>
     view.setDisplay({ ...view.display, board: { ...display, ...patch } });
+  const describe = (key: string) =>
+    describeGroup(key, display.group, view.data, view.scope);
+  const collapse = (key: string, collapsed: boolean) =>
+    setBoard({
+      groupCollapse: { ...display.groupCollapse, [key]: collapsed },
+    });
 
   const onDragStart = (event: DragStartEvent) => {
     const row = view.list.rowsById.get(String(event.active.id));
@@ -158,10 +192,32 @@ export function Board() {
         view.list.pause(false);
       }}
     >
+      {narrow && board && display.subGroup === "none" && (
+        <ColumnRow
+          board={board}
+          place={`${props.viewId}/${display.group}`}
+          loaded={props.loaded}
+          columns={shown.map((key) => {
+            const meta = describe(key);
+            return {
+              meta,
+              icon: <GroupGlyph meta={meta} />,
+              count: cells.get(key)?.count ?? 0,
+              collapsed: columnCollapsed(view, key),
+            };
+          })}
+          onExpand={(key) => collapse(key, false)}
+        />
+      )}
       <div
         ref={scroller}
         data-testid="board"
-        className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-4 data-[panning]:cursor-grabbing data-[panning]:select-none data-[panning]:**:cursor-grabbing"
+        className={cn(
+          "flex h-full min-h-0 flex-col gap-4 overflow-auto p-4 data-[panning]:cursor-grabbing data-[panning]:select-none data-[panning]:**:cursor-grabbing",
+          // The mouse's pan sets the position itself, which snapping would undo.
+          narrow &&
+            "snap-x snap-mandatory scroll-px-4 data-[panning]:snap-none!",
+        )}
       >
         {lanes.map((lane) => (
           <Lane key={lane ?? "all"} lane={lane}>
@@ -169,23 +225,12 @@ export function Board() {
               {shown.map((key) => (
                 <Column
                   key={key}
-                  meta={describeGroup(
-                    key,
-                    display.group,
-                    view.data,
-                    view.scope,
-                  )}
+                  meta={describe(key)}
                   cell={cells.get(cellId(key, lane))}
                   lane={lane}
+                  narrow={narrow}
                   dragging={dragging}
-                  onCollapse={(collapsed) =>
-                    setBoard({
-                      groupCollapse: {
-                        ...display.groupCollapse,
-                        [key]: collapsed,
-                      },
-                    })
-                  }
+                  onCollapse={(collapsed) => collapse(key, collapsed)}
                   onHide={() =>
                     setBoard({ hiddenGroups: [...display.hiddenGroups, key] })
                   }
@@ -194,7 +239,11 @@ export function Board() {
               {hidden.length > 0 && lane === lanes[0] && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={cn("shrink-0", narrow && "snap-end")}
+                    >
                       <EyeOff />
                       {t("views.board.hiddenColumns", { count: hidden.length })}
                     </Button>
@@ -211,14 +260,7 @@ export function Board() {
                           })
                         }
                       >
-                        {
-                          describeGroup(
-                            key,
-                            display.group,
-                            view.data,
-                            view.scope,
-                          ).label
-                        }
+                        {describe(key).label}
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
@@ -308,6 +350,8 @@ function Column(props: {
   meta: GroupMeta;
   cell: LoadedGroup | undefined;
   lane: string | null;
+  /** On a phone a column is nearly as wide as the screen. */
+  narrow: boolean;
   dragging: IssueRow[] | null;
   onCollapse: (collapsed: boolean) => void;
   onHide: () => void;
@@ -316,19 +360,7 @@ function Column(props: {
   const { meta, cell } = props;
   const display = view.display.board;
   const id = cellId(meta.key, props.lane);
-  const collapsed =
-    props.lane === null &&
-    isCollapsed(
-      display.groupCollapse,
-      meta.key,
-      collapsedByDefault(
-        meta.key,
-        display.group,
-        view.data,
-        view.scope,
-        view.myIssues,
-      ),
-    );
+  const collapsed = props.lane === null && columnCollapsed(view, meta.key);
   const source = props.dragging
     ? view.groups.find((g) =>
         g.rows.some((r) => r.id === props.dragging![0].id),
@@ -355,7 +387,10 @@ function Column(props: {
         aria-label={meta.label}
         aria-expanded={false}
         onClick={() => props.onCollapse(false)}
-        className="flex w-10 shrink-0 flex-col items-center gap-2 self-stretch rounded-md bg-kanban-column py-3"
+        className={cn(
+          "flex w-10 shrink-0 flex-col items-center gap-2 self-stretch rounded-md bg-kanban-column py-3",
+          props.narrow && "last:snap-end",
+        )}
       >
         <GroupGlyph meta={meta} />
         <span className="text-xs text-muted-foreground tabular-nums">
@@ -374,7 +409,9 @@ function Column(props: {
       data-group={meta.key}
       aria-label={meta.label}
       className={cn(
-        "group/column flex max-h-full w-[348px] shrink-0 flex-col rounded-md bg-kanban-column p-2",
+        "group/column flex max-h-full shrink-0 flex-col rounded-md bg-kanban-column p-2",
+        // 48 px less than the screen, so that the next one shows its edge.
+        props.narrow ? "w-[calc(100%-1rem)] snap-start" : "w-[348px]",
         isOver && !blocked && "ring-2 ring-ring/50",
       )}
     >

@@ -18,6 +18,7 @@ import {
   type ListDisplay,
   type Property,
 } from "./model/display.js";
+import { useIsNarrow } from "./hooks.js";
 import { useView } from "./view-context.js";
 
 function Row(props: { label: string; children: ReactNode; htmlFor?: string }) {
@@ -224,6 +225,8 @@ function OrderingRows(props: {
 
 export function DisplayPanel(props: { onReset: () => void }) {
   const view = useView();
+  const iconOnly = useIsNarrow(768);
+  const label = t("views.toolbar.display");
   const layout = view.layout;
   const dated =
     view.activeLayout === "timeline" || view.activeLayout === "calendar";
@@ -247,16 +250,17 @@ export function DisplayPanel(props: { onReset: () => void }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={label}
+          title={iconOnly ? label : undefined}
+        >
           <SlidersHorizontal />
-          {t("views.toolbar.display")}
+          {!iconOnly && label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-80"
-        aria-label={t("views.toolbar.display")}
-      >
+      <PopoverContent align="end" className="w-80" aria-label={label}>
         <div className="flex flex-col">
           {dated ? (
             <>
