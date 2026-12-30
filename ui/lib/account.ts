@@ -8,6 +8,7 @@
 // lookup and one subscription.
 import { useUser } from "@powerhousedao/reactor-browser";
 import { useAccountReactorClient } from "./reactor.js";
+import type { PHDocument } from "document-model";
 import { Account } from "document-models/account";
 import { useCallback, useSyncExternalStore } from "react";
 import { at } from "./dispatch.js";
@@ -153,20 +154,20 @@ function storeFor(client: Client, address: string): Store {
       else void load(Math.min(ms * 2, RETRY_MAX_MS));
     }, ms);
   };
+  const isMine = (d: PHDocument) =>
+    (
+      d.state as { global?: { address?: string | null } }
+    ).global?.address?.toLowerCase() === address;
   // A failed read says nothing about the account: the one already read
   // stays, and the read is sent again until the Switchboard answers.
-  const load = async (retryMs = RETRY_FIRST_MS) => {
+  const load = async (retryMs = RETRY_FIRST_MS, changed?: PHDocument[]) => {
     const read = ++latest;
     clearTimeout(retry);
     try {
-      const page = await client.find({ type: ACCOUNT_TYPE });
+      const document =
+        changed?.find(isMine) ??
+        (await client.find({ type: ACCOUNT_TYPE })).results.find(isMine);
       if (read !== latest) return;
-      const document = page.results.find(
-        (d) =>
-          (
-            d.state as { global?: { address?: string | null } }
-          ).global?.address?.toLowerCase() === address,
-      );
       created.localName =
         (
           document?.state as
@@ -211,7 +212,8 @@ function storeFor(client: Client, address: string): Store {
   void load();
   const unsubscribe = client.subscribe(
     { type: ACCOUNT_TYPE },
-    () => void load(),
+    // The change brings the document along: it needn't be looked for again.
+    (event) => void load(RETRY_FIRST_MS, event.documents),
   );
   created.stop = () => {
     latest += 1;

@@ -20,6 +20,8 @@ import { useCalmSync } from "./calm-sync.js";
 import { rememberWorkspace } from "./links.js";
 import { WORKSPACE_ROUTE_ID } from "./mount.js";
 import { useRecordRecentIssue } from "./recent-issues.js";
+import { useStayFresh } from "./stay-fresh.js";
+import { useIndexApi } from "./use-index-api.js";
 import {
   filesOfType,
   useDocuments,
@@ -92,6 +94,7 @@ function WorkspaceLoader(props: {
   );
   const views = useDocuments(viewIds);
   useCalmSync(props.driveId, data?.workspace.header.id);
+  useStayFresh(props.driveId, useIndexApi(), data?.workspace.header.id);
   const { onLoad, driveId } = props;
   useEffect(
     () => onLoad({ driveId, data, views, files }),

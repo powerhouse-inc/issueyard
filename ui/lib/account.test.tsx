@@ -22,7 +22,7 @@ const accountWith = (preferences: object) => ({
 const mocks = vi.hoisted(() => {
   const find = vi.fn<() => Promise<unknown>>();
   const execute = vi.fn(() => Promise.resolve({ written: Promise.resolve() }));
-  const listeners: (() => void)[] = [];
+  const listeners: ((event: { documents: unknown[] }) => void)[] = [];
   return {
     find,
     execute,
@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => {
     client: {
       find,
       write: { execute },
-      subscribe: (_search: unknown, listener: () => void) => {
+      subscribe: (_search: unknown, listener: (typeof listeners)[number]) => {
         listeners.push(listener);
         return () => undefined;
       },
@@ -101,7 +101,7 @@ describe("the account after a failed read", () => {
     mocks.find
       .mockRejectedValueOnce(new Error("timed out"))
       .mockResolvedValue(accountWith({ "issue.openMode": "panel" }));
-    act(() => mocks.listeners[0]());
+    act(() => mocks.listeners[0]({ documents: [] }));
     await tick();
     expect(result.current).toMatchObject({
       status: "ready",
@@ -124,7 +124,7 @@ describe("the account after a failed read", () => {
       )
       .mockResolvedValue(accountWith({ "issue.openMode": "page" }));
     const { result } = renderHook(() => useAccount());
-    act(() => mocks.listeners[0]());
+    act(() => mocks.listeners[0]({ documents: [] }));
     await tick();
     expect(result.current.status).toBe("ready");
 

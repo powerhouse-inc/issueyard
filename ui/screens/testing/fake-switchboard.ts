@@ -156,6 +156,7 @@ export class FakeSwitchboard {
         );
       case "GetDocumentOutgoingRelationshipEdges": {
         const driveId = variables.sourceIdOrSlug as string;
+        if (!read(driveId)) return null;
         const { limit, cursor } = variables.paging as {
           limit: number;
           cursor: string;

@@ -9,6 +9,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 import type { PHDocument } from "document-model";
 import { answerOf, isUnreachable } from "./unreachable.js";
+import { WORKSPACE_TYPE } from "./workspace.js";
 
 /** The reads this makes of the Switchboard's client. */
 export type ServerReads = Pick<
@@ -96,6 +97,8 @@ export class HeldDocuments {
   readonly #held = new Map<string, PHDocument>();
   /** Why there is none, by id. Not asked for again each time a drive is listed. */
   readonly #withheld = new Map<string, Error>();
+  /** Held, but the Switchboard refused them later. */
+  readonly #doubted = new Map<string, Error>();
   #ended = false;
 
   constructor(
@@ -119,15 +122,52 @@ export class HeldDocuments {
     return this.#held.get(id);
   }
 
+  ids(): string[] {
+    return [...this.#held.keys()];
+  }
+
   /** Keeps a document the Switchboard answered, unless a newer one is here. */
   take(document: PHDocument): void {
     if (this.#ended) return;
     const { id } = document.header;
     const held = this.#held.get(id);
-    this.#withheld.delete(id);
+    this.#doubted.delete(id);
+    const wasWithheld = this.#withheld.delete(id);
     if (held && reach(document) <= reach(held)) return;
     this.#held.set(id, document);
-    if (held) this.onShown(document);
+    if (held || wasWithheld) this.onShown(document);
+  }
+
+  /**
+   * Reads documents again. Answers whether the drive has to be listed again:
+   * one of them is new here, or the person may not read it any more.
+   */
+  async refresh(ids: string[]): Promise<boolean> {
+    const known = ids.filter((id) => this.#held.has(id));
+    for (const id of ids) this.#withheld.delete(id);
+    const found = await readMany(this.#server, known);
+    if (this.#ended) return never();
+    let relist = known.length < ids.length;
+    for (const [id, answer] of found)
+      if (answer instanceof Error) {
+        this.#doubted.set(id, answer);
+        relist = true;
+      } else this.take(answer);
+    return relist;
+  }
+
+  /** Whether the person lost the whole workspace, not one of its documents. */
+  get isLost(): boolean {
+    return [...this.#doubted.keys()].some(
+      (id) => this.#held.get(id)?.header.documentType === WORKSPACE_TYPE,
+    );
+  }
+
+  /** Has the next listing ask for what was withheld, if anything was. */
+  askAgain(): boolean {
+    const some = this.#withheld.size > 0;
+    this.#withheld.clear();
+    return some;
   }
 
   /**
@@ -135,10 +175,11 @@ export class HeldDocuments {
    * their way are thrown away. Answers what was held.
    */
   end(): string[] {
-    const ids = [...this.#held.keys()];
+    const ids = [...this.#held.keys(), ...this.#withheld.keys()];
     this.#ended = true;
     this.#held.clear();
     this.#withheld.clear();
+    this.#doubted.clear();
     return ids;
   }
 
@@ -149,6 +190,14 @@ export class HeldDocuments {
    */
   async present(ids: string[], again = false): Promise<PHDocument[]> {
     if (again) for (const id of ids) this.#withheld.delete(id);
+    // The drive itself can be read, so these really are gone. Without the
+    // drive, what is on the screen stays there until the page loads again.
+    if (!this.isLost)
+      for (const [id, why] of this.#doubted) {
+        this.#held.delete(id);
+        this.#doubted.delete(id);
+        this.#withheld.set(id, why);
+      }
     await this.#need(ids);
     return ids.flatMap((id) => this.shown(id) ?? []);
   }

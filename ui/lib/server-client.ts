@@ -19,10 +19,12 @@ import {
   type PHDocument,
 } from "document-model";
 import { documentModels } from "../../document-models/document-models.js";
+import type { Ask } from "./connect-client.js";
 import { HeldDocuments } from "./held-documents.js";
 import { IndexApiError } from "./index-api.js";
 import type { DriveClient } from "./open-client.js";
-import { isUnreachable } from "./unreachable.js";
+import { stayFresh } from "./stay-fresh.js";
+import { answerOf, isUnreachable } from "./unreachable.js";
 import { isChildEdge } from "./workspace.js";
 
 type Subscribe = DriveClient["subscribe"];
@@ -98,10 +100,13 @@ export function serverClient(options: {
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
-  const tell = (type: "created" | "updated", document: PHDocument) => {
+  const tell = (type: "created" | "updated", document?: PHDocument) => {
     for (const { search, on } of [...listeners])
-      if (!search.type || search.type === document.header.documentType)
-        on({ type: type as ChangeEvent["type"], documents: [document] });
+      if (!search.type || search.type === document?.header.documentType)
+        on({
+          type: type as ChangeEvent["type"],
+          documents: document ? [document] : [],
+        });
   };
 
   let forCache: OnEvent | undefined;
@@ -142,8 +147,28 @@ export function serverClient(options: {
     for (const document of documents) held.take(document);
     return documents;
   };
-  const find = server.find.bind(server);
+  const find: DriveClient["find"] = async (search, view, paging, signal) => {
+    const page = await server.find(search, view, paging, signal);
+    // Held, so that it is kept fresh: the account is found this way.
+    for (const document of page.results) held.take(document);
+    return page;
+  };
   const getOperations = server.getOperations.bind(server);
+
+  /** The documents each drive listed. */
+  const listed = new Map<string, string[]>();
+  /** The drives that were followed once, and not since. */
+  const left = new Set<string>();
+  const ask: Ask = async (query, variables) => {
+    try {
+      return await server.request(query, variables);
+    } catch (error) {
+      // The others are answered when the Switchboard withholds one.
+      const data = answerOf(error)?.data;
+      if (!data) throw error;
+      return data as Awaited<ReturnType<Ask>>;
+    }
+  };
 
   const addFile: DriveClient["write"]["drives"]["addFile"] = async (
     driveId,
@@ -250,8 +275,11 @@ export function serverClient(options: {
         if (!page.next) break;
         page = await page.next();
       }
-      const ids = edges.filter(isChildEdge).map((edge) => edge.targetId);
-      const documents = await held.present([...new Set(ids)], again);
+      const ids = [
+        ...new Set(edges.filter(isChildEdge).map((edge) => edge.targetId)),
+      ];
+      const documents = await held.present(ids, again);
+      listed.set(driveId, ids);
       return documents
         .map(({ header: { id, documentType } }) => ({
           id,
@@ -262,6 +290,26 @@ export function serverClient(options: {
         .sort((a, b) => (a.id < b.id ? -1 : 1));
     },
     enforcesPolicies: options.enforcesPolicies,
+    stayFresh(driveId, api, workspaceId) {
+      const stop = stayFresh({
+        api,
+        workspaceId,
+        held,
+        ids: () => {
+          const others = new Set(
+            [...listed].flatMap(([id, ids]) => (id === driveId ? [] : ids)),
+          );
+          return held.ids().filter((id) => !others.has(id));
+        },
+        ask,
+        relist: () => tell("created"),
+        missed: left.delete(driveId),
+      });
+      return () => {
+        left.add(driveId);
+        stop();
+      };
+    },
     async addDocument(driveId, name, documentType, parentFolder) {
       const document = await server.newDocument(documentType);
       document.header.name = name;

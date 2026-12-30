@@ -11,6 +11,7 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import type { Action } from "document-model";
 import { createContext, useContext } from "react";
+import type { IndexApi } from "./index-api.js";
 import type { FileNode } from "./workspace.js";
 
 /** Every call Issueyard makes on Connect's client, answered by the Switchboard. */
@@ -35,6 +36,15 @@ export interface DriveClient extends Pick<
    * was withheld before is only asked for `again` when that is said.
    */
   filesOf(driveId: string, again?: boolean): Promise<FileNode[]>;
+  /**
+   * Keeps what was read of an open workspace as new as the Switchboard has it,
+   * until the returned function is called.
+   */
+  stayFresh(
+    driveId: string,
+    api: Pick<IndexApi, "watchChanges">,
+    workspaceId: string,
+  ): () => void;
   /** Whether the Switchboard decides writes by policy (`document-policy.ts`). */
   enforcesPolicies(): Promise<boolean>;
   /** Connect's `addDocument`, which writes with the page's client only. */

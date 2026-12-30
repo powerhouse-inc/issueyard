@@ -10,7 +10,7 @@ import { ALICE } from "./documents.js";
 type User = { address: string; networkId: string; chainId: number };
 type OnUser = (user: User | undefined) => void;
 
-class FakeRenown {
+export class FakeRenown {
   readonly did = "did:key:connect";
   user: User | undefined;
   readonly #listeners = new Set<OnUser>();

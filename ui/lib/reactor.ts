@@ -67,6 +67,7 @@ const READS: ReadonlySet<string | symbol> = new Set([
   "listNodes",
   "enforcesPolicies",
   "filesOf",
+  "stayFresh",
 ]);
 
 type Client = NonNullable<ReturnType<typeof useReactorClientCore>>;
