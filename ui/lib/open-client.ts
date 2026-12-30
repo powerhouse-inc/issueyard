@@ -9,7 +9,7 @@ import type {
   PHStore,
   WriteHandle,
 } from "@powerhousedao/reactor-browser";
-import type { Action } from "document-model";
+import type { Action, PHDocument } from "document-model";
 import { createContext, useContext } from "react";
 import type { IndexApi } from "./index-api.js";
 import type { FileNode } from "./workspace.js";
@@ -31,6 +31,16 @@ export interface DriveClient extends Pick<
     ): Promise<WriteHandle>;
     drives: Pick<IReactorClient["write"]["drives"], "addFile" | "moveNode">;
   };
+  /**
+   * Makes a new document in a drive and its first change, in one request. The
+   * answer is that of the first change.
+   */
+  makeIn(
+    driveId: string,
+    document: PHDocument,
+    first: Action[],
+    parentFolder?: string,
+  ): Promise<Awaited<WriteHandle["readable"]>>;
   /**
    * The documents of a drive that the person may read, all of them loaded. What
    * was withheld before is only asked for `again` when that is said.

@@ -9,7 +9,8 @@ import { issuePolicy } from "../../../document-models/issue/policy.js";
 import { attachPolicy } from "../../lib/document-policy.js";
 import type { Action } from "document-model";
 import type { IssueAction, WorkspaceState } from "../../lib/workspace.js";
-import { ISSUE_TYPE, notifyDriveChanged } from "../../lib/workspace.js";
+import { makeDocument } from "../../lib/make-document.js";
+import { ISSUE_TYPE } from "../../lib/workspace.js";
 
 /** A write the reducer or the policy refused; `code` names the error. */
 export class WriteRejected extends Error {
@@ -98,20 +99,15 @@ export function reactorWriter(client: Client): IssueWriter {
       );
       await attachPolicy(client, draft, policy);
       draft.header.name = input.name;
-      markLocalDriveWrite(input.driveId);
-      const added = await client.write.drives.addFile(
-        input.driveId,
-        draft,
-        input.folderId,
+      check(
+        await makeDocument(
+          client,
+          input.driveId,
+          draft,
+          input.actions,
+          input.folderId,
+        ),
       );
-      await added.readable;
-      const handle = await client.write.execute(
-        added.documentId,
-        "main",
-        input.actions,
-      );
-      check(await handle.readable);
-      notifyDriveChanged(input.driveId);
     },
     async execute(documentId, actions) {
       const handle = await client.write.execute(documentId, "main", actions);

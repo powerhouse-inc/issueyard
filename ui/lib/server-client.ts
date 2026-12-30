@@ -219,10 +219,12 @@ export function serverClient(options: {
     }
   };
 
-  const addFile: DriveClient["write"]["drives"]["addFile"] = async (
-    driveId,
-    document,
-    parentFolder,
+  /** The jobs of a new document in a drive: the document, its place, `first`. */
+  const makeIn = async (
+    driveId: string,
+    document: PHDocument,
+    first: Action[],
+    parentFolder?: string,
   ) => {
     assertSamePerson();
     try {
@@ -235,7 +237,19 @@ export function serverClient(options: {
         document,
         document.header.protocolVersions ?? {},
       );
-      // `create` with the drive as parent is one request, but then the
+      const place = isDocumentDrive
+        ? action("ADD_FILE", "global", {
+            id: documentId,
+            name: name || documentId,
+            documentType,
+            parentFolder,
+          })
+        : link(driveId, documentId, "drive/child", {
+            kind: "file",
+            parentFolderId: parentFolder ?? null,
+            documentType,
+          });
+      // `create` with the drive as parent is one request too, but then the
       // Switchboard makes the document and the person signs nothing. These are
       // the steps of the reactor's own `drives.addFile`.
       const { jobs } = await server.executeBatch({
@@ -250,42 +264,50 @@ export function serverClient(options: {
               : created,
             dependsOn: [],
           },
+          {
+            key: "place",
+            documentId: driveId,
+            scope: place.scope,
+            branch: "main",
+            actions: [place],
+            dependsOn: ["document"],
+          },
+          ...(first.length > 0
+            ? [
+                {
+                  key: "first",
+                  documentId,
+                  scope: "global",
+                  branch: "main",
+                  actions: first,
+                  dependsOn: ["place"],
+                },
+              ]
+            : []),
         ],
       });
-      const add = [
-        isDocumentDrive
-          ? action("ADD_FILE", "global", {
-              id: documentId,
-              name: name || documentId,
-              documentType,
-              parentFolder,
-            })
-          : link(driveId, documentId, "drive/child", {
-              kind: "file",
-              parentFolderId: parentFolder ?? null,
-              documentType,
-            }),
-      ];
-      const { job } = await (await execute(driveId, "main", add)).readable;
-      const [refused] = refusals(driveId, add, job);
+      const [refused] = refusals(driveId, [place], jobs.place);
       if (refused) throw refused;
-      const receipt = {
-        job: jobs.document,
-        token: jobs.document.consistencyToken,
-        documentId,
-        branch: "main",
-      };
-      return {
-        jobId: jobs.document.id,
-        documentId,
-        branch: "main",
-        written: Promise.resolve(receipt),
-        readable: Promise.resolve(receipt),
-        document: <T extends PHDocument>() => get<T>(documentId),
-      };
+      const job = jobs.first ?? jobs.document;
+      return { job, token: job.consistencyToken, documentId, branch: "main" };
     } catch (error) {
       throw asFailure(error);
     }
+  };
+  const addFile: DriveClient["write"]["drives"]["addFile"] = async (
+    driveId,
+    document,
+    parentFolder,
+  ) => {
+    const receipt = await makeIn(driveId, document, [], parentFolder);
+    return {
+      jobId: receipt.job.id,
+      documentId: receipt.documentId,
+      branch: receipt.branch,
+      written: Promise.resolve(receipt),
+      readable: Promise.resolve(receipt),
+      document: <T extends PHDocument>() => get<T>(receipt.documentId),
+    };
   };
 
   const client: ServerClient = {
@@ -304,6 +326,7 @@ export function serverClient(options: {
       // The client has it, but its read half doesn't.
       newDocument: server.newDocument.bind(server),
     },
+    makeIn,
     write: {
       execute,
       drives: {
@@ -432,7 +455,7 @@ const link = (
 function refusals(
   documentId: string,
   actions: readonly Action[],
-  { result }: Awaited<WriteHandle["readable"]>["job"],
+  { result }: Pick<Awaited<WriteHandle["readable"]>["job"], "result">,
 ) {
   const typeOf = new Map(actions.map((one) => [one.id, one.type]));
   return (result?.actions ?? []).flatMap((one) => {

@@ -1,11 +1,10 @@
-import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
 import { attachPolicy } from "../../lib/document-policy.js";
 import { getFullReactorClient } from "../../lib/reactor.js";
 import { Plan } from "document-models/plan";
 import { planPolicy } from "../../../document-models/plan/policy.js";
 import { at, newId } from "../../lib/dispatch.js";
 import type { WorkspaceState } from "../../lib/workspace.js";
-import { notifyDriveChanged } from "../../lib/workspace.js";
+import { makeDocument } from "../../lib/make-document.js";
 import { PLAN_TYPE } from "../../lib/workspace.js";
 
 /** Stores a new plan on the issue and returns its document id. */
@@ -25,10 +24,7 @@ export async function createPlan(input: {
   );
   await attachPolicy(client, draft, policy);
   draft.header.name = input.title;
-  markLocalDriveWrite(input.driveId);
-  const added = await client.write.drives.addFile(input.driveId, draft);
-  await added.readable;
-  const handle = await client.write.execute(added.documentId, "main", [
+  await makeDocument(client, input.driveId, draft, [
     Plan.actions.initPlan({
       issueId: input.issueId,
       title: input.title,
@@ -37,7 +33,5 @@ export async function createPlan(input: {
       at: at(),
     }),
   ]);
-  await handle.readable;
-  notifyDriveChanged(input.driveId);
-  return added.documentId;
+  return draft.header.id;
 }

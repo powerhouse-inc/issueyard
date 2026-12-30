@@ -1,8 +1,8 @@
 // The dashboard documents of a scope (11 "Dashboards page"): listed from the
 // workspace drive as saved views are, created born with the dashboard policy,
 // and the favorites and last tab kept in the account.
-import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
 import { attachPolicy } from "../../lib/document-policy.js";
+import { makeDocument } from "../../lib/make-document.js";
 import { useFullReactorClient, useReactorClient } from "../../lib/reactor.js";
 import type { PHDocument } from "document-model";
 import {
@@ -18,7 +18,6 @@ import { dashboardPolicy } from "../../../document-models/dashboard/policy.js";
 import { throttled, useAccount, useSetPreference } from "../../lib/account.js";
 import {
   filesOfType,
-  notifyDriveChanged,
   useDocuments,
   type WorkspaceState,
 } from "../../lib/workspace.js";
@@ -160,10 +159,7 @@ export function dashboardWriter(client: Client): DashboardWriter {
         ),
       );
       draft.header.name = input.name;
-      markLocalDriveWrite(input.driveId);
-      const added = await client.write.drives.addFile(input.driveId, draft);
-      await added.readable;
-      await writer.execute(added.documentId, [
+      await makeDocument(client, input.driveId, draft, [
         DashboardV1.actions.initDashboard({
           name: input.name,
           icon: input.icon,
@@ -176,8 +172,7 @@ export function dashboardWriter(client: Client): DashboardWriter {
           at: new Date().toISOString(),
         }),
       ]);
-      notifyDriveChanged(input.driveId);
-      return added.documentId;
+      return draft.header.id;
     },
     execute: (documentId, actions) =>
       writer.execute(documentId, actions as never),

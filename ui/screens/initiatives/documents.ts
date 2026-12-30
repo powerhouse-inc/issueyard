@@ -2,17 +2,14 @@
 // stores a new one. One `issueyard/initiative` document per initiative in
 // the workspace drive, born with its policy (04 "Building and adopting a
 // policy").
-import { markLocalDriveWrite } from "@powerhousedao/reactor-browser";
 import { attachPolicy } from "../../lib/document-policy.js";
+import { makeDocument } from "../../lib/make-document.js";
 import { getFullReactorClient } from "../../lib/reactor.js";
 import type { DocumentOf } from "document-model";
 import { InitiativeV1 } from "../../../document-models/index.js";
 import { initiativePolicy } from "../../../document-models/initiative/policy.js";
 import { at, newId } from "../../lib/dispatch.js";
-import {
-  notifyDriveChanged,
-  type WorkspaceState,
-} from "../../lib/workspace.js";
+import { type WorkspaceState } from "../../lib/workspace.js";
 
 export const INITIATIVE_TYPE = "issueyard/initiative";
 
@@ -50,10 +47,7 @@ export async function createInitiative(input: {
     ),
   );
   draft.header.name = initiative.title;
-  markLocalDriveWrite(input.driveId);
-  const added = await client.write.drives.addFile(input.driveId, draft);
-  await added.readable;
-  const handle = await client.write.execute(added.documentId, "main", [
+  await makeDocument(client, input.driveId, draft, [
     InitiativeV1.actions.initInitiative({
       title: initiative.title,
       description: initiative.description,
@@ -67,7 +61,5 @@ export async function createInitiative(input: {
       at: at(),
     }),
   ]);
-  await handle.readable;
-  notifyDriveChanged(input.driveId);
-  return added.documentId;
+  return draft.header.id;
 }

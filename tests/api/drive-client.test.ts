@@ -78,8 +78,7 @@ async function newDrive(caller: TestIdentity, type: string): Promise<string> {
 async function newIssue(client: ServerClient, driveId: string, title: string) {
   const draft = await client.read.newDocument("issueyard/issue");
   draft.header.name = title;
-  const added = await client.write.drives.addFile(driveId, draft);
-  await client.write.execute(added.documentId, "main", [
+  const { documentId, job } = await client.makeIn(driveId, draft, [
     Issue.actions.initIssue({
       projectId: "project-1",
       title,
@@ -92,7 +91,8 @@ async function newIssue(client: ServerClient, driveId: string, title: string) {
       at: new Date().toISOString(),
     }),
   ]);
-  return added.documentId;
+  expect(job.result?.allApplied).toBe(true);
+  return documentId;
 }
 
 const listed = async (client: ServerClient, driveId: string) =>
@@ -160,6 +160,12 @@ it.each(["powerhouse/document-drive", "powerhouse/reactor-drive"])(
   },
   60_000,
 );
+
+it("puts nothing into a drive the person may not write to", async () => {
+  const theirs = await newDrive(bob, "powerhouse/document-drive");
+  await expect(newIssue(clientOf(alice), theirs, "Mine")).rejects.toThrow();
+  expect(await listed(clientOf(bob), theirs)).toEqual([]);
+}, 60_000);
 
 it("reads the others when the server withholds one", async () => {
   const mine = await newDrive(alice, "powerhouse/document-drive");
