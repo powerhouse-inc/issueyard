@@ -332,7 +332,7 @@ Description changes that arrive from GitHub set a new `descriptionRevisionId`, s
 
 ## Comments
 
-The composer sits under the activity timeline. It uses the same editor (Write and Markdown modes), sends with `⌘Enter`, and keeps an unsent draft per issue locally.
+The composer sits under the activity timeline. It uses the same editor (Write and Markdown modes), sends with `⌘Enter`, and keeps an unsent draft per issue locally. A reply and an edit keep theirs too: closed with Escape or Cancel, or refused, the comment says "Reply not sent" or "Edit not saved" with **Continue** and **Discard**.
 
 | Action | Who | Operation | Behavior |
 |---|---|---|---|
@@ -349,6 +349,7 @@ The composer sits under the activity timeline. It uses the same editor (Write an
 - **Internal**: on an issue that is on GitHub, or on its way there, the composer has a "Keep off GitHub" switch (lock icon). Internal comments show a lock badge, "Not on GitHub", and a tinted background and never go to GitHub. The switch is off by default for people. Agent comments through MCP default to internal ([10](10-agent-api.md)). The switch can't change after posting.
 - **GitHub-linked issues**: non-internal comments sync to the GitHub issue, and the send button's hint reads "Also posts to acme/api#12". Comments that came from GitHub show the GitHub author (or the mapped member) and an "on GitHub" link. Sync and edit rules for synced comments are in [08](08-github-sync.md).
 - **Native issues** have no such switch, and show no such badge, because it would say nothing: comments written before publishing never post (P17, [08](08-github-sync.md#comments-outbound)).
+- A comment much taller than 400 px shows its start and "Show all". One opened by its link shows all of it, and so does one the browser's search or the Tab key goes into.
 - A comment can be linked with `#comment-<id>`; opening that URL scrolls to the comment and highlights it.
 
 ### If reducers can't read the signer

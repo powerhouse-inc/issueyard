@@ -32,8 +32,10 @@ import type { IssueState } from "../../lib/workspace.js";
 import { isMac } from "../../shell/shortcuts.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
+import { useDraft, type Draft } from "./comment-draft.js";
 import { CommentField, useCommentFiles } from "./comment-files.js";
 import { useIssueFocus } from "./focus.js";
+import { LongText } from "./long-text.js";
 import {
   attachmentCandidates,
   useMentionCandidates,
@@ -130,6 +132,8 @@ function CommentView(props: {
   const [editing, setEditing] = useState(false);
   const [replying, setReplying] = useState(false);
   const [redacting, setRedacting] = useState(false);
+  const change = useDraft("edit", comment.id);
+  const reply = useDraft("reply", comment.id);
   const can = permissions(scope);
   const mine =
     scope.me !== undefined &&
@@ -259,23 +263,32 @@ function CommentView(props: {
         ) : editing ? (
           <Composer
             issueId={scope.issue.header.id}
-            initial={comment.body}
+            draft={change}
+            original={comment.body}
             submitLabel={t("common.save")}
-            onCancel={() => setEditing(false)}
-            onSubmit={(body) => {
-              setEditing(false);
-              return edit.edit(
+            onClose={() => setEditing(false)}
+            write={(body) =>
+              edit.edit(
                 Issue.actions.editComment({ id: comment.id, body, at: at() }),
                 { undoable: false },
-              );
-            }}
+              )
+            }
           />
         ) : comment.redactedAt ? (
           <p className="text-sm text-muted-foreground">
             {t("issue.comment.redacted")}
           </p>
         ) : (
-          <Markdown text={comment.body} context={props.context} compact />
+          <LongText startsOpen={focused}>
+            <Markdown text={comment.body} context={props.context} compact />
+          </LongText>
+        )}
+        {change.text && !editing && mine && !gone && !comment.redactedAt && (
+          <Unsent
+            label={t("issue.comment.unsaved")}
+            onContinue={() => setEditing(true)}
+            onDiscard={() => change.keep("")}
+          />
         )}
         {unposted && (
           <p role="status" className="text-xs text-muted-foreground">
@@ -293,12 +306,11 @@ function CommentView(props: {
         {replying && (
           <Composer
             issueId={scope.issue.header.id}
-            autoFocus
+            draft={reply}
             submitLabel={t("issue.comment.reply")}
-            onCancel={() => setReplying(false)}
-            onSubmit={(body) => {
-              setReplying(false);
-              return edit.edit(
+            onClose={() => setReplying(false)}
+            write={(body) =>
+              edit.edit(
                 Issue.actions.addComment({
                   id: newId(),
                   body,
@@ -307,8 +319,15 @@ function CommentView(props: {
                   at: at(),
                 }),
                 { undoable: false },
-              );
-            }}
+              )
+            }
+          />
+        )}
+        {reply.text && !replying && can.comment && (
+          <Unsent
+            label={t("issue.comment.unsent")}
+            onContinue={() => setReplying(true)}
+            onDiscard={() => reply.keep("")}
           />
         )}
       </div>
@@ -434,32 +453,67 @@ function Reactions(props: {
   );
 }
 
-/** A comment's text box: ⌘Enter sends. */
+/** Says that a closed reply or edit still has its text. */
+function Unsent(props: {
+  label: string;
+  onContinue: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+      <span className="me-1">{props.label}</span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 px-1.5 text-xs text-foreground max-md:h-11"
+        onClick={props.onContinue}
+      >
+        {t("issue.comment.continue")}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-6 px-1.5 text-xs max-md:h-11"
+        onClick={props.onDiscard}
+      >
+        {t("issue.comment.discard")}
+      </Button>
+    </div>
+  );
+}
+
+/** The box of a reply or an edit: ⌘Enter sends. Closed, it keeps its text. */
 function Composer(props: {
   issueId: string;
-  initial?: string;
-  autoFocus?: boolean;
+  draft: Draft;
+  /** What an edit starts from; the same text again is no draft. */
+  original?: string;
   submitLabel: string;
-  onSubmit: (body: string) => Promise<void>;
-  onCancel?: () => void;
+  write: (body: string) => Promise<void>;
+  onClose: () => void;
 }) {
-  const [body, setBody] = useState(props.initial ?? "");
+  const { draft, original = "" } = props;
+  const [body, setBody] = useState(draft.text || original);
   const candidates = useMentionCandidates();
   const files = useCommentFiles({
     issueId: props.issueId,
     value: body,
-    onText: setBody,
+    onText: (text) => {
+      setBody(text);
+      draft.keep(text === original ? "" : text);
+    },
   });
   const canSend = body.trim() !== "" && !files.isBusy;
   const send = () => {
     if (!canSend) return;
-    void props.onSubmit(body).then(() => setBody(""));
+    void draft.send(body, () => props.write(body));
+    props.onClose();
   };
   return (
     <div className="flex flex-col gap-2">
       <CommentField
         files={files}
-        autoFocus={props.autoFocus}
+        autoFocus
         candidates={candidates}
         className="min-h-16"
         onKeyDown={(e) => {
@@ -467,15 +521,13 @@ function Composer(props: {
             e.preventDefault();
             send();
           }
-          if (e.key === "Escape") props.onCancel?.();
+          if (e.key === "Escape") props.onClose();
         }}
       />
       <div className="flex justify-end gap-2">
-        {props.onCancel && (
-          <Button size="sm" variant="ghost" onClick={props.onCancel}>
-            {t("common.cancel")}
-          </Button>
-        )}
+        <Button size="sm" variant="ghost" onClick={props.onClose}>
+          {t("common.cancel")}
+        </Button>
         <Button size="sm" disabled={!canSend} onClick={send}>
           {props.submitLabel}
         </Button>
@@ -483,8 +535,6 @@ function Composer(props: {
     </div>
   );
 }
-
-const draftKey = (issueId: string) => `issueyard:comment-draft:${issueId}`;
 
 /** The composer under the timeline: an unsent draft per issue, and the Keep off GitHub switch. */
 export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
@@ -495,22 +545,7 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
     ...useMentionCandidates(scope.issue.state.global.projectId),
     ...attachmentCandidates(issueId, scope.issue.state.global.attachments),
   ];
-  const [body, setBody] = useState(() => {
-    try {
-      return localStorage.getItem(draftKey(issueId)) ?? "";
-    } catch {
-      return "";
-    }
-  });
-  const keep = (value: string) => {
-    setBody(value);
-    try {
-      if (value) localStorage.setItem(draftKey(issueId), value);
-      else localStorage.removeItem(draftKey(issueId));
-    } catch {
-      // Without storage the draft lasts as long as the page.
-    }
-  };
+  const { text: body, keep, send: sendDraft } = useDraft("comment", issueId);
   const files = useCommentFiles({ issueId, value: body, onText: keep });
   if (!permissions(scope).comment) return null;
   // Comments written before an issue is on GitHub never go there, so the
@@ -520,12 +555,12 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
   const canSend = body.trim() !== "" && !files.isBusy;
   const send = () => {
     if (!canSend) return;
-    void edit
-      .edit(
+    void sendDraft(body, () =>
+      edit.edit(
         Issue.actions.addComment({ id: newId(), body, internal, at: at() }),
         { undoable: false },
-      )
-      .then(() => keep(""));
+      ),
+    );
   };
   return (
     <div className="flex flex-col gap-2">
