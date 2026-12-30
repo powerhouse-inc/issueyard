@@ -6,12 +6,14 @@ import {
   ChevronRight,
   ChartGantt,
   ChartNoAxesColumn,
+  Clock,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../../components/ui/button.js";
 import { useAccountPreferences } from "../../lib/account.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { t } from "../../strings/index.js";
+import { SectionHeading } from "../issue/sections.js";
 import { useDashboardsApi, type StatusStretch } from "./api.js";
 import { StateView } from "./state-view.js";
 import { useWidgetData } from "./use-widget-data.js";
@@ -130,20 +132,12 @@ export function StatusHistorySection(props: {
       aria-label={t("dashboards.history.title")}
       className="flex flex-col gap-2"
     >
-      <div className="flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={isOpen}
-          onClick={() => setOpen(!isOpen)}
-        >
-          {isOpen ? <ChevronDown /> : <ChevronRight />}
-          {t("dashboards.history.title")}
-        </Button>
+      <SectionHeading icon={Clock} title={t("dashboards.history.title")}>
         {isOpen && (
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon"
+            className="size-7"
             aria-label={t("dashboards.history.switch")}
             onClick={() =>
               setView(shownView === "compact" ? "timeline" : "compact")
@@ -152,7 +146,17 @@ export function StatusHistorySection(props: {
             {shownView === "compact" ? <ChartGantt /> : <ChartNoAxesColumn />}
           </Button>
         )}
-      </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7"
+          aria-expanded={isOpen}
+          aria-label={t("dashboards.history.title")}
+          onClick={() => setOpen(!isOpen)}
+        >
+          {isOpen ? <ChevronDown /> : <ChevronRight />}
+        </Button>
+      </SectionHeading>
       {isOpen && (
         <StateView state={state} retry={retry} shape="chart">
           {(stretches) => (

@@ -19,6 +19,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type Ref,
 } from "react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button.js";
@@ -43,6 +44,7 @@ import { at } from "../../lib/dispatch.js";
 import { errorSentence } from "../../lib/errors.js";
 import { AppLink, paths } from "../../lib/links.js";
 import { openPage } from "../../lib/open-page.js";
+import { StatusIcon } from "../../components/status-icon.js";
 import { shownStatus } from "../../lib/statuses.js";
 import { cn } from "../../lib/utils.js";
 import type { IssueAction } from "../../lib/workspace.js";
@@ -58,7 +60,7 @@ import { attachFiles, useAttachmentService } from "./attach.js";
 import { AttachmentBox } from "./attachment-box.js";
 import { AttachmentsSection } from "./attachments.js";
 import { CommentFilesProvider } from "./comment-files.js";
-import { takesFiles } from "./file-drop.js";
+import { takesFiles, useIsOnScreen } from "./file-drop.js";
 import { agentPrompt } from "./copy-text.js";
 import { plansOfIssue } from "../plan/documents.js";
 import { planRef } from "../plan/model.js";
@@ -67,7 +69,6 @@ import { AgentsSection } from "./agents-section.js";
 import {
   DescriptionEditor,
   type DescriptionHandle,
-  type SaveNote,
 } from "./description-editor.js";
 import { journal, type JournalEntry } from "./journal.js";
 import type { MarkdownContext } from "./markdown.js";
@@ -159,7 +160,6 @@ function IssueDetailBody(props: DetailProps) {
   const edit = useIssueEdit(scope);
   useFailureMatching(props.operations);
   const can = permissions(scope);
-  const [note, setNote] = useState<SaveNote>("saved");
   const [dialog, setDialog] = useState<
     | "move"
     | "delete"
@@ -184,6 +184,11 @@ function IssueDetailBody(props: DetailProps) {
   const slug = scope.slug;
   const subIssues = scope.project?.state.global.features.subIssues ?? true;
   const estimates = scope.project?.state.global.features.estimates ?? false;
+  const status = scope.project
+    ? shownStatus(scope.project.state.global, state.statusId)
+    : undefined;
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const isTitleShown = useIsOnScreen(title);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -273,23 +278,27 @@ function IssueDetailBody(props: DetailProps) {
   const header = (
     <header
       className={cn(
-        "sticky top-0 z-10 flex items-center gap-2 backdrop-blur-md",
-        props.container === "panel"
-          ? "-mx-8 bg-card/85 px-8"
-          : "bg-background/85",
-        // The wide page has it at the head of the properties: a row of its
-        // own would only be empty space above the title.
-        props.wide ? "-mb-3 h-7" : "h-12",
+        "flex items-center gap-2",
+        props.container === "panel" &&
+          "sticky top-0 z-10 -mx-8 h-12 bg-card/85 px-8 backdrop-blur-md max-md:-mx-5 max-md:px-5",
+        // The page names the issue in the app's header. A row of its own would
+        // be empty there, so it shares one: with the properties on the wide
+        // page, and with the title's name on the narrow one.
+        props.container === "page" && (props.wide ? "-mb-3 h-7" : "flex-1"),
       )}
     >
-      {props.container === "panel" && crumbs}
-      <span className="text-xs text-muted-foreground" role="status">
-        {note === "saving"
-          ? t("issue.save.saving")
-          : note === "unsaved"
-            ? t("issue.save.unsaved")
-            : ""}
-      </span>
+      {props.container === "panel" &&
+        (isTitleShown ? (
+          crumbs
+        ) : (
+          <p className="flex min-w-0 items-center gap-1.5 text-xs">
+            {status && (
+              <StatusIcon category={status.category} color={status.color} />
+            )}
+            <IssueKey issueKey={key} provisional={provisional} />
+            <span className="truncate font-medium">{state.title}</span>
+          </p>
+        ))}
       <div className="ms-auto flex items-center gap-0.5">
         <IconButton label={t("issue.copyLink")} onClick={() => copy(issueUrl)}>
           <Link2 aria-hidden />
@@ -303,10 +312,7 @@ function IssueDetailBody(props: DetailProps) {
                 title: state.title,
                 url: issueUrl,
                 project: scope.project?.state.global.name ?? "",
-                status: scope.project
-                  ? (shownStatus(scope.project.state.global, state.statusId)
-                      ?.name ?? "")
-                  : "",
+                status: status?.name ?? "",
                 priority: t(PRIORITY_LABEL[state.priority]),
                 assignees: state.assignees.map((a) =>
                   a.address
@@ -497,7 +503,12 @@ function IssueDetailBody(props: DetailProps) {
   /* Each child renders nothing while empty, so a rule sits only between
      groups that show. */
   const connections = (
-    <div className="flex flex-col gap-4 [&>*+*]:border-t [&>*+*]:pt-4">
+    <div
+      className={cn(
+        "flex flex-col",
+        props.wide ? "gap-4 [&>*+*]:border-t [&>*+*]:pt-4" : "gap-6",
+      )}
+    >
       <RelationsSection
         scope={scope}
         edit={edit}
@@ -527,7 +538,7 @@ function IssueDetailBody(props: DetailProps) {
           className="relative flex flex-col gap-6"
           {...(can.edit ? takesFiles(attach) : {})}
         >
-          {!props.wide && header}
+          {props.container === "panel" && header}
           <div
             className={cn(
               "flex gap-10",
@@ -543,8 +554,17 @@ function IssueDetailBody(props: DetailProps) {
               />
               <GitHubNotices scope={scope} edit={edit} now={props.now} />
               <TitleField
+                ref={setTitle}
+                heading={
+                  props.container === "page"
+                    ? `${key} ${state.title}`
+                    : undefined
+                }
                 title={state.title}
                 editable={can.editText}
+                actions={
+                  props.container === "page" && !props.wide ? header : undefined
+                }
                 onCommit={(title) =>
                   void edit
                     .edit(Issue.actions.setTitle({ title, at: at() }))
@@ -557,7 +577,6 @@ function IssueDetailBody(props: DetailProps) {
                 dispatch={scope.dispatch}
                 editable={can.editText}
                 context={context}
-                onNote={setNote}
                 onFiles={attach}
                 handle={description}
               />
@@ -606,9 +625,7 @@ function IssueDetailBody(props: DetailProps) {
               />
               {!props.wide && agents}
               {!props.wide && (
-                <div className="rounded-lg border p-4 has-[>div:empty]:hidden">
-                  {connections}
-                </div>
+                <div className="has-[>div:empty]:hidden">{connections}</div>
               )}
               <ActivityView
                 scope={scope}
@@ -623,13 +640,17 @@ function IssueDetailBody(props: DetailProps) {
             {props.wide && (
               <aside
                 data-slot="issue-properties"
-                className="flex w-[340px] shrink-0 flex-col gap-4 self-stretch"
+                className="w-[340px] shrink-0 self-stretch"
               >
-                {header}
-                {properties("rows")}
-                <div className="border-t pt-4 empty:hidden">{agents}</div>
-                <div className="border-t pt-4 has-[>div:empty]:hidden">
-                  {connections}
+                {/* It stays in sight beside a long description or talk, and
+                    scrolls on its own where the window is too low for it. */}
+                <div className="sticky top-6 -mx-2 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto px-2 [scrollbar-width:thin]">
+                  {header}
+                  {properties("rows")}
+                  <div className="border-t pt-4 empty:hidden">{agents}</div>
+                  <div className="border-t pt-4 has-[>div:empty]:hidden">
+                    {connections}
+                  </div>
                 </div>
               </aside>
             )}
@@ -739,8 +760,13 @@ function IconButton(props: {
 
 /** Title: auto-growing; Enter or blur commits, Escape reverts; unchanged is skipped (05 "Editing"). */
 function TitleField(props: {
+  /** What the page is about, for those who hear it; a field is no heading. */
+  heading?: string;
+  ref?: Ref<HTMLDivElement>;
   title: string;
   editable: boolean;
+  /** Beside its name, at the end of the row. */
+  actions?: ReactNode;
   onCommit: (title: string) => void;
 }) {
   const id = useId();
@@ -764,11 +790,18 @@ function TitleField(props: {
   };
   if (!props.editable)
     return (
-      <h1 className="text-lg leading-snug font-semibold">{props.title}</h1>
+      <div ref={props.ref} className="flex flex-col gap-1.5">
+        {props.actions}
+        <h1 className="text-lg leading-snug font-semibold">{props.title}</h1>
+      </div>
     );
   return (
-    <div className="flex flex-col gap-1.5">
-      <FieldLabel htmlFor={id}>{t("issue.title")}</FieldLabel>
+    <div ref={props.ref} className="flex flex-col gap-1.5">
+      {props.heading && <h1 className="sr-only">{props.heading}</h1>}
+      <div className="flex items-center">
+        <FieldLabel htmlFor={id}>{t("issue.title")}</FieldLabel>
+        {props.actions}
+      </div>
       <textarea
         id={id}
         value={draft}
@@ -1002,7 +1035,11 @@ function Properties(props: {
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 text-xs text-muted-foreground"
+              className={cn(
+                "h-7 text-xs text-muted-foreground",
+                // Under the values: past a name's 96 px and the gap.
+                layout === "rows" && "ms-26 self-start px-2",
+              )}
             >
               <Plus aria-hidden />
               {t("issue.property.add")}

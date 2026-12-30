@@ -1,5 +1,6 @@
 import { Issue } from "document-models/issue";
 import { Eye, EyeOff, Users } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "../../components/ui/button.js";
 import {
   Popover,
@@ -69,7 +70,16 @@ export function WatchingControl(props: PropertyProps) {
   const source = { members, projects: [] };
   const admin = atLeast(scope.role, "admin");
   const write = (address: string, subscribe: boolean) =>
-    void edit.edit(watchAction(scope, address, subscribe), { undoable: false });
+    edit.edit(watchAction(scope, address, subscribe), { undoable: false });
+  const toggle = async () => {
+    if (!me) return;
+    try {
+      await write(me, !watching);
+    } catch {
+      return; // It has said so itself.
+    }
+    toast(t(watching ? "issue.toast.unwatched" : "issue.toast.watched"));
+  };
   const candidates = members.filter(
     (m) =>
       scope.roleFor(m.address) !== null &&
@@ -83,7 +93,8 @@ export function WatchingControl(props: PropertyProps) {
           label={watching ? t("issue.watch.stop") : t("issue.watch.start")}
           readOnly={readOnly}
           aria-pressed={watching}
-          onClick={() => me && write(me, !watching)}
+          isSwitch
+          onClick={() => void toggle()}
         >
           {watching ? (
             <Eye aria-hidden className="size-3.5" />
@@ -132,7 +143,7 @@ export function WatchingControl(props: PropertyProps) {
                       aria-label={t("watch.remove", {
                         name: memberName(w.address, source),
                       })}
-                      onClick={() => write(w.address, false)}
+                      onClick={() => void write(w.address, false)}
                     >
                       ×
                     </Button>
@@ -151,7 +162,7 @@ export function WatchingControl(props: PropertyProps) {
                     variant="ghost"
                     size="sm"
                     className="w-full justify-start"
-                    onClick={() => write(m.address, true)}
+                    onClick={() => void write(m.address, true)}
                   >
                     {memberName(m.address, source)}
                   </Button>

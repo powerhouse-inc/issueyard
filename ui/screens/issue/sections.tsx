@@ -48,7 +48,7 @@ import {
 import { at, newId } from "../../lib/dispatch.js";
 import { errorCodeOf, errorSentence } from "../../lib/errors.js";
 import type { Priority, RelationKind } from "../../lib/index-api.js";
-import { AppLink, withIssue, paths } from "../../lib/links.js";
+import { AppLink, useIssueHref } from "../../lib/links.js";
 import { defaultStatus, isClosed, shownStatus } from "../../lib/statuses.js";
 import type { IssueDocument } from "../../lib/workspace.js";
 import { t, type MessageKey } from "../../strings/index.js";
@@ -77,7 +77,7 @@ function statusOf(scope: IssueScope, issue: IssueDocument) {
 
 /** The name above a field of the body, in the look of a property's name. */
 export function FieldLabel(props: { htmlFor?: string; children: string }) {
-  const look = "self-start text-xs text-muted-foreground";
+  const look = "text-xs text-muted-foreground";
   return props.htmlFor ? (
     <label htmlFor={props.htmlFor} className={look}>
       {props.children}
@@ -123,6 +123,7 @@ function IssueRow(props: {
   const { scope, issue } = props;
   const status = statusOf(scope, issue);
   const key = keyOf(scope, issue);
+  const href = useIssueHref()(scope.slug, key);
   return (
     <li
       className={cn(
@@ -133,7 +134,7 @@ function IssueRow(props: {
     >
       {status && <StatusIcon category={status.category} color={status.color} />}
       <AppLink
-        href={withIssue(paths.workspace(scope.slug), key)}
+        href={href}
         className="flex min-w-0 flex-1 items-center gap-2"
         title={issue.state.global.title}
       >
@@ -219,33 +220,33 @@ export function SubIssuesSection(props: {
   const categories = children.map((c) => statusOf(scope, c)?.category);
   const counted = categories.filter((c) => c !== "CANCELED");
   const done = counted.filter((c) => c === "COMPLETED").length;
-  const shown = hideDone
-    ? children.filter((_, i) => !isClosed(categories[i] ?? "UNSTARTED"))
-    : children;
+  const openOnes = children.filter(
+    (_, i) => !isClosed(categories[i] ?? "UNSTARTED"),
+  );
+  const hasClosed = openOnes.length < children.length;
+  const shown = hideDone ? openOnes : children;
   return (
     <section
       className="flex flex-col gap-1"
       aria-label={t("issue.section.subIssues")}
     >
-      <SectionHeading
-        icon={ListTree}
-        title={t("issue.section.subIssues")}
-        count={children.length}
-      >
+      <SectionHeading icon={ListTree} title={t("issue.section.subIssues")}>
         {children.length > 0 && (
           <>
             <SubIssueProgress done={done} total={counted.length} />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs max-md:px-1.5"
-              aria-pressed={hideDone}
-              onClick={() => setHideDone((h) => !h)}
-            >
-              {hideDone
-                ? t("issue.subIssues.showDone")
-                : t("issue.subIssues.hideDone")}
-            </Button>
+            {hasClosed && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs max-md:px-1.5"
+                aria-pressed={hideDone}
+                onClick={() => setHideDone((h) => !h)}
+              >
+                {hideDone
+                  ? t("issue.subIssues.showDone")
+                  : t("issue.subIssues.hideDone")}
+              </Button>
+            )}
           </>
         )}
         {canAdd && (

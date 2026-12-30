@@ -2,7 +2,8 @@
 export const planStrings = {
   "plan.section": "Plans",
   "plan.new": "New plan",
-  "plan.askAgent": "Ask agent to plan",
+  "plan.askAgent": "Copy prompt for a plan",
+  "plan.askAgent.copied": "Prompt copied. Paste it into your agent.",
   "plan.empty": "No plan yet. A plan says how this issue gets done.",
   "plan.showArchived": "Show archived ({count})",
   "plan.hideArchived": "Hide archived",

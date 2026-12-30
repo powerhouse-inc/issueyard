@@ -61,7 +61,7 @@ export function useNewPlan(scope: IssueScope) {
 export function askAgentToPlan(issueKey: string) {
   void navigator.clipboard
     .writeText(t("plan.prompt.ask", { key: issueKey }))
-    .then(() => toast(t("issue.copied")));
+    .then(() => toast(t("plan.askAgent.copied")));
 }
 
 /**

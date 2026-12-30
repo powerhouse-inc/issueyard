@@ -9,7 +9,7 @@ import {
   Tag,
   UserRound,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { PersonPicture } from "../../components/person-picture.js";
 import { PriorityIcon } from "../../components/priority-icon.js";
 import { StatusIcon } from "../../components/status-icon.js";
@@ -125,6 +125,9 @@ export const Trigger = ({
   muted,
   readOnly,
   wrap,
+  isNamed,
+  isSwitch,
+  className,
   children,
   ...props
 }: {
@@ -134,39 +137,56 @@ export const Trigger = ({
   readOnly?: boolean;
   /** In a sidebar row, grow onto more lines instead of squeezing the content. */
   wrap?: boolean;
+  /** In a pill, say what the value is of: a key or a day alone doesn't. */
+  isNamed?: boolean;
+  /** A click changes it at once, so nothing hints at a menu. */
+  isSwitch?: boolean;
   children: ReactNode;
-} & React.ComponentProps<"button">) => (
-  <button
-    type="button"
-    aria-label={label}
-    disabled={readOnly}
-    {...props}
-    className={cn(
-      "inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default",
-      !readOnly && (layout === "pills" ? "iy-property" : "iy-property-row"),
-      layout === "pills"
-        ? "h-7 bg-muted px-2"
-        : "w-full px-2 hover:bg-accent disabled:hover:bg-transparent",
-      layout === "rows" && (wrap ? "min-h-8 py-1" : "h-8"),
-      layout === "pills" && !readOnly && "hover:bg-accent",
-      muted && "text-muted-foreground",
-    )}
-  >
-    {layout === "rows" && wrap ? (
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-        {children}
-      </span>
-    ) : (
-      children
-    )}
-    {!readOnly && layout === "rows" && (
-      <ChevronDown
-        aria-hidden
-        className="ms-auto size-3.5 shrink-0 text-muted-foreground"
-      />
-    )}
-  </button>
-);
+} & React.ComponentProps<"button">) => {
+  const value = useId();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-describedby={value}
+      disabled={readOnly}
+      {...props}
+      className={cn(
+        "inline-flex min-w-0 items-center gap-1.5 rounded-sm text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default",
+        !readOnly && (layout === "pills" ? "iy-property" : "iy-property-row"),
+        layout === "pills"
+          ? "h-7 bg-muted px-2"
+          : "w-full px-2 hover:bg-accent disabled:hover:bg-transparent",
+        layout === "rows" && (wrap ? "min-h-8 py-1" : "h-8"),
+        layout === "pills" && !readOnly && "hover:bg-accent",
+        muted && "text-muted-foreground",
+        className,
+      )}
+    >
+      {isNamed && layout === "pills" && (
+        <span className="shrink-0 text-muted-foreground">{label}</span>
+      )}
+      {layout === "rows" && wrap ? (
+        <span
+          id={value}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
+        >
+          {children}
+        </span>
+      ) : (
+        <span id={value} className="contents">
+          {children}
+        </span>
+      )}
+      {!readOnly && !isSwitch && layout === "rows" && (
+        <ChevronDown
+          aria-hidden
+          className="ms-auto size-3.5 shrink-0 text-muted-foreground"
+        />
+      )}
+    </button>
+  );
+};
 
 export function Row(props: {
   layout: Layout;
@@ -614,6 +634,7 @@ export function DateControl(props: {
       label={label}
       readOnly={!can.edit}
       muted={!value}
+      isNamed={!!value}
       data-due={due ?? undefined}
       className={cn(
         due === "overdue" && "bg-overdue text-destructive-text",
@@ -706,6 +727,7 @@ export function ParentControl(props: {
             label={t("issue.property.parent")}
             readOnly={!can.edit}
             muted={!parent}
+            isNamed={!!parent}
           >
             <GitFork aria-hidden className="size-3.5" />
             <span className="truncate">

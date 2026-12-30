@@ -235,7 +235,7 @@ export function IssuePanelHost() {
       aria-modal="false"
       aria-label={canonical ?? ref}
       data-slot="issue-panel"
-      className="fixed inset-y-0 end-0 z-40 w-[720px] max-w-[92vw] overflow-y-auto bg-card px-8 pb-5 text-card-foreground elevation-side-panel motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:fade-in-0 motion-safe:duration-250"
+      className="fixed inset-y-0 end-0 z-40 w-[720px] max-w-[92vw] overflow-y-auto bg-card px-8 pb-5 max-md:px-5 text-card-foreground elevation-side-panel motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:fade-in-0 motion-safe:duration-250"
     >
       {issue ? (
         <ResolvedIssue
@@ -306,7 +306,7 @@ export function IssuePage(props: { issueKey: string }) {
       className={
         wide
           ? "mx-auto w-full max-w-[calc(48rem+340px+2.5rem)] px-12 py-6"
-          : "mx-auto w-full max-w-3xl px-8 py-6"
+          : "mx-auto w-full max-w-3xl px-8 py-6 max-md:px-5 max-md:pt-2"
       }
     >
       <ResolvedIssue

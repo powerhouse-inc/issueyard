@@ -68,6 +68,18 @@ export function useOpenIssue() {
   );
 }
 
+/**
+ * Where an issue named on an issue opens: on the full page the full page, and
+ * in the side panel the panel, over the same view.
+ */
+export function useIssueHref() {
+  const { pathname, searchStr } = useRouterState({ select: (s) => s.location });
+  return (slug: string, key: string) =>
+    pathname.startsWith(`${paths.workspace(slug)}/issue/`)
+      ? paths.issue(slug, key)
+      : withIssue(`${pathname}${searchStr}`, key);
+}
+
 /** An anchor that navigates through the router; a modified click opens the browser's way. */
 export function AppLink({
   href,

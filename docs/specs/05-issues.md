@@ -541,7 +541,7 @@ The side panel and the full page render the same content. This section is the si
 
 **Full page**: the same header. At viewport widths of 1280 px and up, properties move to a right sidebar with the header at its top, 340 px wide, resizable from 260 to 560 px, with the width saved per device in local storage. Narrower, they render as the panel's pill row.
 
-**Sticky header**: breadcrumb (`Project › ancestors › IY-42`; the full page has it in the app header instead), save state, Copy link, Copy agent prompt, Watch, a menu (Copy ID, Copy title, Move to project, Archive or Restore, Delete or Stop tracking, Open on GitHub, Publish to GitHub per [08](08-github-sync.md)), Expand (panel only) and Close.
+**Sticky header**: breadcrumb (`Project › ancestors › IY-42`; the full page has it in the app header instead; in the panel the issue's status, key and title take its place once the title is out of sight), Copy link, Copy agent prompt, Watch, a menu (Copy ID, Copy title, Move to project, Archive or Restore, Delete or Stop tracking, Open on GitHub, Publish to GitHub per [08](08-github-sync.md)), Expand (panel only) and Close.
 
 **Body order**:
 
@@ -549,10 +549,10 @@ The side panel and the full page render the same content. This section is the si
 2. Title, under its name ("Title"), as the description is under "Description": `text-xs`, muted, the look of a property's name.
 3. GitHub line: "Synced with acme/api#12 · open", or "Publishing to acme/api…" ([08](08-github-sync.md)).
 4. Properties as the pill row, in the panel and on the narrow full page.
-5. Description.
+5. Description, with its save state ("Saving…", "Unsaved changes", "Saved") at the end of its name's line.
 6. Attachments ([Attachments](#attachments)): the heading, the attachment box (hidden for guests), then the files. Guests see the section once there are any. Then Sub-issues, with "+" in its heading to create one or add an existing one; members see it empty too, unless the project turns sub-issues off.
 7. Plans ([07](07-plans.md#plans-on-the-issue)), shown to members even with no plans.
-8. Connections, in this order: Relations, Links, GitHub section for linked issues ([08](08-github-sync.md)), Status history once the issue has been in two or more statuses ([11](11-notifications-and-dashboards.md#status-history-on-an-issue)), and cycle history. On the wide full page they sit in the sidebar under the properties. Elsewhere they sit in one bordered box after Plans. Relations and Links show empty to members, with their add button in the heading. A single rule separates groups that show.
+8. Connections, in this order: Relations, Links, GitHub section for linked issues ([08](08-github-sync.md)), Status history once the issue has been in two or more statuses ([11](11-notifications-and-dashboards.md#status-history-on-an-issue)), and cycle history. On the wide full page they sit in the sidebar under the properties, and a single rule separates groups that show; the sidebar stays in sight while the page scrolls. Elsewhere they follow Plans as sections like the others. Relations and Links show empty to members, with their add button in the heading.
 9. Activity and comment composer.
 
 **Relations** list in groups, in this order: Blocked by, Blocks, Duplicate of, Duplicated by, Related. A group whose issues still block this one has a red heading with the blocked icon. Past four related issues, the first three show and "Show N more" opens the rest.

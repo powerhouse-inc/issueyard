@@ -36,7 +36,7 @@ export const AUTOSAVE_MS = 800;
 export const DESCRIPTION_MAX = 100_000;
 const COUNTER_FROM = 90_000;
 
-export type SaveNote = "saved" | "saving" | "unsaved";
+type SaveNote = "saved" | "saving" | "unsaved";
 
 /**
  * The description (05 "Description editor", "Autosave and conflicts").
@@ -51,7 +51,6 @@ export function DescriptionEditor(props: {
   editable: boolean;
   context: MarkdownContext;
   clock?: Clock;
-  onNote?: (note: SaveNote) => void;
   /** Turns files into Markdown to insert; empty when they were only attached. */
   onFiles?: (files: File[]) => Promise<string[]>;
   /** What the Attachments section's "Add to description" calls. */
@@ -95,14 +94,8 @@ export function DescriptionEditor(props: {
     conflictRef.current = conflict;
   }, [conflict]);
   const [note, setNote] = useState<SaveNote>("saved");
-  const onNote = props.onNote;
-  const report = useCallback(
-    (next: SaveNote) => {
-      setNote(next);
-      onNote?.(next);
-    },
-    [onNote],
-  );
+  /** Only once something was: a page just opened has nothing to report. */
+  const [hasSaved, setHasSaved] = useState(false);
   const issueId = props.issue.header.id;
   const dispatch = props.dispatch;
   // An edit of this user's that a merge refused after sync (05: "when its
@@ -139,7 +132,7 @@ export function DescriptionEditor(props: {
       };
       setTrackState(tracked.current);
       journal.record(issueId, [action]);
-      report("saving");
+      setNote("saving");
       const run = dispatchAsync(dispatch, action).then(
         () => {
           tracked.current = {
@@ -148,7 +141,8 @@ export function DescriptionEditor(props: {
             saved: body,
           };
           setTrackState(tracked.current);
-          report(latest.current === body ? "saved" : "unsaved");
+          setHasSaved(true);
+          setNote(latest.current === body ? "saved" : "unsaved");
         },
         (error: unknown) => {
           const code = errorCodeOf(error as Error);
@@ -157,14 +151,14 @@ export function DescriptionEditor(props: {
             conflictRef.current = true;
             setConflictState(true);
           }
-          report("unsaved");
+          setNote("unsaved");
         },
       );
       saving.current = run;
       await run;
       saving.current = null;
     },
-    [clock, dispatch, report, issueId],
+    [clock, dispatch, issueId],
   );
 
   // A remote change: replace clean text, or raise the banner over unsaved text.
@@ -186,7 +180,7 @@ export function DescriptionEditor(props: {
   const schedule = (next: string) => {
     setText(next);
     latest.current = next;
-    report(next === tracked.current.saved ? "saved" : "unsaved");
+    setNote(next === tracked.current.saved ? "saved" : "unsaved");
     timer.current?.();
     timer.current = clock.after(AUTOSAVE_MS, () => void save());
   };
@@ -227,7 +221,7 @@ export function DescriptionEditor(props: {
     latest.current = remoteText;
     setTrack({ saved: remoteText, base: remoteRevision });
     setConflict(false);
-    report("saved");
+    setNote("saved");
     toast(t("issue.description.discarded"), {
       duration: 30_000,
       action: {
@@ -265,7 +259,16 @@ export function DescriptionEditor(props: {
 
   return (
     <div className="flex flex-col gap-1.5" data-note={note}>
-      <FieldLabel>{t("issue.description.label")}</FieldLabel>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel>{t("issue.description.label")}</FieldLabel>
+        <span className="text-xs text-muted-foreground" role="status">
+          {note === "saving"
+            ? t("issue.save.saving")
+            : note === "unsaved"
+              ? t("issue.save.unsaved")
+              : hasSaved && t("issue.save.saved")}
+        </span>
+      </div>
       {(conflict || offered) && (
         <div
           role="alert"

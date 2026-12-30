@@ -1,5 +1,5 @@
 import { useDocumentOperations } from "@powerhousedao/reactor-browser";
-import { ArrowDownUp, History } from "lucide-react";
+import { ArrowDownUp, ChevronRight, History } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ShortValue } from "../../components/short-value.js";
 import { Button } from "../../components/ui/button.js";
@@ -35,6 +35,7 @@ import { PRIORITY_LABEL, personName } from "./properties.js";
 import type { useIssueEdit } from "./scope.js";
 import { keyOf, type IssueScope } from "./scope.js";
 import { SectionHeading } from "./sections.js";
+import { cn } from "../../lib/utils.js";
 
 type Tab = "all" | "comments" | "history";
 type Order = "oldest" | "newest";
@@ -222,6 +223,21 @@ const FAMILY_LABEL: Record<Family, MessageKey> = {
   github: "issue.family.github",
 };
 
+/** What an entry changed, for the sentence that sums several up. */
+function changedIn(entry: Entry): string {
+  if (entry.family !== "fields") return t(FAMILY_LABEL[entry.family]);
+  if (entry.verb === "renamed") return t("issue.activity.field.title");
+  if (entry.verb === "description")
+    return t("issue.activity.field.description");
+  return entry.values.field ?? t(FAMILY_LABEL.fields);
+}
+
+/** "title, description and status" */
+const listOf = (names: string[]) =>
+  [names.slice(0, -1).join(", "), ...names.slice(-1)]
+    .filter(Boolean)
+    .join(t("issue.activity.and"));
+
 export function ActivityView(props: {
   scope: IssueScope;
   edit: Edit;
@@ -271,12 +287,21 @@ export function ActivityView(props: {
     }
     return tab !== "comments";
   });
+  const written = comments.filter((c) => !c.deletedAt).length;
   const rows = groupEntries(visible);
   const folded = foldRows(rows);
   let shown = unfolded || folded.hidden.length === 0 ? rows : folded.shown;
   if (props.order === "newest") shown = [...shown].reverse();
   const foldAt = props.order === "newest" ? shown.length - 1 : 0;
 
+  const when = (entry: Entry) => (
+    <time
+      title={formatDate(new Date(entry.at), now)}
+      dateTime={new Date(entry.at).toISOString()}
+    >
+      {`· ${formatRelative(new Date(entry.at), now)}`}
+    </time>
+  );
   const line = (entry: Entry) => (
     <p className="text-xs text-muted-foreground">
       {entry.family === "github" ? null : (
@@ -286,13 +311,7 @@ export function ActivityView(props: {
           </span>{" "}
         </>
       )}
-      <EntryText entry={entry} />{" "}
-      <time
-        title={formatDate(new Date(entry.at), now)}
-        dateTime={new Date(entry.at).toISOString()}
-      >
-        {`· ${formatRelative(new Date(entry.at), now)}`}
-      </time>
+      <EntryText entry={entry} /> {when(entry)}
     </p>
   );
   const renderRow = (row: Row) => {
@@ -319,7 +338,7 @@ export function ActivityView(props: {
         <button
           type="button"
           aria-expanded={open}
-          className="text-start text-xs text-muted-foreground hover:text-foreground"
+          className="flex min-h-7 items-start gap-1 rounded-sm py-1.5 text-start text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
           onClick={() =>
             setExpanded((s) => {
               const next = new Set(s);
@@ -329,15 +348,20 @@ export function ActivityView(props: {
             })
           }
         >
-          <span className="text-foreground">
-            {entryActor(scope, row.entries[0])}
-          </span>{" "}
-          {t("issue.activity.group", {
-            families: row.families
-              .map((f) => t(FAMILY_LABEL[f]))
-              .join(t("issue.activity.and")),
-            count: row.entries.length,
-          })}
+          <span>
+            <span className="text-foreground">
+              {entryActor(scope, row.entries[0])}
+            </span>{" "}
+            {t("issue.activity.group", {
+              changed: listOf([...new Set(row.entries.map(changedIn))]),
+              count: row.entries.length,
+            })}{" "}
+            {when(row.entries.at(-1)!)}
+          </span>
+          <ChevronRight
+            aria-hidden
+            className={cn("mt-0.5 size-3.5 shrink-0", open && "rotate-90")}
+          />
         </button>
         {open && (
           <div className="ms-3 flex flex-col gap-1">
@@ -363,6 +387,11 @@ export function ActivityView(props: {
             </TabsTrigger>
             <TabsTrigger value="comments" className="text-xs">
               {t("issue.activity.comments")}
+              {written > 0 && (
+                <span aria-hidden className="ms-1.5 tabular-nums opacity-70">
+                  {written}
+                </span>
+              )}
             </TabsTrigger>
             <TabsTrigger value="history" className="text-xs">
               {t("issue.activity.history")}

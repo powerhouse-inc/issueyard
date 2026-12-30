@@ -30,6 +30,8 @@ export type PickerItem = {
   disabled?: boolean;
 };
 
+const rowValue = (item: PickerItem) => `${item.label} ${item.value}`;
+
 /**
  * A searchable list in a popover (05 "Editing"): opens on click, closes on
  * Escape. Single-select pickers close on a pick; multi-select ones stay open
@@ -56,6 +58,11 @@ export function Picker(props: {
   const [search, setSearch] = useState("");
   const groups = [...new Set(props.items.map((i) => i.group ?? ""))];
   const typed = search.trim();
+  // The menu opens on what is chosen, so that Enter changes nothing. Where
+  // picking takes away, it opens on the first entry.
+  const current = props.multiple
+    ? undefined
+    : props.items.find((i) => props.selected.includes(i.value));
   const create =
     typed &&
     !props.items.some((i) => i.label.toLowerCase() === typed.toLowerCase())
@@ -72,7 +79,11 @@ export function Picker(props: {
     >
       <PopoverTrigger asChild>{props.trigger}</PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-0">
-        <Command label={props.label} filter={matchWords}>
+        <Command
+          label={props.label}
+          filter={matchWords}
+          defaultValue={current && rowValue(current)}
+        >
           <CommandInput
             placeholder={t("issue.picker.search")}
             aria-label={props.label}
@@ -94,7 +105,7 @@ export function Picker(props: {
                     return (
                       <CommandItem
                         key={item.value}
-                        value={`${item.label} ${item.value}`}
+                        value={rowValue(item)}
                         keywords={[item.label, ...(item.keywords ?? [])]}
                         disabled={item.disabled}
                         aria-selected={undefined}
