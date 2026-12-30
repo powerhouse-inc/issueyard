@@ -10,7 +10,7 @@ import { Issue } from "../../document-models/issue/index.js";
 import { RateLimited, type GitHubClient } from "./client.js";
 import { urlKey, type EnginePorts, type RepoContext } from "./engine.js";
 import { logGitHub } from "./log.js";
-import type { SyncTables } from "./tables.js";
+import type { Binding, SyncTables } from "./tables.js";
 import { projectOf, issueOf, workspaceOf, type IssueLink } from "./views.js";
 
 export type PullJson = {
@@ -568,11 +568,9 @@ export class PullRequests {
    * that binds another repository of the same owner, least recently
    * checked first, at most 100 a run, on the background budget.
    */
-  async unboundTick(): Promise<void> {
+  async unboundTick(bindings: Binding[]): Promise<void> {
     const now = this.ports.clock.nowMs();
-    const workspaces = new Set(
-      (await this.tables.bindings()).map((binding) => binding.workspaceId),
-    );
+    const workspaces = new Set(bindings.map((binding) => binding.workspaceId));
     for (const workspaceId of workspaces) {
       const last = this.unboundAt.get(workspaceId);
       if (last != null && now - last < UNBOUND_INTERVAL_MS) continue;

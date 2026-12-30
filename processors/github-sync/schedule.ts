@@ -24,6 +24,10 @@ import type { Binding, SyncTables } from "./tables.js";
 
 /** How often the loop looks for due repositories. */
 export const TICK_MS = 5_000;
+/** How often while no repository is bound. Another server may bind one meanwhile. */
+const IDLE_TICK_MS = 30_000;
+/** Shorter than an idle tick, so that each of those renews the lock. */
+const HEARTBEAT_MS = 25_000;
 const LOCK = "github-sync-poll";
 
 export class Scheduler {
@@ -35,6 +39,7 @@ export class Scheduler {
   private readonly holder = randomUUID();
   private cancel: (() => void) | undefined;
   private ticking: Promise<void> | undefined;
+  private wakeLoop: (() => void) | undefined;
 
   private readonly engine: Engine;
 
@@ -43,7 +48,7 @@ export class Scheduler {
   private readonly clock: Clock;
 
   /** Outbound work that runs on each tick: pushes, comments, publishing, pull requests. */
-  private readonly work: (() => Promise<void>)[] = [];
+  private readonly work: ((bindings: Binding[]) => Promise<void>)[] = [];
 
   constructor(engine: Engine, tables: SyncTables, clock: Clock) {
     this.engine = engine;
@@ -52,7 +57,7 @@ export class Scheduler {
   }
 
   /** Adds work that each tick runs after it starts the due repositories. */
-  onTick(work: () => Promise<void>): void {
+  onTick(work: (bindings: Binding[]) => Promise<void>): void {
     this.work.push(work);
   }
 
@@ -66,12 +71,18 @@ export class Scheduler {
     return at != null && this.clock.nowMs() - at < ACTIVE_WINDOW_MS;
   }
 
-  /** Starts the loop: a first tick at once, then every few seconds. */
+  /** Starts the loop: a first tick at once, then every few seconds, or less often with nothing bound. */
   start(): () => void {
     let stopped = false;
+    let woken = false;
     const loop = () => {
       if (stopped) return;
+      woken = false;
+      let wait = TICK_MS;
       this.ticking = this.tick()
+        .then((idle) => {
+          if (idle) wait = IDLE_TICK_MS;
+        })
         .catch((error: unknown) => {
           // The host closed the store on shutdown without disconnecting the
           // processors: the loop ends with it.
@@ -81,8 +92,15 @@ export class Scheduler {
         })
         .finally(() => {
           this.ticking = undefined;
-          if (!stopped) this.cancel = this.clock.after(TICK_MS, loop);
+          if (!stopped) this.cancel = this.clock.after(woken ? 0 : wait, loop);
         });
+    };
+    this.wakeLoop = () => {
+      if (stopped) return;
+      woken = true;
+      if (this.ticking) return;
+      this.cancel?.();
+      this.cancel = this.clock.after(0, loop);
     };
     this.cancel = this.clock.after(0, loop);
     return () => {
@@ -93,23 +111,30 @@ export class Scheduler {
     };
   }
 
-  /** Runs every due repository that isn't running. */
-  async tick(): Promise<void> {
-    if (!(await this.holdLock())) return;
+  /** The loop's next tick at once: a repository was bound. */
+  wake(): void {
+    this.wakeLoop?.();
+  }
+
+  /** Runs every due repository that isn't running. True when this server has the lock and nothing is bound. */
+  async tick(): Promise<boolean> {
+    if (!(await this.holdLock())) return false;
     const now = this.clock.nowMs();
-    for (const binding of await this.tables.bindings()) {
+    const bindings = await this.tables.bindings();
+    for (const binding of bindings) {
       if (this.inFlight.has(binding.repositoryId)) continue;
       const { nextRunAt } = await this.tables.cursor(binding.repositoryId);
       if (nextRunAt && nextRunAt.getTime() > now) continue;
       void this.start1(binding, false);
     }
     for (const work of this.work) {
-      const running = work().catch((error: unknown) =>
+      const running = work(bindings).catch((error: unknown) =>
         logGitHub("work_failed", { error: String(error) }, "error"),
       );
       this.pending.add(running);
       void running.finally(() => this.pending.delete(running));
     }
+    return bindings.length === 0;
   }
 
   /** **Sync now**: the repository's next run at once, with the vanished check. */
@@ -214,9 +239,11 @@ export class Scheduler {
       .selectAll()
       .where("name", "=", LOCK)
       .executeTakeFirst();
-    const stale =
-      !row || now.getTime() - new Date(row.heartbeat).getTime() > LOCK_TTL_MS;
-    if (row && row.holder !== this.holder && !stale) return false;
+    const age = row
+      ? now.getTime() - new Date(row.heartbeat).getTime()
+      : Number.POSITIVE_INFINITY;
+    if (row?.holder === this.holder && age < HEARTBEAT_MS) return true;
+    if (row && row.holder !== this.holder && age <= LOCK_TTL_MS) return false;
     await db
       .insertInto("processor_locks")
       .values({ name: LOCK, holder: this.holder, heartbeat: now })

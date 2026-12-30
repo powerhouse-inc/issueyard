@@ -119,7 +119,7 @@ export class GithubSyncService {
     this.pulls = new PullRequests(this.tables, ports);
     this.engine.pullStep = (context) => this.pulls.pass(context);
     this.scheduler.onTick(() => this.push.runDue());
-    this.scheduler.onTick(() => this.pulls.unboundTick());
+    this.scheduler.onTick((bindings) => this.pulls.unboundTick(bindings));
     this.device = new DeviceFlow(ports.sources, clientId, ports.clock);
     this.clientId = clientId;
   }
@@ -507,6 +507,7 @@ export class GithubSyncService {
     if (binding) {
       await this.engine.beginImport(binding);
       void this.scheduler.runNow(binding.repositoryId, false);
+      this.scheduler.wake();
     }
   }
 

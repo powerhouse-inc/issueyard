@@ -69,6 +69,8 @@ export class Courier {
   private readonly host: Host;
   private cancel: (() => void) | undefined;
   private wakesAt = Number.POSITIVE_INFINITY;
+  /** An earlier wake takes the place of a later one, so each look asks for these again. */
+  private readonly retries = new Set<number>();
   private stopped = false;
   private looking: Promise<void> | undefined;
   private again = false;
@@ -111,6 +113,8 @@ export class Courier {
     this.looking = (async () => {
       do {
         this.again = false;
+        for (const at of this.retries)
+          if (at <= this.host.clock.nowMs()) this.retries.delete(at);
         for (const step of ["tidy", "tellLeftOut", "make", "send"] as const)
           try {
             await this[step]();
@@ -121,6 +125,7 @@ export class Courier {
     })().finally(() => {
       this.looking = undefined;
       this.wakeAt(this.host.clock.nowMs() + LOOK_MS);
+      for (const at of this.retries) this.wakeAt(at);
     });
     return this.looking;
   }
@@ -439,7 +444,10 @@ export class Courier {
         status,
         tries: claimed.tries,
       });
-    else this.wakeAt(next);
+    else {
+      this.retries.add(next);
+      this.wakeAt(next);
+    }
   }
 
   /** Whether it may still go is asked at each try: roles and settings change meanwhile. */

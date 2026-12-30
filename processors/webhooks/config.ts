@@ -36,7 +36,7 @@ export const TRY_MS = 10_000;
 /** A try that didn't end by then was cut off with its server. */
 export const CLAIM_MS = 60_000;
 /** How often to look for what another server, or this one before a restart, left. */
-export const LOOK_MS = 15_000;
+export const LOOK_MS = 60_000;
 
 /**
  * What addresses and secrets are sealed with: a key of its own, made from
