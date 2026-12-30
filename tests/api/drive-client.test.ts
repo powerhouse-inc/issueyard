@@ -169,6 +169,7 @@ it("reads the others when the server withholds one", async () => {
   const both = new HeldDocuments(
     clientOf(alice) as ServerReads,
     () => () => undefined,
+    (document) => document,
   );
   const here = await both.present([hidden, id]);
   expect(here.map((document) => document.header.id)).toEqual([id]);
@@ -182,4 +183,44 @@ it("refuses a change the person may not make, and says so", async () => {
       Issue.actions.setTitle({ title: "Mine", at: new Date().toISOString() }),
     ]),
   ).rejects.toThrow();
+}, 60_000);
+
+it("shows what the server will make of a change, before it does", async () => {
+  const mine = await newDrive(alice, "powerhouse/document-drive");
+  const client = clientOf(alice);
+  const id = await newIssue(client, mine, "Mine");
+  await client.filesOf(mine);
+  const at = new Date().toISOString();
+  const actions = [
+    Issue.actions.setTitle({ title: "Better", at }),
+    // The reducer refuses this one, and the server counts it all the same.
+    Issue.actions.setTitle({ title: "", at }),
+    Issue.actions.addComment({ id: "c-1", body: "Hi", internal: false, at }),
+  ];
+  const before = await client.get(id);
+  const writes = actions.map((action) =>
+    client.write.execute(id, "main", [action]),
+  );
+  // It is there while the change is on its way, and the same as what comes.
+  const early = await client.cache.get(id);
+  const handles = await Promise.all(writes);
+  const after = await clientOf(alice).get(id);
+  expect(before.state).not.toEqual(after.state);
+  expect(early.state).toEqual(after.state);
+  expect(early.header.revision).toEqual(after.header.revision);
+  expect((await client.cache.get(id)).state).toEqual(after.state);
+  const { job } = await handles[1].readable;
+  expect(job.result?.allApplied).toBe(false);
+
+  // How it finds out whether a change arrived whose answer was lost.
+  const since = before.header.revision.global;
+  const { results } = await client.getOperations(
+    id,
+    { branch: "main", scopes: ["global"] },
+    { sinceRevision: since },
+    { cursor: "", limit: 500 },
+  );
+  expect(results.map(({ action }) => action.id)).toEqual(
+    actions.map((action) => action.id),
+  );
 }, 60_000);

@@ -283,7 +283,13 @@ export class FakeSwitchboard {
       errorName: null,
       createdAt: NOW,
       completedAt: NOW,
-      consistencyToken: { version: 1, createdAtUtcIso: NOW, coordinates: [] },
+      consistencyToken: {
+        version: 1,
+        createdAtUtcIso: NOW,
+        coordinates: [
+          { documentId, scope: "global", branch: "main", operationIndex: 1 },
+        ],
+      },
       meta: { batchId: id, batchJobIds: [id] },
     };
     this.#jobs.set(id, job);
@@ -299,7 +305,7 @@ const wire = ({ header, state }: PHDocument) => ({
   name: header.name,
   documentType: header.documentType,
   meta: null,
-  protocolVersions: null,
+  protocolVersions: header.protocolVersions ?? null,
   state,
   revisionsList: Object.entries(header.revision).map(([scope, revision]) => ({
     scope,

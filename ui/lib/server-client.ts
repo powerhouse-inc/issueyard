@@ -23,6 +23,8 @@ import type { Ask } from "./connect-client.js";
 import { HeldDocuments } from "./held-documents.js";
 import { IndexApiError } from "./index-api.js";
 import type { DriveClient } from "./open-client.js";
+import { predicted } from "./predicted.js";
+import { sendChange } from "./send-change.js";
 import { stayFresh } from "./stay-fresh.js";
 import { answerOf, isUnreachable } from "./unreachable.js";
 import { isChildEdge } from "./workspace.js";
@@ -84,11 +86,7 @@ export function serverClient(options: {
       assertSamePerson();
       return (connection?.tokenProvider ?? ambientRenownTokenProvider)();
     },
-    signer: () => {
-      assertSamePerson();
-      const signer = connection?.signer ?? ambientRenownSigner;
-      return typeof signer === "function" ? signer() : signer;
-    },
+    signer: () => signer(),
   });
 
   const listeners = new Set<{
@@ -100,6 +98,7 @@ export function serverClient(options: {
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
+  /** Tells those that follow the client. The cache is told by `onShown`. */
   const tell = (type: "created" | "updated", document?: PHDocument) => {
     for (const { search, on } of [...listeners])
       if (!search.type || search.type === document?.header.documentType)
@@ -110,42 +109,92 @@ export function serverClient(options: {
   };
 
   let forCache: OnEvent | undefined;
-  const held = new HeldDocuments(server, (_search, on) => {
-    forCache = on;
-    return subscribe({}, on);
-  });
+  const signer = () => {
+    assertSamePerson();
+    const by = connection?.signer ?? ambientRenownSigner;
+    return typeof by === "function" ? by() : by;
+  };
+  const predict = (document: PHDocument, actions: readonly Action[]) => {
+    const { user, app } = signer() ?? {};
+    return predicted(document, actions, user && app && { user, app });
+  };
+  const held = new HeldDocuments(
+    server,
+    (_search, on) => {
+      forCache = on;
+      return () => (forCache = undefined);
+    },
+    predict,
+  );
   const cache = new DocumentCache(held.reader);
-  held.onShown = (document) => tell("updated", document);
+  held.onShown = (document, confirmed) => {
+    const type = "updated" as ChangeEvent["type"];
+    // Told of a change, the cache also reads the document's history again.
+    if (confirmed) forCache?.({ type, documents: [document] });
+    else cache.get(document.header.id, true).catch(() => undefined);
+    tell("updated", document);
+  };
 
+  /** The last change of each document that isn't settled yet. */
+  const turns = new Map<string, Promise<unknown>>();
+  /**
+   * Shows a change at once, and sends it when the ones before it are settled:
+   * they arrive in the order they were made, and each is judged alone.
+   */
   const execute = async (
     documentId: string,
     branch: string,
     actions: Action[],
   ): Promise<WriteHandle> => {
     assertSamePerson();
+    const settle = held.expect(documentId, actions);
+    const send = async () => {
+      assertSamePerson();
+      const since = held.answered(documentId)?.header.revision;
+      const change = { documentId, branch, actions, since };
+      const { receipt, document } = await sendChange(server, change);
+      // Without the document the one here is as near as it gets.
+      const before = held.answered(documentId);
+      const after = document ?? (before && predict(before, actions));
+      settle(after);
+      return settled(receipt, () => after ?? server.get(documentId));
+    };
+    const turn = (turns.get(documentId) ?? Promise.resolve()).then(send);
+    const done = turn.then(
+      () => undefined,
+      () => {
+        settle();
+        // What went wrong may come from something that isn't known here yet.
+        if (held.shown(documentId))
+          held.refresh([documentId]).then(
+            (relist) => relist && tell("created"),
+            () => undefined,
+          );
+      },
+    );
+    turns.set(documentId, done);
     try {
-      const handle = await server.write.execute(documentId, branch, actions);
-      const receipt = await handle.readable;
-      // The change is on the screen by the time its caller goes on.
-      const document = await handle.document();
-      held.take(document);
-      return settled(handle, receipt, document);
+      return await turn;
     } catch (error) {
+      await done;
       throw asFailure(error);
+    } finally {
+      if (turns.get(documentId) === done) turns.delete(documentId);
     }
   };
 
-  const get: DriveClient["get"] = async <T extends PHDocument>(id: string) => {
-    const document = await server.get<T>(id);
+  /** What was just read, with the changes on top that are still on their way. */
+  const taken = <T extends PHDocument>(document: T): T => {
     held.take(document);
-    return document;
+    return (held.shown(document.header.id) as T | undefined) ?? document;
   };
+  const get: DriveClient["get"] = async <T extends PHDocument>(id: string) =>
+    taken(await server.get<T>(id));
   const getMany: DriveClient["getMany"] = async <T extends PHDocument>(
     ids: string[],
   ) => {
     const documents = await server.getMany<T>(ids);
-    for (const document of documents) held.take(document);
-    return documents;
+    return documents.map(taken);
   };
   const find: DriveClient["find"] = async (search, view, paging, signal) => {
     const page = await server.find(search, view, paging, signal);
@@ -203,7 +252,7 @@ export function serverClient(options: {
           },
         ],
       });
-      await execute(driveId, "main", [
+      const add = [
         isDocumentDrive
           ? action("ADD_FILE", "global", {
               id: documentId,
@@ -216,7 +265,10 @@ export function serverClient(options: {
               parentFolderId: parentFolder ?? null,
               documentType,
             }),
-      ]);
+      ];
+      const { job } = await (await execute(driveId, "main", add)).readable;
+      const [refused] = refusals(driveId, add, job);
+      if (refused) throw refused;
       const receipt = {
         job: jobs.document,
         token: jobs.document.consistencyToken,
@@ -327,18 +379,10 @@ export function serverClient(options: {
     },
     dispatchTo: (documentId) => (actionOrActions, onErrors, onSuccess) => {
       const actions = [actionOrActions].flat() as Action[];
-      const typeOf = new Map(actions.map((one) => [one.id, one.type]));
       execute(documentId, "main", actions)
         .then(async (handle) => {
           const { job } = await handle.readable;
-          const rejected = (job.result?.actions ?? []).flatMap(
-            (result) =>
-              OperationRejectedError.fromResult(
-                documentId,
-                typeOf.get(result.actionId) ?? "",
-                result,
-              ) ?? [],
-          );
+          const rejected = refusals(documentId, actions, job);
           const document = await handle.document();
           if (rejected.length > 0) onErrors?.(rejected);
           onSuccess?.(document as never, { rejected });
@@ -384,19 +428,44 @@ const link = (
     metadata,
   });
 
-/** A handle of a write that is done, with the document it led to. */
-const settled = (
-  handle: WriteHandle,
+/** Which of `actions` the document refused, and why. */
+function refusals(
+  documentId: string,
+  actions: readonly Action[],
+  { result }: Awaited<WriteHandle["readable"]>["job"],
+) {
+  const typeOf = new Map(actions.map((one) => [one.id, one.type]));
+  return (result?.actions ?? []).flatMap((one) => {
+    const type = typeOf.get(one.actionId) ?? "";
+    return OperationRejectedError.fromResult(documentId, type, one) ?? [];
+  });
+}
+
+/**
+ * A handle of a write that is done, with the document it led to. Its revision
+ * is the one right after the write, though somebody else's change may be in the
+ * document already: Undo has to see that it isn't the last one any more.
+ */
+function settled(
   receipt: Awaited<WriteHandle["readable"]>,
-  document: PHDocument,
-): WriteHandle => ({
-  jobId: handle.jobId,
-  documentId: handle.documentId,
-  branch: handle.branch,
-  written: Promise.resolve(receipt),
-  readable: Promise.resolve(receipt),
-  document: <T extends PHDocument>() => Promise.resolve(document as T),
-});
+  read: () => PHDocument | Promise<PHDocument>,
+): WriteHandle {
+  const after = async <T extends PHDocument>() => {
+    const document = (await read()) as T;
+    const revision = { ...document.header.revision };
+    for (const { scope, index } of receipt.job.result?.actions ?? [])
+      revision[scope] = index + 1;
+    return { ...document, header: { ...document.header, revision } };
+  };
+  return {
+    jobId: receipt.job.id,
+    documentId: receipt.documentId,
+    branch: receipt.branch,
+    written: Promise.resolve(receipt),
+    readable: Promise.resolve(receipt),
+    document: after,
+  };
+}
 
 /** The error of a write, with the words the app has for a lost connection. */
 const asFailure = (error: unknown) =>

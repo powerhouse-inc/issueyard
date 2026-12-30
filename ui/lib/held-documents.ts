@@ -7,7 +7,7 @@ import {
   type GraphQLReactorClient,
   type IDocumentCacheReader,
 } from "@powerhousedao/reactor-browser";
-import type { PHDocument } from "document-model";
+import type { Action, PHDocument } from "document-model";
 import { answerOf, isUnreachable } from "./unreachable.js";
 import { WORKSPACE_TYPE } from "./workspace.js";
 
@@ -84,17 +84,40 @@ async function readMany(
   return new Map(answers.flatMap((answer) => [...answer]));
 }
 
+/** `predicted`, for whoever is signed in. */
+type Predict = (document: PHDocument, actions: readonly Action[]) => PHDocument;
+
 /** How far a document's history goes. It only ever grows. */
 const reach = (document: PHDocument) =>
   Object.values(document.header.revision).reduce((sum, n) => sum + n, 0);
 
+type Held = {
+  /** As the Switchboard answered it. */
+  answered: PHDocument;
+  /** What was read while a change was on its way: it may hold it or not. */
+  aside?: PHDocument;
+  /** The changes that aren't confirmed yet, in order. */
+  waiting: (readonly Action[])[];
+  /** `answered` with what is waiting on top. */
+  shown: PHDocument;
+};
+
+const newest = (...documents: (PHDocument | undefined)[]) =>
+  documents
+    .filter((document) => document !== undefined)
+    .reduce((a, b) => (reach(b) > reach(a) ? b : a));
+
 export class HeldDocuments {
   /** What Connect's document cache reads from. */
   readonly reader: IDocumentCacheReader;
-  /** Called when the document a screen should show became another one. */
-  onShown: (document: PHDocument) => void = () => undefined;
+  /**
+   * Called when the document a screen should show became another one:
+   * `confirmed` when the Switchboard has it like that.
+   */
+  onShown: (document: PHDocument, confirmed: boolean) => void = () => undefined;
   readonly #server: ServerReads;
-  readonly #held = new Map<string, PHDocument>();
+  readonly #predict: Predict;
+  readonly #held = new Map<string, Held>();
   /** Why there is none, by id. Not asked for again each time a drive is listed. */
   readonly #withheld = new Map<string, Error>();
   /** Held, but the Switchboard refused them later. */
@@ -104,8 +127,11 @@ export class HeldDocuments {
   constructor(
     server: ServerReads,
     subscribe: IDocumentCacheReader["subscribe"],
+    /** What `actions` make of a document. */
+    predict: Predict,
   ) {
     this.#server = server;
+    this.#predict = predict;
     this.reader = {
       get: ((id: string) => this.#first(id)) as IDocumentCacheReader["get"],
       getMany: ((ids: string[]) => this.#firstMany(ids)) as NonNullable<
@@ -119,7 +145,12 @@ export class HeldDocuments {
 
   /** The document as a screen shows it, if it is held. */
   shown(id: string): PHDocument | undefined {
-    return this.#held.get(id);
+    return this.#held.get(id)?.shown;
+  }
+
+  /** The same without the changes that are still on their way. */
+  answered(id: string): PHDocument | undefined {
+    return this.#held.get(id)?.answered;
   }
 
   ids(): string[] {
@@ -133,9 +164,44 @@ export class HeldDocuments {
     const held = this.#held.get(id);
     this.#doubted.delete(id);
     const wasWithheld = this.#withheld.delete(id);
-    if (held && reach(document) <= reach(held)) return;
-    this.#held.set(id, document);
-    if (held || wasWithheld) this.onShown(document);
+    if (!held) {
+      this.#held.set(id, { answered: document, waiting: [], shown: document });
+      if (wasWithheld) this.onShown(document, true);
+    } else if (held.waiting.length > 0)
+      held.aside = newest(held.aside ?? document, document);
+    else if (reach(document) > reach(held.answered)) {
+      held.answered = held.shown = document;
+      this.onShown(document, true);
+    }
+  }
+
+  /**
+   * Shows a change that is sent now. Call the answer once it is known how that
+   * went: with the document as the Switchboard has it then, or with nothing
+   * when the change didn't arrive.
+   */
+  expect(
+    id: string,
+    actions: readonly Action[],
+  ): (answer?: PHDocument) => void {
+    const held = this.#held.get(id);
+    held?.waiting.push(actions);
+    if (held) {
+      held.shown = this.#predict(held.shown, actions);
+      this.onShown(held.shown, false);
+    }
+    return (answer) => {
+      if (!held || this.#held.get(id) !== held) {
+        if (answer) this.take(answer);
+        return;
+      }
+      held.waiting = held.waiting.filter((one) => one !== actions);
+      const before = held.answered;
+      held.answered = newest(before, held.aside, answer);
+      held.aside = undefined;
+      held.shown = held.waiting.reduce(this.#predict, held.answered);
+      this.onShown(held.shown, held.answered !== before);
+    };
   }
 
   /**
@@ -159,7 +225,7 @@ export class HeldDocuments {
   /** Whether the person lost the whole workspace, not one of its documents. */
   get isLost(): boolean {
     return [...this.#doubted.keys()].some(
-      (id) => this.#held.get(id)?.header.documentType === WORKSPACE_TYPE,
+      (id) => this.shown(id)?.header.documentType === WORKSPACE_TYPE,
     );
   }
 
