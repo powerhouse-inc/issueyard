@@ -8,7 +8,8 @@ import { playing, requestPlay, stopped } from "../playback.js";
 import type { ShownAttachment } from "./attachment.js";
 import { KindIcon } from "./kinds.js";
 import { statusText } from "./status.js";
-import { useAddress, useStill } from "./use-file.js";
+import { useStill } from "./use-file.js";
+import { usePlayable, type Playable } from "./use-film.js";
 import { useNearby } from "./use-nearby.js";
 
 /** 75 seconds as "1:15". */
@@ -29,9 +30,13 @@ export function Player(props: {
   poster?: string;
   /** Whether it is still the one chosen last, as a load may take a while. */
   starts?: () => boolean;
+  way: Pick<Playable, "retry" | "resume">;
+  /** Nothing plays it; before that, it may have gone on another way. */
   onFail: () => void;
+  onRetry?: (goesOn: boolean) => void;
   className?: string;
 }) {
+  const { way } = props;
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const [plays] = useState(() => props.starts?.() ?? true);
   useEffect(() => {
@@ -42,6 +47,13 @@ export function Player(props: {
       stopped(player);
     };
   }, []);
+  const failed = async (player: HTMLMediaElement) => {
+    // One that never began still waits to play, though it says it is paused.
+    const goesOn = player.currentTime ? !player.paused : plays;
+    if (!(await way.retry(player))) return props.onFail();
+    player.autoplay = goesOn;
+    props.onRetry?.(goesOn);
+  };
   const Tag = props.isSound ? "audio" : "video";
   return (
     <Tag
@@ -52,7 +64,8 @@ export function Player(props: {
       aria-label={props.name}
       onPlay={(event) => playing(event.currentTarget)}
       onPause={(event) => stopped(event.currentTarget)}
-      onError={props.onFail}
+      onLoadedMetadata={(event) => way.resume(event.currentTarget)}
+      onError={(event) => void failed(event.currentTarget)}
       className={props.className}
       {...(!props.isSound && { playsInline: true, poster: props.poster })}
     />
@@ -79,14 +92,11 @@ export function PlaySign(props: { seconds?: number }) {
 function usePlay(documentId: string, file: ShownAttachment) {
   const [starts, setStarts] = useState<() => boolean>();
   const [broken, setBroken] = useState(false);
-  const { url, bytes, error, again } = useAddress(
-    documentId,
-    file,
-    starts !== undefined,
-  );
+  const way = usePlayable(documentId, file, starts !== undefined);
+  const { url, bytes, error, again } = way;
   const failed = bytes.is === "failed" || !!error;
   return {
-    ...{ url, starts, broken, failed },
+    ...{ url, starts, broken, failed, way },
     loads: starts !== undefined && !url && !failed && bytes.is !== "offline",
     note: broken
       ? t("files.cantPlay")
@@ -94,6 +104,11 @@ function usePlay(documentId: string, file: ShownAttachment) {
         ? statusText(error ? { is: "failed" } : bytes)
         : undefined,
     onFail: () => setBroken(true),
+    // Another player may take its place, and has a turn of its own then.
+    onRetry: (goesOn: boolean) => {
+      const turn = goesOn ? requestPlay() : () => false;
+      setStarts(() => turn);
+    },
     press: () => {
       if (failed) again();
       const turn = requestPlay();
@@ -117,7 +132,9 @@ export function SoundPlayer(props: {
         name={file.name}
         isSound
         starts={play.starts}
+        way={play.way}
         onFail={play.onFail}
+        onRetry={play.onRetry}
         className={cn("h-11 w-full", props.className)}
       />
     );
@@ -213,7 +230,9 @@ export function VideoEmbed(props: {
           isSound={false}
           poster={still?.url}
           starts={play.starts}
+          way={play.way}
           onFail={play.onFail}
+          onRetry={play.onRetry}
           className={cn("block w-full", height)}
         />
       ) : (

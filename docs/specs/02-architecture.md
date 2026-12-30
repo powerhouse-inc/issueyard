@@ -454,7 +454,7 @@ The Switchboard's own keypair is the bot's identity, and its Renown credential i
 
 ## Attachments
 
-Issue and comment attachments are `AttachmentRef` fields (`attachment://v1:<sha256>`). Bytes live in the owning Switchboard's attachment service (file system, or S3 when hosted). Connect keeps no bytes and neither does a replica, so uploading and viewing attachments needs the owner's attachment service. In the solo shape the owner is always reachable.
+Issue and comment attachments are `AttachmentRef` fields (`attachment://v1:<sha256>`). Bytes live in the owning Switchboard's attachment service (file system, or S3 when hosted). Connect keeps no bytes and neither does a replica, so uploading and viewing attachments needs the owner's attachment service. In the solo shape the owner is always reachable. A video plays while it loads, from the package's own `films` routes ([14 §8](14-security.md#8-input-handling)); a replica has no bytes to give there, so its videos load whole through the proxy below.
 
 `preprocess` hashes the file and returns the reference, the client uploads the bytes, and only then it dispatches the operation that carries the reference. The platform's docs dispatch first; Issueyard doesn't, because an upload that fails would leave everybody an attachment without bytes. Bytes that no operation references are served to no one, the uploader included, so the page shows its own copy until then ([05](05-issues.md#attachments)).
 

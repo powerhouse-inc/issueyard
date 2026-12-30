@@ -79,9 +79,10 @@ export function securityHeaders(
   config: ConnectConfig,
   env: Env,
 ): Record<string, string> {
+  const home = env.ISSUEYARD_HOME_URL ?? "";
   const connect = [
     "'self'",
-    ...origins(env.ISSUEYARD_HOME_URL ?? ""),
+    ...origins(home),
     ...origins(config.connect?.renown?.url ?? ""),
     ...(env.ISSUEYARD_CSP_CONNECT_SRC ?? "").split(/\s+/).filter(Boolean),
   ];
@@ -95,8 +96,9 @@ export function securityHeaders(
       "style-src 'self' 'unsafe-inline'",
       "font-src 'self' data:",
       "img-src 'self' https: data: blob:",
-      // Attached videos and sounds play from the bytes the page has loaded.
-      "media-src 'self' blob:",
+      // Attached videos and sounds play from the bytes the page has loaded,
+      // and videos also from the Switchboard while they load.
+      ["media-src 'self' blob:", ...origins(home).slice(0, 1)].join(" "),
       `connect-src ${[...new Set(connect)].join(" ")}`,
       "object-src 'none'",
       "base-uri 'self'",

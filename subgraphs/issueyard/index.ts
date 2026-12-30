@@ -45,6 +45,7 @@ import { fail, unauthenticated } from "./errors.js";
 import * as github from "./github.js";
 import { cycleEntries } from "./cycles.js";
 import { startBrowserCleanup } from "./closed-browsers.js";
+import { showFilms } from "./films.js";
 import { inboxEntries, watchSync } from "./inbox.js";
 import { InboxPush } from "./push.js";
 import { initiativeEntries } from "./initiatives.js";
@@ -999,7 +1000,7 @@ export class IssueyardSubgraph extends Subgraph {
     watchAskers(this.authorizationService, this.reactorClient.write);
     this.stopPush ??= this.inboxPush.watch();
     offerToBots();
-    this.routes.push(takeDeliveries(this));
+    this.routes.push(takeDeliveries(this), ...showFilms(this));
     if (process.env.ISSUEYARD_DESKTOP !== "1") return Promise.resolve();
     const allowedOrigin = `http://127.0.0.1:${process.env.ISSUEYARD_CONNECT_PORT}`;
     this.routes.push(

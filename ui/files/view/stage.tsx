@@ -56,7 +56,8 @@ import { Shield } from "./shield.js";
 import { statusText } from "./status.js";
 import { textOf } from "./text-of.js";
 import { Tool } from "./tool.js";
-import { addressOf, useAddress, useBytes, type Bytes } from "./use-file.js";
+import { addressOf, useBytes, type Bytes } from "./use-file.js";
+import { usePlayable } from "./use-film.js";
 import { useSteps } from "./use-steps.js";
 
 /** A file out of an archive, which nothing but the archive holds. */
@@ -163,7 +164,7 @@ export function Stage(props: {
   const can = isShown(file);
   // These draw from an address, which a file just attached has at once.
   const direct = can && !taken && !source && isMedia(kind);
-  const address = useAddress(documentId, file, direct);
+  const address = usePlayable(documentId, file, direct);
   const held = useBytes(documentId, can && !taken && !direct ? ref : null);
   const own = useTaken(can ? taken : undefined);
   const bytes = taken ? own.bytes : direct ? address.bytes : held;
@@ -409,6 +410,7 @@ export function Stage(props: {
         url={url!}
         name={file.name}
         isSound={media === "audio"}
+        way={address}
         onFail={() => onFail(t("files.cantPlayLong"))}
         className={
           media === "audio" ? "w-full max-w-[560px]" : "max-h-full max-w-full"
