@@ -215,7 +215,7 @@ export function serverClient(options: {
     }
   };
 
-  /** The jobs of a new document in a drive: the document, its place, `first`. */
+  /** Makes a document, then gives it its place in the drive and its first change. */
   const makeIn = async (
     driveId: string,
     document: PHDocument,
@@ -245,10 +245,11 @@ export function serverClient(options: {
             parentFolderId: parentFolder ?? null,
             documentType,
           });
-      // `create` with the drive as parent is one request too, but then the
-      // Switchboard makes the document and the person signs nothing. These are
-      // the steps of the reactor's own `drives.addFile`.
-      const { jobs } = await server.executeBatch({
+      // `create` with the drive as parent does it all, but then the Switchboard
+      // makes the document and the person signs nothing. These are the steps of
+      // the reactor's own `drives.addFile`, and a batch that makes a document
+      // may hold nothing else.
+      const made = await server.executeBatch({
         jobs: [
           {
             key: "document",
@@ -260,13 +261,17 @@ export function serverClient(options: {
               : created,
             dependsOn: [],
           },
+        ],
+      });
+      const { jobs } = await server.executeBatch({
+        jobs: [
           {
             key: "place",
             documentId: driveId,
             scope: place.scope,
             branch: "main",
             actions: [place],
-            dependsOn: ["document"],
+            dependsOn: [],
           },
           ...(first.length > 0
             ? [
@@ -284,7 +289,7 @@ export function serverClient(options: {
       });
       const [refused] = refusals(driveId, [place], jobs.place);
       if (refused) throw refused;
-      const job = jobs.first ?? jobs.document;
+      const job = jobs.first ?? made.jobs.document;
       return { job, token: job.consistencyToken, documentId, branch: "main" };
     } catch (error) {
       throw asFailure(error);

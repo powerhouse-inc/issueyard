@@ -32,8 +32,8 @@ export interface DriveClient extends Pick<
     drives: Pick<IReactorClient["write"]["drives"], "addFile" | "moveNode">;
   };
   /**
-   * Makes a new document in a drive and its first change, in one request. The
-   * answer is that of the first change.
+   * Makes a new document in a drive, with its first change. The answer is that
+   * of the first change.
    */
   makeIn(
     driveId: string,

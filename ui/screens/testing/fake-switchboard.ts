@@ -232,16 +232,24 @@ export class FakeSwitchboard {
       }
       case "GetJobStatus":
         return { jobStatus: this.#jobs.get(variables.jobId as string) ?? null };
-      case "ExecuteBatch":
+      case "ExecuteBatch": {
+        const jobs = variables.jobs as {
+          key: string;
+          documentIdOrSlug: string;
+          actions: Action[];
+        }[];
+        const makes = jobs.some(({ actions }) =>
+          actions.some(({ type }) => type === "CREATE_DOCUMENT"),
+        );
+        if (makes && jobs.length > 1) {
+          const message =
+            "A job that creates a document must be the only job in its batch";
+          errors.push({ message });
+          return null;
+        }
         return {
           executeBatch: {
-            jobs: (
-              variables.jobs as {
-                key: string;
-                documentIdOrSlug: string;
-                actions: Action[];
-              }[]
-            ).map(({ key, documentIdOrSlug, actions }) => ({
+            jobs: jobs.map(({ key, documentIdOrSlug, actions }) => ({
               key,
               job: this.#job(
                 documentIdOrSlug,
@@ -250,6 +258,7 @@ export class FakeSwitchboard {
             })),
           },
         };
+      }
       default:
         throw new Error(`The fake Switchboard has no ${name}: ${query}`);
     }
