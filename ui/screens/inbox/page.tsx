@@ -401,7 +401,10 @@ export function InboxPage(props: {
           {t("inbox.offline")}
         </p>
       )}
-      <PromptBanner />
+      {/* On a phone the opened item has the whole screen. */}
+      <div className={cn(selected && "max-md:hidden")}>
+        <PromptBanner />
+      </div>
       <div className="@container/inbox flex min-h-0 flex-1">
         <section
           ref={listPane}
