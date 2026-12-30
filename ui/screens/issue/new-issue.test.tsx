@@ -304,16 +304,17 @@ describe("the properties of a new issue", () => {
   });
 
   it("shows a folded one that has a value, and says name and value", () => {
-    const year = new Date().getFullYear();
     setup(acme(), {
       priority: "HIGH",
-      startDate: `${year}-01-02`,
-      dueDate: `${year}-01-05`,
+      startDate: "2019-01-02",
+      dueDate: "2019-01-05",
     });
     expect(more()).toBeTruthy();
     expect(button("Priority: High")?.textContent).toBe("High");
-    expect(button("Start date: Jan 2")?.textContent).toBe("StartJan 2");
-    expect(button("Due date: Jan 5")?.textContent).toBe("DueJan 5");
+    expect(button("Start date: Jan 2, 2019")?.textContent).toBe(
+      "StartJan 2, 2019",
+    );
+    expect(button("Due date: Jan 5, 2019")?.textContent).toBe("DueJan 5, 2019");
   });
 
   it("works where the browser keeps nothing", async () => {
