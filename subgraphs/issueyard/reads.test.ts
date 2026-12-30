@@ -1193,6 +1193,7 @@ describe("index reads", () => {
     ]);
     expect(await reads.workspaceOfDrive(store, "d-restricted")).toBe("w1");
     const heads = await reads.indexHeads(store, both, "drive-w1");
+    expect(heads[0].id).toBe("w1");
     const { head_operation_index } = await store
       .selectFrom("issues")
       .select("head_operation_index")

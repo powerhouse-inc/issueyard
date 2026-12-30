@@ -1691,7 +1691,7 @@ export async function workspaceOfDrive(
   return project?.workspace_id ?? notFound("workspace");
 }
 
-/** How far each indexed document of one drive is, of those the scope reads (18 `indexHeads`). */
+/** How far each indexed document of one drive is, of those the scope reads, its workspace first (18 `indexHeads`). */
 export async function indexHeads(
   db: IndexReader,
   scope: Scope,

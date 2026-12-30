@@ -9,9 +9,15 @@ import {
   DriveCollectionId,
   getPHStore,
 } from "@powerhousedao/reactor-browser";
-import type { Operation, Signature } from "document-model";
-import { IndexApiError } from "./index-api.js";
+import type { Operation, PHDocument, Signature } from "document-model";
+import { errorCode, IndexApiError } from "./index-api.js";
 import { indexGraphql, type IndexGraphql } from "./index-graphql.js";
+import {
+  hasArrived,
+  ROLE_ROSTERS,
+  WORKSPACE_TYPE,
+  type WorkspaceDocument,
+} from "./workspace.js";
 
 type Revisions = Readonly<Record<string, number | undefined>>;
 
@@ -30,7 +36,10 @@ type Page<T> = { results: T[]; next?: () => Promise<Page<T>> };
 /** What this needs of Connect's reactor, `getPHStore().reactorClientModule`. */
 export type SyncedReactor = {
   client: {
-    get(id: string): Promise<{ header: { revision: Revisions } }>;
+    get(id: string): Promise<{
+      header: { revision: Revisions; documentType: string };
+      state: unknown;
+    }>;
     getOperations(
       id: string,
       view: { branch: string; scopes: string[] },
@@ -104,7 +113,7 @@ async function headsThere(
   }
 }
 
-/** All revisions of one document on the Switchboard: none of one it no longer gives. */
+/** All revisions of one document on the Switchboard: none of one that is gone or closed to the person. */
 const revisionsOf = (ask: Ask, id: string): Promise<Revisions> =>
   ask<{ document: { document: Listed } | null }>(
     `query IssueyardDocumentRevisions($id: String!) {
@@ -115,7 +124,10 @@ const revisionsOf = (ask: Ask, id: string): Promise<Revisions> =>
     { id },
   ).then(
     ({ document }) => byScope(document?.document.revisionsList ?? []),
-    () => ({}),
+    (error: unknown) => {
+      if (["NOT_FOUND", "FORBIDDEN"].includes(errorCode(error))) return {};
+      throw error;
+    },
   );
 
 /** The revisions of the drive and its documents on the Switchboard, the drive's first. */
@@ -300,11 +312,38 @@ async function lateOnes(
 }
 
 /**
+ * Whether a roster that gives a role isn't here. The app stays closed without
+ * them, and the index doesn't know them.
+ */
+async function lacksRoster(
+  client: SyncedReactor["client"],
+  heads: ReadonlyMap<string, Revisions>,
+): Promise<boolean> {
+  const here = (id: string) =>
+    client.get(id).then(
+      (document) => document as PHDocument,
+      () => undefined,
+    );
+  // After the drive the index names its workspace, if it has one.
+  const [, first] = heads.keys();
+  const workspace = first ? await here(first) : undefined;
+  if (workspace?.header.documentType !== WORKSPACE_TYPE) return false;
+  if (!hasArrived(workspace)) return true;
+  const { rosters } = (workspace as WorkspaceDocument).state.global;
+  for (const name of ROLE_ROSTERS) {
+    const roster = await here(rosters[name]);
+    if (!roster || !hasArrived(roster)) return true;
+  }
+  return false;
+}
+
+/**
  * Loads the changes of a drive that its Switchboard has and this browser
  * lacks, and returns how many those were. What the sync is only now bringing
  * is left to it: while anything still arrives between two looks, with a
  * `pause` between them, this waits. With `heads` it looks only at what the
- * index knows, and asks for the revisions of those that are behind.
+ * index knows, and asks for the revisions of those that are behind. Without,
+ * it remembers whether this browser had everything.
  */
 export async function loadMissedChanges(options: {
   driveId: string;
@@ -318,6 +357,7 @@ export async function loadMissedChanges(options: {
   const { client, reactor } = options.reactor;
   const there = heads ?? (await revisionsThere(ask, driveId));
   let late = await lateOnes(client, there, there.keys());
+  const atFirst = late.size;
   for (let before = ""; late.size > 0;) {
     const now = JSON.stringify([...late]);
     if (now === before) break;
@@ -326,10 +366,14 @@ export async function loadMissedChanges(options: {
     late = await lateOnes(client, there, late.keys());
   }
   let loaded = 0;
+  // What only now arrived may not be on the disk yet: the next page load tells.
+  let whole = late.size === atFirst;
   for (const [id, here] of late) {
     // The Switchboard answers with the newer state once it has these.
-    if (remote.channel.outbox.items.some((item) => item.documentId === id))
+    if (remote.channel.outbox.items.some((item) => item.documentId === id)) {
+      whole = false;
       continue;
+    }
     const all =
       heads && id !== driveId ? await revisionsOf(ask, id) : there.get(id);
     for (const scope of behind(here, all ?? {})) {
@@ -338,6 +382,7 @@ export async function loadMissedChanges(options: {
         ({ action }) => !known.has(action.id),
       );
       if (missing.length === 0) continue;
+      whole = false;
       // As the sync does it: the name keeps them from being sent back.
       const job = await reactor.load(id, BRANCH, missing, undefined, {
         sourceRemote: remote.meta.name,
@@ -347,6 +392,7 @@ export async function loadMissedChanges(options: {
       loaded += missing.length;
     }
   }
+  if (!heads) rememberCompared(driveId, whole);
   return loaded;
 }
 
@@ -363,10 +409,13 @@ function askAt(url: string): Ask {
     });
     const { data, errors } = (await response.json()) as {
       data?: T;
-      errors?: { message: string }[];
+      errors?: { message: string; extensions?: { code?: string } }[];
     };
     if (errors?.length || !data)
-      throw new Error(errors?.[0]?.message ?? `HTTP ${response.status}`);
+      throw new IndexApiError(
+        errors?.[0]?.extensions?.code ?? "UNKNOWN",
+        errors?.[0]?.message ?? `HTTP ${response.status}`,
+      );
     return data;
   };
 }
@@ -377,7 +426,7 @@ export const SETTLE_MS = 4000;
 const dayKey = (driveId: string) => `issueyard:compared:${driveId}`;
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Whether this browser compared all revisions of the drive today. */
+/** Whether this browser compared all revisions of the drive today and had everything. */
 function comparedToday(driveId: string): boolean {
   try {
     return localStorage.getItem(dayKey(driveId)) === today();
@@ -386,9 +435,9 @@ function comparedToday(driveId: string): boolean {
   }
 }
 
-function rememberCompared(driveId: string) {
+function rememberCompared(driveId: string, whole: boolean) {
   try {
-    localStorage.setItem(dayKey(driveId), today());
+    localStorage.setItem(dayKey(driveId), whole ? today() : "");
   } catch {
     // Without storage the next page load compares them again.
   }
@@ -441,9 +490,13 @@ export function completeDrive(driveId: string): () => void {
       });
       const heads = await headsThere(index, driveId);
       if (heads) await loadMissedChanges({ ...options, heads });
-      if (heads && comparedToday(driveId)) return;
+      if (
+        heads &&
+        comparedToday(driveId) &&
+        !(await lacksRoster(reactor.client, heads))
+      )
+        return;
       await loadMissedChanges(options);
-      rememberCompared(driveId);
     };
     // The next time the app opens it looks again.
     void complete().catch(() => compared.delete(driveId));

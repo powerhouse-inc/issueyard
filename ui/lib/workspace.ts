@@ -58,7 +58,7 @@ export const atLeast = (role: Role | null, least: Role) =>
   role !== null && ROLE_ORDER.indexOf(role) >= ROLE_ORDER.indexOf(least);
 
 type Rosters = WorkspaceState["rosters"];
-const ROLE_ROSTERS = ["owners", "admins", "members", "guests"] as const;
+export const ROLE_ROSTERS = ["owners", "admins", "members", "guests"] as const;
 type RosterMembers = Partial<Record<keyof Rosters, readonly string[]>>;
 
 /** The highest role whose roster holds `address`, or null. */
