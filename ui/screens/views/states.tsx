@@ -103,6 +103,8 @@ export function ListState(props: {
   myIssuesEmpty?: "assigned" | "created" | "agent";
   onClear: () => void;
   onDiscard?: () => void;
+  /** A tab of its own has nothing saved to go back to: there it says "Reset". */
+  savedView?: boolean;
   onRetry: () => void;
   onSearchAll?: () => void;
   children: ReactNode;
@@ -159,7 +161,7 @@ export function ListState(props: {
             </Button>
             {props.onDiscard && (
               <Button size="sm" variant="outline" onClick={props.onDiscard}>
-                {t("views.edit.discard")}
+                {t(props.savedView ? "views.edit.discard" : "views.edit.reset")}
               </Button>
             )}
           </>

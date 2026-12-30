@@ -703,6 +703,7 @@ export function ViewScreen(props: ViewScreenProps) {
                 setFilters({ ...effective.filters, conditions: [] })
               }
               onDiscard={state.edited ? state.discard : undefined}
+              savedView={!!saved}
               onRetry={list.retry}
               onSearchAll={
                 props.scope.kind === "project"
