@@ -91,6 +91,7 @@ import {
   CreateWorkspaceResult,
   OpenDriveResult,
   GitHubConnectionInfo,
+  IndexHeads,
   IndexStatus,
   PlanRevisionPage,
   PlanRow,
@@ -337,6 +338,26 @@ export class IssueyardSubgraph extends Subgraph {
             await subgraph.issueNodes(request, scope),
             error,
           )) as never;
+        },
+      }),
+      schema.query("indexHeads", {
+        args: { driveId: ph.PHID(required) },
+        type: ph.ref(IndexHeads, required),
+        resolve: async ({ args, request, subgraph }) => {
+          callerOf(request);
+          const db = subgraph.index();
+          const scope = await subgraph.scope(
+            request,
+            await reads.workspaceOfDrive(db, args.driveId),
+          );
+          const documents = await reads.indexHeads(db, scope, args.driveId);
+          const { header } = await subgraph
+            .clientsOf(request)
+            .read.get(args.driveId);
+          const drive = Object.entries(header.revision).map(
+            ([scope, revision]) => ({ scope, revision }),
+          );
+          return { drive, documents } as never;
         },
       }),
       schema.query("issueChildren", {

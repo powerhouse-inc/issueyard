@@ -1672,6 +1672,54 @@ export async function indexStatus(
   };
 }
 
+/** The workspace whose drive, or restricted project's drive, this is. */
+export async function workspaceOfDrive(
+  db: IndexReader,
+  driveId: string,
+): Promise<string> {
+  const workspace = await db
+    .selectFrom("workspaces")
+    .select("id")
+    .where("drive_id", "=", driveId)
+    .executeTakeFirst();
+  if (workspace) return workspace.id;
+  const project = await db
+    .selectFrom("projects")
+    .select("workspace_id")
+    .where("drive_id", "=", driveId)
+    .executeTakeFirst();
+  return project?.workspace_id ?? notFound("workspace");
+}
+
+/** How far each indexed document of one drive is, of those the scope reads (18 `indexHeads`). */
+export async function indexHeads(
+  db: IndexReader,
+  scope: Scope,
+  driveId: string,
+): Promise<{ id: string; headOperationIndex: number }[]> {
+  const drives = scope.drives.filter((drive) => drive.driveId === driveId);
+  if (drives.length === 0) return notFound("workspace");
+  const heads = [];
+  for (const table of [
+    "workspaces",
+    "projects",
+    "initiatives",
+    "issues",
+    "plans",
+  ] as const)
+    heads.push(
+      ...(await db
+        .selectFrom(table)
+        .select(["id", "head_operation_index"])
+        .where(readable({ ...scope, drives }, table, "id"))
+        .execute()),
+    );
+  return heads.map((row) => ({
+    id: row.id,
+    headOperationIndex: row.head_operation_index,
+  }));
+}
+
 export const CHANGE_BATCH = 1000;
 
 /** The changes after `cursor` that the scope can read (18 `indexChanges`). */

@@ -1154,4 +1154,98 @@ describe("index reads", () => {
     );
     expect(groups).toEqual([]);
   });
+
+  /** Three documents of the workspace's drive, and two of a restricted project's. */
+  async function withRestricted(issues = 1) {
+    const all = await seeded(issues);
+    const { store, docs, index } = all;
+    await index.onOperations([
+      docs.initProject("p-sec", "SEC"),
+      docs.initIssue("t-sec", "p-sec", { title: "Secret" }),
+    ]);
+    for (const [table, id] of [
+      ["projects", "p-sec"],
+      ["issues", "t-sec"],
+    ] as const)
+      await store
+        .updateTable(table)
+        .set({ drive_id: "d-restricted" })
+        .where("id", "=", id)
+        .execute();
+    return all;
+  }
+  const ids = async (heads: Promise<{ id: string }[]>) =>
+    (await heads).map((row) => row.id).sort();
+
+  it("gives the heads of one drive only, also to somebody who reads a restricted project", async () => {
+    const { store } = await withRestricted();
+    const both = await reads.scopeOf(store, "w1", ALICE, ALL);
+    expect(both.drives).toHaveLength(2);
+    expect(await ids(reads.indexHeads(store, both, "drive-w1"))).toEqual([
+      "p1",
+      "p2",
+      "t1",
+      "w1",
+    ]);
+    expect(await ids(reads.indexHeads(store, both, "d-restricted"))).toEqual([
+      "p-sec",
+      "t-sec",
+    ]);
+    expect(await reads.workspaceOfDrive(store, "d-restricted")).toBe("w1");
+    const heads = await reads.indexHeads(store, both, "drive-w1");
+    const { head_operation_index } = await store
+      .selectFrom("issues")
+      .select("head_operation_index")
+      .where("id", "=", "t1")
+      .executeTakeFirstOrThrow();
+    expect(heads).toContainEqual({
+      id: "t1",
+      headOperationIndex: head_operation_index,
+    });
+  });
+
+  it("gives no heads of a drive to somebody who can't read it, or no longer", async () => {
+    const { store, docs, index } = await withRestricted();
+    const outside = await reads.scopeOf(store, "w1", ALICE, (driveId) =>
+      Promise.resolve({ kind: driveId === "drive-w1" ? "all" : "none" }),
+    );
+    expect(await ids(reads.indexHeads(store, outside, "drive-w1"))).toEqual([
+      "p1",
+      "p2",
+      "t1",
+      "w1",
+    ]);
+    expect(await code(reads.indexHeads(store, outside, "d-restricted"))).toBe(
+      "NOT_FOUND",
+    );
+    expect(await code(reads.workspaceOfDrive(store, "elsewhere"))).toBe(
+      "NOT_FOUND",
+    );
+
+    docs.workspace.members = [];
+    await index.onOperations([docs.initWorkspace()]);
+    expect(await code(reads.scopeOf(store, "w1", ALICE, ALL))).toBe(
+      "NOT_FOUND",
+    );
+  });
+
+  it("reads the heads with as many queries for 40 issues as for one", async () => {
+    const count = async (issues: number) => {
+      const { store, scope } = await seeded(issues);
+      let queries = 0;
+      const counting: reads.IndexReader = {
+        selectFrom: ((table: "issues") => {
+          queries += 1;
+          return store.selectFrom(table);
+        }) as reads.IndexReader["selectFrom"],
+      };
+      const heads = await reads.indexHeads(counting, scope, "drive-w1");
+      expect(heads).toHaveLength(issues + 3);
+      await db?.destroy();
+      db = undefined;
+      return queries;
+    };
+    expect(await count(1)).toBe(5);
+    expect(await count(40)).toBe(5);
+  });
 });

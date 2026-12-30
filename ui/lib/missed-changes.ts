@@ -2,13 +2,16 @@
 // once: what a browser said it has and then lost (`processors/save-synced.ts`)
 // doesn't come again, and an issue stays away or half there for good. So the
 // app compares the revisions of the drive's documents with the Switchboard's
-// once, soon after it opens, and loads what is missing.
+// once, soon after it opens, and loads what is missing. The index tells which
+// documents are behind; what it can't see is compared once a day.
 import {
   ambientRenownTokenProvider,
   DriveCollectionId,
   getPHStore,
 } from "@powerhousedao/reactor-browser";
 import type { Operation, Signature } from "document-model";
+import { IndexApiError } from "./index-api.js";
+import { indexGraphql, type IndexGraphql } from "./index-graphql.js";
 
 type Revisions = Readonly<Record<string, number | undefined>>;
 
@@ -60,6 +63,61 @@ type Listed = {
   revisionsList: { scope: string; revision: number }[];
 };
 
+const byScope = (list: Listed["revisionsList"]): Revisions =>
+  Object.fromEntries(list.map(({ scope, revision }) => [scope, revision]));
+
+export const MISSED_CHANGES_OPERATIONS = {
+  indexHeads: `query IndexHeads($driveId: PHID!) {
+    indexHeads(driveId: $driveId) {
+      drive { scope revision }
+      documents { id headOperationIndex }
+    }
+  }`,
+};
+
+/**
+ * What the index says the drive and its documents have, the drive first.
+ * Undefined from a Switchboard whose Issueyard is too old to say it.
+ */
+async function headsThere(
+  index: IndexGraphql,
+  driveId: string,
+): Promise<Map<string, Revisions> | undefined> {
+  try {
+    const { indexHeads } = await index<{
+      indexHeads: {
+        drive: Listed["revisionsList"];
+        documents: { id: string; headOperationIndex: number }[];
+      };
+    }>(MISSED_CHANGES_OPERATIONS.indexHeads, { driveId });
+    const found = new Map([[driveId, byScope(indexHeads.drive)]]);
+    for (const { id, headOperationIndex } of indexHeads.documents)
+      found.set(id, { global: headOperationIndex + 1 });
+    return found;
+  } catch (error) {
+    if (
+      error instanceof IndexApiError &&
+      error.message.includes('Cannot query field "indexHeads"')
+    )
+      return undefined;
+    throw error;
+  }
+}
+
+/** All revisions of one document on the Switchboard: none of one it no longer gives. */
+const revisionsOf = (ask: Ask, id: string): Promise<Revisions> =>
+  ask<{ document: { document: Listed } | null }>(
+    `query IssueyardDocumentRevisions($id: String!) {
+      document(idOrSlug: $id) {
+        document { id revisionsList { scope revision } }
+      }
+    }`,
+    { id },
+  ).then(
+    ({ document }) => byScope(document?.document.revisionsList ?? []),
+    () => ({}),
+  );
+
 /** The revisions of the drive and its documents on the Switchboard, the drive's first. */
 async function revisionsThere(
   ask: Ask,
@@ -67,12 +125,7 @@ async function revisionsThere(
 ): Promise<Map<string, Revisions>> {
   const found = new Map<string, Revisions>();
   const add = (listed: Listed) =>
-    found.set(
-      listed.id,
-      Object.fromEntries(
-        listed.revisionsList.map(({ scope, revision }) => [scope, revision]),
-      ),
-    );
+    found.set(listed.id, byScope(listed.revisionsList));
   let cursor: string | null = null;
   do {
     const answer: {
@@ -250,18 +303,20 @@ async function lateOnes(
  * Loads the changes of a drive that its Switchboard has and this browser
  * lacks, and returns how many those were. What the sync is only now bringing
  * is left to it: while anything still arrives between two looks, with a
- * `pause` between them, this waits.
+ * `pause` between them, this waits. With `heads` it looks only at what the
+ * index knows, and asks for the revisions of those that are behind.
  */
 export async function loadMissedChanges(options: {
   driveId: string;
   remote: Remote;
   reactor: Pick<SyncedReactor, "client" | "reactor">;
   ask: Ask;
+  heads?: ReadonlyMap<string, Revisions>;
   pause: () => Promise<void>;
 }): Promise<number> {
-  const { driveId, remote, ask } = options;
+  const { driveId, remote, ask, heads } = options;
   const { client, reactor } = options.reactor;
-  const there = await revisionsThere(ask, driveId);
+  const there = heads ?? (await revisionsThere(ask, driveId));
   let late = await lateOnes(client, there, there.keys());
   for (let before = ""; late.size > 0;) {
     const now = JSON.stringify([...late]);
@@ -275,7 +330,9 @@ export async function loadMissedChanges(options: {
     // The Switchboard answers with the newer state once it has these.
     if (remote.channel.outbox.items.some((item) => item.documentId === id))
       continue;
-    for (const scope of behind(here, there.get(id) ?? {})) {
+    const all =
+      heads && id !== driveId ? await revisionsOf(ask, id) : there.get(id);
+    for (const scope of behind(here, all ?? {})) {
       const known = await actionsHere(client, id, scope);
       const missing = (await operationsThere(ask, id, scope)).filter(
         ({ action }) => !known.has(action.id),
@@ -317,6 +374,26 @@ function askAt(url: string): Ask {
 /** How long the sync gets to bring everything itself, before and between the looks. */
 export const SETTLE_MS = 4000;
 
+const dayKey = (driveId: string) => `issueyard:compared:${driveId}`;
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Whether this browser compared all revisions of the drive today. */
+function comparedToday(driveId: string): boolean {
+  try {
+    return localStorage.getItem(dayKey(driveId)) === today();
+  } catch {
+    return false;
+  }
+}
+
+function rememberCompared(driveId: string) {
+  try {
+    localStorage.setItem(dayKey(driveId), today());
+  } catch {
+    // Without storage the next page load compares them again.
+  }
+}
+
 /** The drives that were compared since the page loaded. */
 const compared = new Set<string>();
 
@@ -350,14 +427,26 @@ export function completeDrive(driveId: string): () => void {
       return;
     clearInterval(timer);
     compared.add(driveId);
-    void loadMissedChanges({
-      driveId,
-      remote,
-      reactor,
-      ask: askAt(url),
-      pause: () => new Promise((done) => setTimeout(done, SETTLE_MS)),
-      // The next time the app opens it looks again.
-    }).catch(() => compared.delete(driveId));
+    const complete = async () => {
+      const options = {
+        driveId,
+        remote,
+        reactor,
+        ask: askAt(url),
+        pause: () => new Promise<void>((done) => setTimeout(done, SETTLE_MS)),
+      };
+      const index = indexGraphql({
+        origin: new URL(url).origin,
+        token: ambientRenownTokenProvider,
+      });
+      const heads = await headsThere(index, driveId);
+      if (heads) await loadMissedChanges({ ...options, heads });
+      if (heads && comparedToday(driveId)) return;
+      await loadMissedChanges(options);
+      rememberCompared(driveId);
+    };
+    // The next time the app opens it looks again.
+    void complete().catch(() => compared.delete(driveId));
   };
   const timer = setInterval(look, SETTLE_MS);
   return () => clearInterval(timer);

@@ -129,6 +129,9 @@ type IndexStatus {
   cursor: String!                       # the newest change cursor
   error: String
 }
+type IndexHeads { drive: [ScopeRevision!]! documents: [DocumentHead!]! }   # drive: the drive document's own revisions
+type ScopeRevision { scope: String! revision: Int! }
+type DocumentHead { id: PHID! headOperationIndex: Int! }   # the global scope only; -1 before the index applied an operation
 
 # ---- One issue (05, 07, 09, 11) ----
 
@@ -326,6 +329,7 @@ type Query {
   firstSortKey(workspaceId: PHID!, projectId: PHID!, statusId: OID!): String                  # smallest sort key of the status's unarchived issues; null when it has none
   issueCounts(workspaceId: PHID!, projectId: PHID!): IssueCounts!
   indexStatus(workspaceId: PHID!): IndexStatus!
+  indexHeads(driveId: PHID!): IndexHeads!                                                     # the drive's readable workspace, projects, initiatives, issues and plans
 
   # One issue
   issueChildren(workspaceId: PHID!, parentIds: [PHID!]!, includeArchived: Boolean! = false): [IssueRow!]!   # ≤ 100 parents; by parent, then sortKey; 100 rows per parent
@@ -405,6 +409,7 @@ Rules the SDL can't say:
   The rows come from the issues' own `number` and `formerNumbers`, so a desktop resolves every key of every issue it holds offline, moved keys included. A device that never received an issue, or never saw its deletion, returns `NOT_FOUND` for its key. A browser-only Connect asks the owner ([Endpoint routing](#endpoint-routing)). No project document is read. A provisional key (`IY-·k3f9`) matches the issues of that project whose document id starts with the fragment, numbered or not; none, or more than one, returns `NOT_FOUND`. An issue the caller can't read returns `NOT_FOUND` ([03](03-domain-model.md#identifiers-and-references)).
 - **`indexChanges`** reads the `index_changes` table. Each event carries the changes after the subscriber's cursor that the caller can read. `NOTIFICATION` rows never appear in it; they drive `inboxChanged`, which pushes only when the caller's own rows change. One of each subscription per connection.
 - **`indexStatus.cursor`** lets a client that has no working subscription detect change by polling: a cursor different from the last one seen means "refetch what is shown" ([06](06-views-and-navigation.md#live-refresh)).
+- **`indexHeads`** lets a browser find changes its sync lost without reading every document: a document is behind when the browser's `global` revision is below `headOperationIndex + 1`. The browser then asks the reactor for the revisions of those documents only. The index doesn't know the other scopes, nor rosters, views, accounts and dashboards, so the browser still compares all revisions once a day.
 - **`agents.lastUsedAt`** comes from `agent_calls`, a Switchboard-private table that the subgraph reads through a function of the agent-gateway module, like every private table ([03](03-domain-model.md#index-tables), Q30). The rest of an agent's settings (the GitHub switch, expiry, default project) are in the workspace document, which Connect already holds.
 - **`membershipStatus`** returns `MEMBER` when a roster holds the caller, `REMOVED` when the workspace exists here and no roster does, `DELETED` while the deleted workspace's slug reservation is held (30 days), and `UNKNOWN` otherwise. `slug` and `name` are set for `MEMBER` only.
 - **`myMemberships`** finds the caller's workspaces in the `members` table, then reads each workspace document and its rosters for the name, slug, role and restricted drives.
@@ -418,6 +423,7 @@ Every other field reads only the tables of [03](03-domain-model.md#index-tables)
 | `agents` (`lastUsedAt`) | `agent_calls`, the MCP server's table | A function of the agent-gateway module. Null on a replica, which has no such table. |
 | `resolveRef` | On the owner only, the allocator's `issue_numbers` row for a key that `issue_keys` doesn't hold: a number superseded by a move before it arrived, or a deletion this index never saw | `lookupNumber` of the allocator module ([02](02-architecture.md#functions-other-code-calls)), only when `issue_keys` has no row |
 | `indexStatus` | The `issue-index` processor's error rows and its progress against the documents it has claimed for `state` and `error`; no lock gates `onOperations` ([02](02-architecture.md#processor-instances), Q31); the issue file nodes of the workspace's drives for `total` | The processor module's status function; `request.clients.read` |
+| `indexHeads` | The drive document, for its revisions | `request.clients.read` |
 | `account` | The caller's account document | `request.clients.read` |
 | `myMemberships`, `membershipStatus` | Workspace documents and rosters; for `DELETED`, the slug reservation | `request.clients.read`; the allocator module |
 | `myDevices` | The owner's `devices` table | The devices module |
@@ -441,7 +447,7 @@ A module's read function runs in the same process as the subgraph, like the writ
 | M5 | `cycles`, `cycle`, `unfinishedIssueIds`, `cycleAssignees`, `issueCycles`, `burnup`, `initiatives`, `initiative`, `activityFeed` (the initiative Progress tab reads it, [09](09-planning.md)) |
 | M6 | `inbox`, `inboxGroup`, `inboxItem`, `inboxCount`, `notifierStatus`, `inboxChanged`, `issueCount`, `issueBreakdown`, `throughput`, `throughputDays`, `pulse`, `statusHistory` |
 | M8 | `myMemberships`, `membershipStatus`, `myDevices`, `invites`, `invite` |
-| M9 | `pendingUpgrades`, `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries`, `issueyardPushKey` |
+| M9 | `indexHeads`, `pendingUpgrades`, `webhooks`, `webhookDeliveries`, `incomingWebhooks`, `incomingDeliveries`, `issueyardPushKey` |
 
 Until M2 builds `issue_links`, `status_history` and `index_changes`, the M1 fields that read them answer with fixed values: `IssueRow.prStates` is `[]`, `statusEnteredAt` is null, and `indexStatus.cursor` is the sum of every `head_operation_index` as a string (`"0"` for an empty index), which changes whenever the index applies an operation. The M1 list refetches when the reactor subscription reports a change to a document it shows and when that cursor changes.
 

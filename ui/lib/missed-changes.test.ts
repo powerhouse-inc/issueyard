@@ -1,11 +1,17 @@
+// @vitest-environment happy-dom
 import type { Operation } from "document-model";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadMissedChanges,
   received,
   type Ask,
   type SyncedReactor,
 } from "./missed-changes.js";
+
+vi.mock("@powerhousedao/reactor-browser", async (orig) => ({
+  ...(await orig<object>()),
+  ambientRenownTokenProvider: () => Promise.resolve("a-token"),
+}));
 
 type Copy = Record<string, Record<string, string[]>>;
 
@@ -41,19 +47,31 @@ function pair(there: Copy, here: Copy) {
     ),
   });
   const asked: string[] = [];
+  /** The documents whose revisions the Switchboard looked up. */
+  const lookedUp: string[] = [];
   const ask = (async (query: string, variables: Record<string, unknown>) => {
     if (query.includes("IssueyardRevisions")) {
       asked.push("revisions");
+      // Powerhouse gives the first 200 and says that there are no more.
+      const ids = Object.keys(there)
+        .filter((id) => id !== "drive")
+        .slice(0, 200);
+      lookedUp.push("drive", ...ids);
       return {
         document: { document: listed("drive") },
         findDocuments: {
-          items: Object.keys(there)
-            .filter((id) => id !== "drive")
-            .map(listed),
+          items: ids.map(listed),
           hasNextPage: false,
           cursor: null,
         },
       };
+    }
+    if (query.includes("IssueyardDocumentRevisions")) {
+      const id = variables.id as string;
+      asked.push(`revisions of ${id}`);
+      if (!there[id]) throw new Error("Failed to fetch document");
+      lookedUp.push(id);
+      return { document: { document: listed(id) } };
     }
     const { filter, paging } = variables as {
       filter: { documentIdOrSlug: string; scopes: [string] };
@@ -119,7 +137,7 @@ function pair(there: Copy, here: Copy) {
   };
   const run = (pause = () => Promise.resolve()) =>
     loadMissedChanges({ driveId: "drive", remote, reactor, ask, pause });
-  return { run, asked, loads, here, unsent };
+  return { run, asked, lookedUp, ask, remote, reactor, loads, here, unsent };
 }
 
 const drive = { document: ["d1", "d2"], global: ["g1"] };
@@ -216,4 +234,220 @@ it("hands an operation on as the sync does", () => {
       action: { ...sent.action, context: null },
     }),
   ).toMatchObject({ error: "refused" });
+});
+
+describe("when the app opens a drive", () => {
+  const SERVER = "https://switchboard.example.com";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-12-30T08:00:00.000Z") });
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (window as { ph?: unknown }).ph;
+  });
+
+  type Answer = { data?: unknown; errors?: unknown[] };
+  const UNKNOWN_FIELD: Answer = {
+    errors: [
+      {
+        message: 'Cannot query field "indexHeads" on type "Query".',
+        extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+      },
+    ],
+  };
+
+  /** A Switchboard whose index has the `global` scope of `there`, or answers with `index`. */
+  function opened(there: Copy, here: Copy, index?: () => Answer) {
+    const both = pair(there, here);
+    const heads: Record<string, number> = {};
+    for (const [id, scopes] of Object.entries(there))
+      if (id !== "drive") heads[id] = scopes.global.length - 1;
+    const fromIndex = vi.fn(
+      index ??
+        (() => ({
+          data: {
+            indexHeads: {
+              drive: Object.entries(revisions(there.drive)).map(
+                ([scope, revision]) => ({ scope, revision }),
+              ),
+              documents: Object.entries(heads).map(
+                ([id, headOperationIndex]) => ({ id, headOperationIndex }),
+              ),
+            },
+          },
+        })),
+    );
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      const { query, variables } = JSON.parse(init.body) as {
+        query: string;
+        variables: Record<string, unknown>;
+      };
+      let answer: Answer;
+      if (url === `${SERVER}/graphql/issueyard`) answer = fromIndex();
+      else {
+        expect(url).toBe(`${SERVER}/graphql/r`);
+        expect(query).not.toContain("indexHeads");
+        answer = await both.ask(query, variables).then(
+          (data) => ({ data }),
+          (error: Error) => ({ errors: [{ message: error.message }] }),
+        );
+      }
+      return { ok: true, status: 200, json: () => Promise.resolve(answer) };
+    });
+    const channel = {
+      ...both.remote.channel,
+      config: { url: `${SERVER}/graphql/r` },
+    };
+    (window as { ph?: unknown }).ph = {
+      reactorClientModule: {
+        ...both.reactor,
+        reactorModule: {
+          syncModule: {
+            syncManager: { list: () => [{ ...both.remote, channel }] },
+          },
+        },
+      },
+    };
+    const loadPage = async () => {
+      vi.resetModules();
+      const { completeDrive } = await import("./missed-changes.js");
+      const stop = completeDrive("drive");
+      await vi.advanceTimersByTimeAsync(60_000);
+      stop();
+    };
+    return { ...both, heads, fromIndex, loadPage };
+  }
+
+  const issues = (count: number): Copy =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, n) => [
+        `issue-${n}`,
+        { document: [`c${n}`], global: [`t${n}`, `u${n}`] },
+      ]),
+    );
+
+  it("looks up every document's revisions once a day, not at every page load", async () => {
+    const there = { drive, ...issues(200) };
+    const { loadPage, lookedUp, fromIndex, loads } = opened(
+      there,
+      structuredClone(there),
+    );
+    await loadPage();
+    expect(lookedUp).toHaveLength(201);
+    await loadPage();
+    await loadPage();
+    expect(lookedUp).toHaveLength(201);
+    expect(fromIndex).toHaveBeenCalledTimes(3);
+    vi.setSystemTime(new Date("2026-12-31T08:00:00.000Z"));
+    await loadPage();
+    expect(lookedUp).toHaveLength(402);
+    expect(loads).toEqual([]);
+  });
+
+  it("loads what is missing after the first 200 documents, asking only for that one", async () => {
+    const there = { drive, ...issues(250) };
+    const here = structuredClone(there) as Copy;
+    delete here["issue-240"];
+    const { loadPage, loads, asked } = opened(there, here);
+    await loadPage();
+    expect(loads.map(({ id, scope }) => [id, scope])).toEqual([
+      ["issue-240", "document"],
+      ["issue-240", "global"],
+    ]);
+    expect(asked).toEqual([
+      "revisions of issue-240",
+      "issue-240/document",
+      "issue-240/global",
+      "revisions",
+    ]);
+  });
+
+  it("finds a lost change of the drive itself at the next page load", async () => {
+    const there: Copy = { drive: { ...drive }, ...issues(1) };
+    const { loadPage, loads } = opened(there, structuredClone(there));
+    await loadPage();
+    there.drive = { document: ["d1", "d2"], global: ["g1", "add-file"] };
+    await loadPage();
+    expect(loads).toEqual([
+      {
+        id: "drive",
+        scope: "global",
+        actions: ["add-file"],
+        from: "the-switchboard",
+      },
+    ]);
+  });
+
+  it("takes an index that is behind, or a row without an operation, for nothing missing", async () => {
+    const there = { drive, ...issues(3) };
+    const { loadPage, heads, asked, loads } = opened(
+      there,
+      structuredClone(there),
+    );
+    await loadPage();
+    asked.length = 0;
+    heads["issue-0"] = 0;
+    heads["issue-1"] = -1;
+    delete heads["issue-2"];
+    heads["not-here"] = -1;
+    await loadPage();
+    expect(asked).toEqual([]);
+    expect(loads).toEqual([]);
+  });
+
+  it("goes on with the others when the Switchboard no longer gives a document of the index", async () => {
+    const there = { drive, ...issues(1) };
+    const { loadPage, heads, here, loads } = opened(there, {
+      drive: { ...drive },
+    });
+    delete heads["issue-0"];
+    heads.gone = 4;
+    heads["issue-0"] = 1;
+    await loadPage();
+    expect(loads.map(({ id }) => id)).toEqual(["issue-0", "issue-0"]);
+    expect(here.gone).toBeUndefined();
+  });
+
+  it("compares all revisions at every page load with a server that has no such query", async () => {
+    const there = { drive, ...issues(2) };
+    const { loadPage, asked } = opened(
+      there,
+      structuredClone(there),
+      () => UNKNOWN_FIELD,
+    );
+    await loadPage();
+    await loadPage();
+    expect(asked).toEqual(["revisions", "revisions"]);
+  });
+
+  it.each([
+    [
+      "refuses the person",
+      () => ({
+        errors: [{ message: "No", extensions: { code: "NOT_FOUND" } }],
+      }),
+    ],
+    [
+      "can't be reached",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ] as [string, () => Answer][])(
+    "asks for no revisions when the index %s",
+    async (_, answer) => {
+      const { loadPage, asked, loads, fromIndex } = opened(
+        { drive, ...issues(2) },
+        { drive: { ...drive } },
+        answer,
+      );
+      await loadPage();
+      expect(fromIndex).toHaveBeenCalled();
+      expect(asked).toEqual([]);
+      expect(loads).toEqual([]);
+    },
+  );
 });

@@ -18,6 +18,7 @@ import {
   IndexApiError,
   type ChangeBatch,
 } from "../../ui/lib/index-api.js";
+import { MISSED_CHANGES_OPERATIONS } from "../../ui/lib/missed-changes.js";
 import { CYCLES_OPERATIONS } from "../../ui/screens/cycles/operations.js";
 import { DASHBOARD_OPERATIONS } from "../../ui/screens/dashboards/operations.js";
 import { INBOX_OPERATIONS } from "../../ui/screens/inbox/operations.js";
@@ -60,13 +61,14 @@ describe("the index API client", () => {
     },
   );
 
-  it("accepts every operation of the cycles, initiatives, inbox, dashboards and webhooks screens", () => {
+  it("accepts every operation of the cycles, initiatives, inbox, dashboards and webhooks screens, and of the check for missed changes", () => {
     const screens = {
       ...CYCLES_OPERATIONS,
       ...INITIATIVES_OPERATIONS,
       ...INBOX_OPERATIONS,
       ...DASHBOARD_OPERATIONS,
       ...WEBHOOK_OPERATIONS,
+      ...MISSED_CHANGES_OPERATIONS,
     } as Record<string, string>;
     for (const [name, operation] of Object.entries(screens)) {
       const document = parse(operation);

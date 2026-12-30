@@ -239,6 +239,19 @@ export const IndexStatus = ph.object("IndexStatus", {
   },
 });
 
+export const ScopeRevision = ph.object("ScopeRevision", {
+  fields: { scope: ph.String(required), revision: ph.Int(required) },
+});
+export const DocumentHead = ph.object("DocumentHead", {
+  fields: { id: ph.PHID(required), headOperationIndex: ph.Int(required) },
+});
+export const IndexHeads = ph.object("IndexHeads", {
+  fields: {
+    drive: list(ph.ref(ScopeRevision, required)),
+    documents: list(ph.ref(DocumentHead, required)),
+  },
+});
+
 // ---- One issue (05) ----
 
 export const RelationRow = ph.object("RelationRow", {

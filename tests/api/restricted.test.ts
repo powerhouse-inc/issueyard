@@ -16,6 +16,7 @@ import type { TestIdentity } from "../harness/renown/index.js";
 import {
   grantRestricted,
   permissionTables,
+  revokeRestricted,
   restrictedProject,
   restrictedIssue,
   type RestrictedProject,
@@ -43,6 +44,16 @@ const RESOLVE = `query ($workspaceId: PHID!, $ref: String!) {
   resolveRef(workspaceId: $workspaceId, ref: $ref) { kind issueId }
 }`;
 
+const HEADS = `query ($driveId: PHID!) {
+  indexHeads(driveId: $driveId) { drive { scope revision } documents { id headOperationIndex } }
+}`;
+
+type Heads = {
+  indexHeads: {
+    drive: { scope: string; revision: number }[];
+    documents: { id: string; headOperationIndex: number }[];
+  };
+};
 type Row = { id: string; key: string | null; title: string };
 
 let tracker: Tracker;
@@ -145,6 +156,45 @@ describe("a member outside a restricted project", () => {
     });
     for (const ref of [hiddenKey, hiddenKey.toLowerCase(), hiddenId])
       expect((await resolve(bob, ref)).data?.resolveRef.kind).toBe("NOT_FOUND");
+  }, 60_000);
+
+  it("gets the heads of its documents only while it reads the project, and those of each drive apart", async () => {
+    const heads = (caller: TestIdentity, driveId: string) =>
+      tracker.call<Heads>(HEADS, { driveId }, caller);
+    const idsOf = (result: Awaited<ReturnType<typeof heads>>) =>
+      result.data?.indexHeads.documents.map((row) => row.id) ?? [];
+    const refused = async () => {
+      const result = await heads(bob, restricted.driveId);
+      expect(result.data?.indexHeads).toBeUndefined();
+      expect(result.errors[0]?.extensions?.code).toBe("NOT_FOUND");
+    };
+    await refused();
+
+    await grantRestricted(tracker, workspace, restricted, bob);
+    expect(idsOf(await heads(bob, restricted.driveId)).sort()).toEqual(
+      [restricted.projectId, hiddenId].sort(),
+    );
+    const own = await heads(bob, workspace.driveId);
+    expect(idsOf(own)).toContain(openId);
+    expect(idsOf(own)).toContain(workspace.workspaceId);
+    expect(idsOf(own)).not.toContain(hiddenId);
+    expect(idsOf(own)).not.toContain(restricted.projectId);
+
+    const { read } = tracker.switchboard.client;
+    const revisions = async (id: string) =>
+      (await read.get(id)).header.revision;
+    expect(
+      Object.fromEntries(
+        own.data!.indexHeads.drive.map((row) => [row.scope, row.revision]),
+      ),
+    ).toEqual(await revisions(workspace.driveId));
+    const issue = own.data!.indexHeads.documents.find(
+      (row) => row.id === openId,
+    )!;
+    expect(issue.headOperationIndex + 1).toBe((await revisions(openId)).global);
+
+    await revokeRestricted(tracker, restricted, bob);
+    await refused();
   }, 60_000);
 
   it("is refused the drive's sync until a permission row exists", async () => {
