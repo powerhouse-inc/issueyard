@@ -238,9 +238,8 @@ export const issueStrings = {
   "issue.comment.redactTitle": "Redact this comment?",
   "issue.comment.redactBody":
     "Its text is replaced by [redacted] and dropped from search. Earlier history keeps the original text until a privacy request removes it.",
-  "issue.comment.internal": "Internal",
-  "issue.comment.internalHint":
-    "If this issue is published later, only new comments post to GitHub.",
+  "issue.comment.keepOff": "Keep off GitHub",
+  "issue.comment.keptOff": "Not on GitHub",
   "issue.comment.menu": "Comment actions",
   "issue.reaction.add": "Add reaction",
   "issue.reaction.react": "React with {emoji}",

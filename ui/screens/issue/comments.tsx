@@ -24,10 +24,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../components/ui/popover.js";
+import { Kbd, KbdGroup } from "../../components/ui/kbd.js";
 import { Switch } from "../../components/ui/switch.js";
 import { at, newId } from "../../lib/dispatch.js";
 import { cn } from "../../lib/utils.js";
 import type { IssueState } from "../../lib/workspace.js";
+import { isMac } from "../../shell/shortcuts.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { Markdown, type MarkdownContext } from "./markdown.js";
 import { CommentField, useCommentFiles } from "./comment-files.js";
@@ -139,6 +141,8 @@ function CommentView(props: {
   const gone = comment.deletedAt != null;
   const name = authorName(scope, comment);
   const unposted = useUnposted(comment.id) && !comment.internal && !gone;
+  // Without an issue on GitHub every comment stays here: nothing to say.
+  const keptOff = comment.internal && scope.issue.state.global.github != null;
   const focused = useIssueFocus()?.commentId === comment.id;
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -152,7 +156,7 @@ function CommentView(props: {
       className={cn(
         "flex gap-2",
         focused && "rounded-md ring-2 ring-primary/40",
-        comment.internal && "-mx-2 rounded-md bg-muted px-2 py-1.5",
+        keptOff && "-mx-2 rounded-md bg-muted px-2 py-1.5",
       )}
     >
       {isAgent ? (
@@ -196,10 +200,10 @@ function CommentView(props: {
               {t("issue.comment.edited")}
             </span>
           )}
-          {comment.internal && (
+          {keptOff && (
             <span className="inline-flex items-center gap-1 rounded-sm bg-background px-1.5 py-0.5">
               <Lock aria-hidden className="size-2.5" />
-              {t("issue.comment.internal")}
+              {t("issue.comment.keptOff")}
             </span>
           )}
           {!gone && (mine || can.admin) && (
@@ -482,7 +486,7 @@ function Composer(props: {
 
 const draftKey = (issueId: string) => `issueyard:comment-draft:${issueId}`;
 
-/** The composer under the timeline: an unsent draft per issue, the Internal switch. */
+/** The composer under the timeline: an unsent draft per issue, and the Keep off GitHub switch. */
 export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
   const { scope, edit } = props;
   const issueId = scope.issue.header.id;
@@ -509,6 +513,10 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
   };
   const files = useCommentFiles({ issueId, value: body, onText: keep });
   if (!permissions(scope).comment) return null;
+  // Comments written before an issue is on GitHub never go there, so the
+  // choice only means something once it is, or is on its way.
+  const { github, publishRequest } = scope.issue.state.global;
+  const goesToGitHub = github != null || publishRequest != null;
   const canSend = body.trim() !== "" && !files.isBusy;
   const send = () => {
     if (!canSend) return;
@@ -533,24 +541,25 @@ export function CommentComposer(props: { scope: IssueScope; edit: Edit }) {
         }}
       />
       <div className="flex items-center gap-2">
-        <label
-          className="flex items-center gap-1.5 text-xs text-muted-foreground"
-          title={t("issue.comment.internalHint")}
-        >
-          <Switch
-            checked={internal}
-            onCheckedChange={setInternal}
-            aria-label={t("issue.comment.internal")}
-          />
-          <Lock aria-hidden className="size-3" />
-          {t("issue.comment.internal")}
-        </label>
-        <Button
-          size="sm"
-          className="ms-auto"
-          disabled={!canSend}
-          onClick={send}
-        >
+        {goesToGitHub && (
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Switch
+              checked={internal}
+              onCheckedChange={setInternal}
+              aria-label={t("issue.comment.keepOff")}
+            />
+            <Lock aria-hidden className="size-3" />
+            {t("issue.comment.keepOff")}
+          </label>
+        )}
+        <span className="flex-1" />
+        {canSend && (
+          <KbdGroup aria-hidden className="max-md:hidden">
+            <Kbd>{isMac() ? "⌘" : t("shortcuts.ctrl")}</Kbd>
+            <Kbd>↵</Kbd>
+          </KbdGroup>
+        )}
+        <Button size="sm" disabled={!canSend} onClick={send}>
           {t("issue.comment.send")}
         </Button>
       </div>
