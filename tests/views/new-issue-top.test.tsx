@@ -34,7 +34,12 @@ describe("a new issue in a long column", () => {
     await waitFor(() =>
       expect(screen.getAllByTestId("issue-row")).toHaveLength(50),
     );
-    const input = screen.getByLabelText(t("views.table.quickAdd"));
+    fireEvent.click(
+      screen.getByRole("button", { name: t("views.table.quickAdd") }),
+    );
+    const input = screen.getByRole("textbox", {
+      name: t("views.table.quickAdd"),
+    });
     fireEvent.change(input, { target: { value: "Brand new" } });
     fireEvent.submit(input.closest("form")!);
     await waitFor(() =>

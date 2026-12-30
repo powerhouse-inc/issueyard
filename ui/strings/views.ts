@@ -218,6 +218,7 @@ export const views = {
 
   "views.date.today": "Today",
   "views.date.tomorrow": "Tomorrow",
+  "views.date.yesterday": "Yesterday",
   "views.date.nextWeek": "Next week",
   "views.date.clear": "No due date",
   "views.date.todayPlus7": "In 7 days",
@@ -293,6 +294,18 @@ export const views = {
   "views.card.progress": "{done}/{total}",
   "views.card.comments": "{count, plural, one {# comment} other {# comments}}",
 
+  "views.cell.value": "{property}: {value}",
+  "views.cell.overdue": "{date}, overdue",
+  "views.cell.set.status": "Set status",
+  "views.cell.set.priority": "Set priority",
+  "views.cell.set.assignees": "Set assignee",
+  "views.cell.set.labels": "Set labels",
+  "views.cell.set.estimate": "Set estimate",
+  "views.cell.set.startDate": "Set start date",
+  "views.cell.set.dueDate": "Set due date",
+  "views.cell.set.cycle": "Set cycle",
+  "views.cell.set.initiative": "Set initiative",
+
   "views.board.hiddenColumns":
     "{count, plural, one {# hidden column} other {# hidden columns}}",
   "views.board.estimate": "{sum} pts",
@@ -313,6 +326,7 @@ export const views = {
   "views.menu.open": "Open",
   "views.menu.openPage": "Open full page",
   "views.menu.openTab": "Open in new tab",
+  "views.menu.select": "Select",
   "views.menu.status": "Status",
   "views.menu.priority": "Priority",
   "views.menu.assignees": "Assignees",

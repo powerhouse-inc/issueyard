@@ -41,12 +41,13 @@ All four layouts are v1 and work in both scopes; board and table ship in M2, tim
 
 ### Table
 
-- Virtualized rows of 40 px with a sticky header. The title column (status icon, key, title) is at least 220 px and takes the remaining width. Other columns follow `properties` in order and are resizable from 56 to 800 px (`columnWidths`).
+- Virtualized rows of 40 px with a sticky header. The title column (status icon, key, title) is at least 220 px and takes the remaining width; the key is as wide as the longest one loaded, so all titles start at the same place. Other columns follow `properties` in order and are resizable from 56 to 800 px (`columnWidths`).
 - Group section headers are sticky and show value, count and estimate sum, and collapse. `subGroup` adds sub-sections. `group: none` gives one flat list.
-- Cells edit inline: clicking a status, priority, assignee, label, estimate, date, cycle or initiative cell opens the same picker as the detail view.
-- Each section ends with a quick-add row: type a title and press Enter to create an issue with that section's group values plus the [filter prefill](05-issues.md#prefill), without opening the dialog.
+- Cells edit inline: clicking a status, priority, assignee, label, estimate, date, cycle or initiative cell opens the same picker as the detail view, on the current value. The whole cell is the target. On a row of a selection the change covers the selection. An empty cell stays blank until its row is hovered or it has focus; then a faint icon says what it sets. Guests see values only.
+- Each section ends with a quick-add row, "New issue". A click turns it into a field; Escape, or leaving it empty, turns it back. Type a title and press Enter to create an issue with that section's group values plus the [filter prefill](05-issues.md#prefill), without opening the dialog.
 - A column header menu offers "Sort ascending" and "Sort descending" only on columns that are an `ordering.field`: `key`, `title`, `status`, `priority`, `assignees` (sorts by `assignee`), `estimate`, `startDate`, `dueDate`, `created` and `updated`. They set `ordering` for the view (as an unsaved change on saved views). The other columns have no sort items.
 - With `subIssues.nested`, parents get an expand chevron and children render as indented rows. With `showRelations`, relations render as sub-rows.
+- Below 640 px there are no columns and no header. A row is 60 px high and has two lines: status icon and title; then the key and, when the view shows them, the priority icon, the due date, the first label with "+N", and the number of comments. The assignees stand at the end. The row opens the issue. Checkboxes appear once an issue is selected with **Select** in its menu (a long press).
 - A checkbox column supports selection for [bulk edit](#selection-and-bulk-edit).
 
 ### Timeline
