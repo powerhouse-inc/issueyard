@@ -45,6 +45,7 @@ export const notificationStrings = {
   "inbox.row.changes": "{count, plural, one {# change} other {# changes}}",
   "inbox.changes.new": "New",
   "inbox.row.archived": "Archived",
+  "inbox.row.snoozed": "Snoozed",
   "inbox.row.snoozedUntil": "Snoozed until {time}",
   "inbox.action.markRead": "Mark as read",
   "inbox.action.markUnread": "Mark as unread",
@@ -69,7 +70,7 @@ export const notificationStrings = {
     "The operator of the workspace server has to clear it.",
   "inbox.detail.gone": "This item is no longer available.",
   "inbox.prompt.text":
-    "Get desktop notifications for mentions and assignments?",
+    "Get notified on this device about mentions and assignments?",
   "inbox.prompt.turnOn": "Turn on",
   "inbox.prompt.notNow": "Not now",
   "settings.notifications.description":

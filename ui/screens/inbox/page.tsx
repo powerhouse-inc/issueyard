@@ -1,4 +1,12 @@
-import { Check, Clock, Ellipsis, ListFilter, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Ellipsis,
+  ListFilter,
+  Mail,
+  Trash2,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Failure } from "../../components/failure.js";
 import { PersonPicture } from "../../components/person-picture.js";
@@ -14,7 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
 import { explained } from "../../lib/errors.js";
-import { paths, useGo } from "../../lib/links.js";
+import { AppLink, paths, useGo } from "../../lib/links.js";
 import { useReconnect } from "../../lib/reconnect.js";
 import { cn } from "../../lib/utils.js";
 import { useWorkspace } from "../../lib/workspace-context.js";
@@ -59,6 +67,12 @@ function pageOf(item: InboxItem, slug: string): string | undefined {
   return undefined;
 }
 
+/** What an item is about, in words: the issue's title, else the repository. */
+const titleOf = (item: InboxItem) =>
+  (!item.issueKey && field(item.payload, "repository")) ||
+  item.issueTitle ||
+  "";
+
 const isTyping = (target: EventTarget | null) =>
   !!(target as HTMLElement | null)?.closest?.(
     "input, textarea, [contenteditable], [role=dialog]",
@@ -93,6 +107,8 @@ export function InboxPage(props: {
   const [offline, setOffline] = useState(false);
   const [snoozing, setSnoozing] = useState(false);
   const anchor = useRef<string | null>(null);
+  const listPane = useRef<HTMLElement>(null);
+  const newestLoad = useRef(0);
   const now = props.now ?? (() => new Date());
   const source = useMemo(
     () => ({
@@ -106,6 +122,9 @@ export function InboxPage(props: {
   const load = useCallback(
     async (after: string | null) => {
       if (!api) return;
+      // Deleting an item opens the next one, so two loads can run at once: the
+      // older answer mustn't bring back what the newer one no longer holds.
+      const turn = after ? newestLoad.current : ++newestLoad.current;
       try {
         const page = await api.inbox({
           workspaceId,
@@ -114,6 +133,7 @@ export function InboxPage(props: {
           after,
           grouped: true,
         });
+        if (turn !== newestLoad.current) return;
         setRows((held) => (after ? [...held, ...page.rows] : page.rows));
         setCursor({ after: page.endCursor, more: page.hasMore });
         setOffline(false);
@@ -121,9 +141,11 @@ export function InboxPage(props: {
         if (!after && isDefaultFilter(filter))
           void saveInbox(me, workspaceId, page, new Date());
       } catch (error) {
+        if (turn !== newestLoad.current) return;
         if ((error as { code?: string }).code !== "NETWORK")
           return setStatus(explained(error, t("inbox.error.text")));
         const cached = await loadInbox(me, workspaceId);
+        if (turn !== newestLoad.current) return;
         setRows(cached?.rows ?? []);
         setCursor({ after: null, more: false });
         setOffline(true);
@@ -224,10 +246,33 @@ export function InboxPage(props: {
     );
   const toggleRead = (group: InboxGroup) =>
     (unreadOf(group).length > 0 ? markRead : markUnread)(targets(group));
+  /** Marks the open row unread and leaves it. Its own reading may still be on the way. */
+  const leaveUnread = (group: InboxGroup) => {
+    setRead(
+      targets(group).map((x) => x.items[0].id),
+      false,
+    );
+    props.onSelect(undefined);
+  };
+  /** The row to open once `list` is gone: the one below the open row, else the one above. */
+  const nextAfter = (list: InboxGroup[]) => {
+    const at = groups.findIndex(holds);
+    const stays = (x: InboxGroup) => !list.some((gone) => gone.key === x.key);
+    return (
+      groups.slice(at + 1).find(stays) ?? groups.slice(0, at).findLast(stays)
+    );
+  };
   const remove = (list: InboxGroup[]) => {
     if (!writer) return;
     // An issue keeps its key, so it would come back picked.
     setPicked(new Set());
+    if (list.some(holds)) {
+      // On a phone the open item takes the list's place, so go back to it.
+      const listHidden =
+        !!listPane.current &&
+        getComputedStyle(listPane.current).display === "none";
+      props.onSelect(listHidden ? undefined : nextAfter(list)?.items[0].id);
+    }
     void act(() => writer.remove(workspaceId, list.flatMap(idsOf)));
   };
   const snooze = (list: InboxGroup[], until: Date | null) =>
@@ -278,7 +323,9 @@ export function InboxPage(props: {
       else if (event.key === "j" || event.key === "ArrowDown") move(at + 1);
       else if (event.key === "k" || event.key === "ArrowUp") move(at - 1);
       else if (selected && event.key === "u") toggleRead(selected);
-      else if (selected && event.key === "Backspace") remove(targets(selected));
+      // Each delete opens the next item, so a key held down would empty the list.
+      else if (selected && event.key === "Backspace" && !event.repeat)
+        remove(targets(selected));
       else if (selected && !offline && event.key === "h") {
         setSnoozing(true);
         event.preventDefault();
@@ -357,6 +404,7 @@ export function InboxPage(props: {
       <PromptBanner />
       <div className="@container/inbox flex min-h-0 flex-1">
         <section
+          ref={listPane}
           aria-label={t("inbox.title")}
           className={cn(
             "flex min-h-0 w-full flex-col border-e md:@2xl/inbox:w-80 md:@5xl/inbox:w-96",
@@ -365,7 +413,8 @@ export function InboxPage(props: {
         >
           <header className="flex items-center gap-2 border-b px-3 py-2">
             <h1 className="flex-1 text-sm font-semibold">
-              {t("inbox.title")}{" "}
+              {/* The app's header shows the name. */}
+              <span className="sr-only">{t("inbox.title")}</span>{" "}
               <span data-slot="inbox-unread" className="text-muted-foreground">
                 {t("inbox.toolbar.unread", { count: unread })}
               </span>
@@ -558,14 +607,33 @@ export function InboxPage(props: {
         >
           {selected && item ? (
             <div className="flex h-full flex-col">
-              <div className="flex shrink-0 items-center justify-between border-b px-3 py-1">
+              <div
+                data-slot="inbox-bar"
+                className="flex shrink-0 items-center gap-1 border-b px-3 py-1 max-md:px-1"
+              >
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="md:@2xl/inbox:invisible"
+                  size="icon-sm"
+                  className="max-md:size-10 md:@2xl/inbox:hidden"
+                  aria-label={t("inbox.back")}
+                  title={t("inbox.back")}
                   onClick={() => props.onSelect(undefined)}
                 >
-                  {t("inbox.back")}
+                  <ArrowLeft />
+                </Button>
+                <div className="flex min-w-0 flex-1">
+                  <Subject item={item} href={pageOf(item, data.slug)} />
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="max-md:size-10"
+                  aria-label={t("inbox.action.markUnread")}
+                  title={t("inbox.action.markUnread")}
+                  disabled={offline}
+                  onClick={() => leaveUnread(selected)}
+                >
+                  <Mail />
                 </Button>
                 <SnoozeMenu
                   now={now}
@@ -573,10 +641,30 @@ export function InboxPage(props: {
                   onOpenChange={setSnoozing}
                   onSnooze={(until) => void snooze(targets(selected), until)}
                 >
-                  <Button variant="ghost" size="sm" disabled={offline}>
-                    <Clock aria-hidden /> {t("inbox.action.snooze")}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="max-md:size-10"
+                    title={t("inbox.action.snooze")}
+                    disabled={offline}
+                  >
+                    <Clock aria-hidden />
+                    <span className="max-md:sr-only">
+                      {t("inbox.action.snooze")}
+                    </span>
                   </Button>
                 </SnoozeMenu>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="max-md:size-10"
+                  aria-label={t("inbox.action.delete")}
+                  title={t("inbox.action.delete")}
+                  disabled={offline}
+                  onClick={() => remove(targets(selected))}
+                >
+                  <Trash2 />
+                </Button>
               </div>
               <GroupDetail
                 key={selected.key}
@@ -603,6 +691,36 @@ export function InboxPage(props: {
         </section>
       </div>
     </div>
+  );
+}
+
+/** Which issue is open, by number and title, or which repository; it leads to its page. */
+function Subject(props: { item: InboxItem; href: string | undefined }) {
+  const { item, href } = props;
+  const title = titleOf(item);
+  const words = (
+    <>
+      {item.issueKey && (
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+          {item.issueKey}
+        </span>
+      )}
+      <span className="truncate text-sm font-medium">{title}</span>
+    </>
+  );
+  const className = "flex min-h-8 min-w-0 items-center gap-2 px-1";
+  if (!href) return <p className={className}>{words}</p>;
+  return (
+    <AppLink
+      href={href}
+      title={title}
+      className={cn(
+        className,
+        "rounded-sm hover:underline pointer-coarse:min-h-10",
+      )}
+    >
+      {words}
+    </AppLink>
   );
 }
 
@@ -635,9 +753,11 @@ function Row(props: {
       aria-selected={props.selected}
       onClick={props.onClick}
       className={cn(
-        "group flex cursor-pointer items-start gap-2 border-b px-3 py-2 text-sm",
-        props.selected && "bg-accent",
-        props.picked && "bg-accent/60",
+        // The actions over the row's end need the same colour, and an opaque one.
+        "group relative flex cursor-pointer items-start gap-2 border-b bg-(--row) px-3 py-2 text-sm [--row:var(--background)]",
+        props.selected && "[--row:var(--accent)]",
+        props.picked &&
+          "[--row:color-mix(in_oklab,var(--accent)_60%,var(--background))]",
         !unread && "text-muted-foreground",
       )}
     >
@@ -658,51 +778,51 @@ function Row(props: {
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          {item.issueKey
-            ? `${item.issueKey} ${item.issueTitle ?? ""}`
-            : field(item.payload, "repository") || item.issueTitle || ""}
+        <div className="flex items-center gap-2">
+          <p className="truncate font-medium">
+            {item.issueKey && `${item.issueKey} `}
+            {titleOf(item)}
+          </p>
           {item.issueArchived && (
-            <span className="ms-2 text-xs text-muted-foreground">
+            <span className="shrink-0 text-xs text-muted-foreground">
               {t("inbox.row.archived")}
             </span>
           )}
-        </p>
-        <p className="truncate text-muted-foreground">
-          {lineOf(item, props.source)}
-        </p>
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          {props.project && (
-            <span className="rounded bg-muted px-1">{props.project}</span>
-          )}
-          {wakes ? (
-            <span>
-              <Clock aria-hidden className="inline size-3" />{" "}
-              {t("inbox.row.snoozedUntil", {
-                time: formatRelative(wakes, props.now),
-              })}
+          {props.project && !item.issueKey && (
+            <span className="shrink-0 rounded bg-muted px-1 text-xs text-muted-foreground">
+              {props.project}
             </span>
-          ) : (
-            <span>{formatRelative(new Date(item.createdAt), props.now)}</span>
           )}
+          <Time at={new Date(item.createdAt)} wakes={wakes} now={props.now} />
+        </div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <p className="min-w-0 flex-1 truncate">
+            {lineOf(item, props.source)}
+          </p>
           {group.items.length > 1 && (
-            <span data-slot="inbox-row-changes" className="tabular-nums">
+            <span
+              data-slot="inbox-row-changes"
+              className="shrink-0 text-xs tabular-nums"
+            >
               {unread
                 ? t("inbox.row.new", { count: fresh })
                 : t("inbox.row.changes", { count: group.items.length })}
             </span>
           )}
-        </p>
+          {unread && (
+            <span
+              role="img"
+              aria-label={t("inbox.row.unread")}
+              className="size-2 shrink-0 rounded-full bg-primary"
+            />
+          )}
+        </div>
       </div>
-      {unread && (
-        <span
-          role="img"
-          aria-label={t("inbox.row.unread")}
-          className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-        />
-      )}
+      {/* Transparent, not hidden, until hover or focus, so that Tab gets here.
+          Without hover the bar above the opened item has these actions. */}
       <div
-        className="hidden shrink-0 gap-0.5 group-hover:flex"
+        data-slot="inbox-row-actions"
+        className="pointer-events-none absolute inset-y-0 end-0 flex items-center gap-0.5 bg-[linear-gradient(to_right,transparent,var(--row)_2rem)] ps-8 pe-2 opacity-0 group-hover:pointer-events-auto! group-hover:opacity-100! has-focus-visible:pointer-events-auto! has-focus-visible:opacity-100! has-data-[state=open]:pointer-events-auto! has-data-[state=open]:opacity-100! [@media(hover:none)]:hidden!"
         onClick={(e) => e.stopPropagation()}
       >
         <Button
@@ -711,16 +831,20 @@ function Row(props: {
           aria-label={
             unread ? t("inbox.action.markRead") : t("inbox.action.markUnread")
           }
+          title={
+            unread ? t("inbox.action.markRead") : t("inbox.action.markUnread")
+          }
           disabled={props.readOnly}
           onClick={props.onRead}
         >
-          <Check />
+          {unread ? <Check /> : <Mail />}
         </Button>
         <SnoozeMenu now={props.clock} onSnooze={props.onSnooze}>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={t("inbox.action.snooze")}
+            title={t("inbox.action.snooze")}
             disabled={props.readOnly}
           >
             <Clock />
@@ -740,6 +864,7 @@ function Row(props: {
           variant="ghost"
           size="icon-sm"
           aria-label={t("inbox.action.delete")}
+          title={t("inbox.action.delete")}
           disabled={props.readOnly}
           onClick={props.onDelete}
         >
@@ -747,5 +872,28 @@ function Row(props: {
         </Button>
       </div>
     </div>
+  );
+}
+
+/** When it happened, or, for a snoozed row, a clock and when it comes back. */
+function Time(props: { at: Date; wakes: Date | null; now: Date }) {
+  const { wakes } = props;
+  const at = wakes ?? props.at;
+  const full = formatDateTime(at);
+  return (
+    <time
+      dateTime={at.toISOString()}
+      title={wakes ? t("inbox.row.snoozedUntil", { time: full }) : full}
+      className="ms-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
+    >
+      {wakes && (
+        <Clock
+          role="img"
+          aria-label={t("inbox.row.snoozed")}
+          className="size-3"
+        />
+      )}
+      {formatRelative(at, props.now)}
+    </time>
   );
 }

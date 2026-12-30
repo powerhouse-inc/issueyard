@@ -36,14 +36,14 @@ const RAW = "connect ECONNREFUSED 127.0.0.1:5432";
 beforeEach(() => resetCounts());
 afterEach(cleanup);
 
-function data(): WorkspaceData {
+function data(projects = [project({ key: "IY" })]): WorkspaceData {
   return {
     driveId: "drive",
     slug: "acme",
     workspace: workspace({
       members: [{ address: BOB, handle: "bob", displayName: "Bob" }],
     }),
-    projects: [project({ key: "IY" })],
+    projects,
     issues: [],
     plans: [],
     me: ALICE,
@@ -57,10 +57,11 @@ function page(
   api: FakeInboxApi,
   selected: string | undefined,
   onSelect = vi.fn(),
+  held = data(),
 ) {
   return renderInRouter(
     <InboxApiProvider api={api}>
-      <WorkspaceProvider data={data()}>
+      <WorkspaceProvider data={held}>
         <InboxPage selected={selected} onSelect={onSelect} />
       </WorkspaceProvider>
     </InboxApiProvider>,
@@ -253,10 +254,20 @@ const changes = () =>
   }));
 
 /** The page with its own `?item=`, as the route holds it. */
-function Selecting() {
-  const [selected, select] = useState<string>();
+function Selecting(props: { first?: string }) {
+  const [selected, select] = useState(props.first);
   return <InboxPage selected={selected} onSelect={select} />;
 }
+
+const selecting = (api: FakeInboxApi, first?: string) =>
+  renderInRouter(
+    <InboxApiProvider api={api}>
+      <WorkspaceProvider data={data()}>
+        <Selecting first={first} />
+      </WorkspaceProvider>
+    </InboxApiProvider>,
+    "/acme/inbox",
+  );
 
 describe("one row per issue", () => {
   // AC 11-32
@@ -402,14 +413,7 @@ describe("one row per issue", () => {
   // AC 11-32
   it("keeps an issue open, with its new changes marked, when Show read is off", async () => {
     const api = busy();
-    renderInRouter(
-      <InboxApiProvider api={api}>
-        <WorkspaceProvider data={data()}>
-          <Selecting />
-        </WorkspaceProvider>
-      </InboxApiProvider>,
-      "/acme/inbox",
-    );
+    selecting(api);
     await screen.findByText(/note 7/);
     fireEvent.keyDown(screen.getByRole("button", { name: t("inbox.filter") }), {
       key: "Enter",
@@ -431,5 +435,131 @@ describe("one row per issue", () => {
     page(busy(), "other");
     await waitFor(() => expect(rowOf("other")).toBeTruthy());
     expect(changes()).toEqual([]);
+  });
+});
+
+describe("a row", () => {
+  it("names the project only where no issue number says it", async () => {
+    const api = new FakeInboxApi([
+      item({ id: "a" }),
+      item({
+        id: "sync",
+        type: "SYNC_ERROR",
+        issueId: null,
+        issueKey: null,
+        issueTitle: null,
+        projectKey: "WEB",
+        payload: { repository: "acme/api", repositoryId: "r1" },
+      }),
+    ]);
+    const two = data([project({ key: "IY" }), project({ key: "WEB" })]);
+    page(api, undefined, vi.fn(), two);
+    await screen.findByText("acme/api");
+    expect(within(rowOf("sync")).getByText("WEB")).toBeTruthy();
+    expect(within(rowOf("a")).queryByText("IY")).toBeNull();
+  });
+
+  it("shows when a snoozed issue comes back, in place of its time", async () => {
+    const until = new Date(Date.now() + 49 * 3600 * 1000).toISOString();
+    const api = new FakeInboxApi([item({ id: "a", snoozedUntil: until })]);
+    page(api, undefined);
+    await screen.findByText(/Fix login redirect/);
+    const time = rowOf("a").querySelector("time")!;
+    expect(time.dateTime).toBe(until);
+    expect(
+      within(time).getByRole("img", { name: t("inbox.row.snoozed") }),
+    ).toBeTruthy();
+  });
+});
+
+describe("the bar above an opened item", () => {
+  const three = () =>
+    new FakeInboxApi(
+      ["a", "b", "c"].map((id, at) =>
+        item({ id, issueId: `t-${id}`, issueKey: `IY-${at + 1}` }),
+      ),
+    );
+  const bar = async () =>
+    within(
+      await waitFor(() =>
+        document.querySelector<HTMLElement>("[data-slot=inbox-bar]")!,
+      ),
+    );
+  const press = async (name: "markUnread" | "delete") =>
+    fireEvent.click(
+      (await bar()).getByRole("button", { name: t(`inbox.action.${name}`) }),
+    );
+  const opened = () =>
+    document
+      .querySelector('[role=listitem][aria-selected="true"]')
+      ?.getAttribute("data-item");
+
+  it("says which issue is open and leads to its page", async () => {
+    page(three(), "b");
+    const link = await waitFor(async () => (await bar()).getByRole("link"));
+    expect(link.textContent).toBe("IY-2Fix login redirect");
+    expect(link.getAttribute("href")).toBe("/acme/issue/IY-2");
+  });
+
+  it("marks the item unread and closes it, so that it stays unread", async () => {
+    const api = three();
+    selecting(api, "b");
+    await waitFor(() => expect(api.calls).toContain("setRead:b:true"));
+    await press("markUnread");
+    await waitFor(() => expect(rowOf("b").dataset.unread).toBe("true"));
+    expect(screen.getByText(t("inbox.select.empty"))).toBeTruthy();
+    expect(api.calls.filter((c) => c === "setRead:b:true")).toHaveLength(1);
+  });
+
+  it("opens the next item after a delete, and the one before at the end", async () => {
+    const api = three();
+    selecting(api, "b");
+    await waitFor(() => expect(opened()).toBe("b"));
+    await press("delete");
+    await waitFor(() => expect(rowOf("b")).toBeNull());
+    expect(opened()).toBe("c");
+    await press("delete");
+    await waitFor(() => expect(rowOf("c")).toBeNull());
+    expect(opened()).toBe("a");
+  });
+
+  it("goes back to the list after a delete where the item covers it", async () => {
+    const narrow = document.createElement("style");
+    narrow.textContent = ".max-md\\:hidden { display: none }";
+    document.head.append(narrow);
+    try {
+      const api = three();
+      selecting(api, "b");
+      await waitFor(() => expect(opened()).toBe("b"));
+      await press("delete");
+      await waitFor(() => expect(rowOf("b")).toBeNull());
+      expect(opened()).toBeUndefined();
+      expect(api.calls).not.toContain("setRead:c:true");
+    } finally {
+      narrow.remove();
+    }
+  });
+
+  it("keeps a deleted item away when an older answer arrives last", async () => {
+    const api = three();
+    selecting(api, "a");
+    await waitFor(() => expect(api.calls).toContain("setRead:a:true"));
+    await waitFor(() => expect(rowOf("a").dataset.unread).toBeUndefined());
+    const old = await api.inbox({});
+    let answer = () => {};
+    vi.spyOn(api, "inbox").mockImplementationOnce(
+      () => new Promise((resolve) => (answer = () => resolve(old))),
+    );
+    const counted = api.calls.find((c) => c.startsWith("count:"))!;
+    act(() =>
+      recordCount(counted.slice("count:".length), {
+        unread: 3,
+        newestCreatedAt: "2026-12-01T10:00:00Z",
+      }),
+    );
+    await press("delete");
+    await waitFor(() => expect(rowOf("a")).toBeNull());
+    await act(async () => answer());
+    expect(rowOf("a")).toBeNull();
   });
 });

@@ -33,6 +33,7 @@ import {
   AllIssuesCrumbs,
   CyclesCrumbs,
   DashboardsCrumbs,
+  InboxCrumbs,
   InitiativesCrumbs,
   MyIssuesCrumbs,
   ProjectViewCrumbs,
@@ -118,7 +119,8 @@ const ROUTES: [string, BreadcrumbSource | undefined][] = [
   ["$workspace/$projectKey/dashboards/overview", DashboardsCrumbs],
   ["$workspace/$projectKey/cycles", CyclesCrumbs],
   ["$workspace/$projectKey/cycles/$cycleId", CyclesCrumbs],
-  ["$workspace/inbox", undefined],
+  ["$workspace/inbox", InboxCrumbs],
+  ["$workspace/unnamed", undefined],
 ];
 
 /** Replaces the workspace the shell holds, as a document update does. */
@@ -201,6 +203,9 @@ describe("the header breadcrumb", () => {
   it("names the workspace-level views", async () => {
     renderAt("/acme/my");
     expect(await readTrail()).toEqual(["My issues"]);
+    cleanup();
+    renderAt("/acme/inbox");
+    expect(await readTrail()).toEqual(["Inbox"]);
     cleanup();
     renderAt("/acme/all");
     expect(await readTrail()).toEqual(["All issues"]);
@@ -304,7 +309,7 @@ describe("the header breadcrumb", () => {
   });
 
   it("shows nothing on a screen that names no segments", async () => {
-    renderAt("/acme/inbox");
+    renderAt("/acme/unnamed");
     await act(() => Promise.resolve());
     expect(
       screen.queryByRole("navigation", { name: t("breadcrumb.label") }),

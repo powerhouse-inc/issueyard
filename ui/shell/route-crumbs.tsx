@@ -135,6 +135,23 @@ export const MyIssuesCrumbs: BreadcrumbSource = () => {
   );
 };
 
+/** `Inbox`. */
+export const InboxCrumbs: BreadcrumbSource = () => {
+  const data = useOptionalWorkspace();
+  if (!data) return null;
+  return (
+    <Crumbs
+      segments={[
+        {
+          id: "inbox",
+          text: t("screen.inbox"),
+          href: `${paths.workspace(data.slug)}/inbox`,
+        },
+      ]}
+    />
+  );
+};
+
 type Named = {
   page: MessageKey;
   path: string;
