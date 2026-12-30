@@ -442,7 +442,7 @@ Rules that keep shortcuts clear of the browser's:
 | Timeline with no dated issues | "Add start or due dates to see issues here", with the undated rows below |
 | Calendar month empty | The empty grid; the Unscheduled panel still lists issues |
 | Index building | "Indexing 1,240 of 5,000 issues…" with progress from `indexStatus`; the views appear when done |
-| Index unreachable (browser-only Connect, offline; a device with a local replica has its own index) | "Lists need a connection to *host*. Open issues still work offline." with the issues opened recently, read from the local reactor |
+| Index unreachable (browser-only Connect, offline; a device with a local replica has its own index) | What is open stays on the screen, and a change that can't be sent is taken back and said. Nothing new opens until the connection is back ([02](02-architecture.md#read-path)) |
 | Query error | Inline error with Retry; the sidebar and open panel keep working |
 
 ## Performance budgets
@@ -500,7 +500,7 @@ Each criterion starts with the milestone that delivers it ([build order](README.
 22. [M8] For a restricted project the viewer isn't in: All issues lists none of its issues, the palette finds none, and `?issue=` with one of its keys shows "Issue not found".
 23. [M5] Timeline: dragging a bar shifts both dates by whole days with one `SET_DATES`; dragging an end changes only that date.
 24. [M5] Calendar: moving an issue with start and due dates by due date keeps its duration; dropping it on Unscheduled clears only `dateField`.
-25. [M8] On a browser-only Connect offline, views show the connection message and recent issues, and those issues still open; on a desktop with a local replica, lists keep working from the replica's index.
+25. [M8] On a browser-only Connect offline, what is open stays and nothing typed is lost; on a desktop with a local replica, lists keep working from the replica's index.
 26. [M10] The `perf` job of [16](16-testing-and-verification.md#ci-jobs) passes every budget marked CI in the table on the reference machine.
 27. [M3] "Assigned to me" includes issues assigned to the viewer's mapped GitHub login; dragging three cards to Done asks once when any is GitHub-linked; `acme/api#12` or a GitHub issue URL in the palette shows the linked issue first.
 28. [M8][manual] Against a hosted Switchboard, a drop reaches other open views within 3 s and another member's change appears within 5 s.
