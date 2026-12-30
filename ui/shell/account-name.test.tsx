@@ -166,9 +166,9 @@ describe("the account row and menu", () => {
 
 describe("a name saved on the home before the account document syncs", () => {
   const original = reactor.subscribe;
-  let changed: () => void = () => undefined;
+  let changed: (event: { documents: [] }) => void = () => undefined;
   beforeEach(() => {
-    reactor.subscribe = ((_: unknown, listener: () => void) => {
+    reactor.subscribe = ((_: unknown, listener: typeof changed) => {
       changed = listener;
       return () => undefined;
     }) as typeof reactor.subscribe;
@@ -180,7 +180,7 @@ describe("a name saved on the home before the account document syncs", () => {
   async function syncLocal(displayName: string | null) {
     holdAccount(displayName);
     await act(async () => {
-      changed();
+      changed({ documents: [] });
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
   }
