@@ -165,12 +165,14 @@ describe("the box on an issue", () => {
   });
 
   it("keeps the place to let files go in sight when it is scrolled away itself", async () => {
-    let see: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
+    type Listener = (entries: { isIntersecting: boolean }[]) => void;
+    // The page watches its title as well as this box.
+    const listeners: Listener[] = [];
     vi.stubGlobal(
       "IntersectionObserver",
       class {
-        constructor(listener: typeof see) {
-          see = listener;
+        constructor(listener: Listener) {
+          listeners.push(listener);
         }
         observe() {}
         unobserve() {}
@@ -178,7 +180,7 @@ describe("the box on an issue", () => {
       },
     );
     const { up } = await open();
-    act(() => see([{ isIntersecting: false }]));
+    act(() => listeners.forEach((see) => see([{ isIntersecting: false }])));
     fireEvent.dragOver(document.body, {
       dataTransfer: filesOf(picture("a.png")),
     });
