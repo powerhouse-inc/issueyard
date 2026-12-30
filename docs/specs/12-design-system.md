@@ -227,10 +227,10 @@ Variants: `default` (primary), `destructive`, `outline`, `secondary`, `ghost`, `
 |---|---|
 | Sidebar | 16rem expanded; 3rem icon rail; 18rem as a sheet below 768 px |
 | Header | 48 px (`h-12`), `px-4`, hairline under it |
-| View row (tabs, Filter, Display) | `py-1.5 px-3`, controls `h-8`, hairline under it |
+| View row (tabs, Filter, Display) | `py-1.5 px-3`, controls `h-8`, hairline under it; two lines below 768 px |
 | Issue side panel | 720 px, at most 92vw; `px-8 pb-5` |
 | Full-page issue | Main column at most 48rem (`max-w-3xl`), `px-8 py-6` (`px-12` from 1280 px); properties sidebar 340 px (resizable 260–560) from 1280 px |
-| Board | `p-4`, 12 px between columns; column 348 px wide, `p-2`, `rounded-md`; collapsed column 40 px; card `p-3`, `rounded-md`, 8 px between cards |
+| Board | `p-4`, 12 px between columns; column 348 px wide (below 640 px the screen less 48 px), `p-2`, `rounded-md`; collapsed column 40 px; card `p-3`, `rounded-md`, 8 px between cards |
 | Table | Row 40 px; title column `minmax(220px, 1fr)`; group header 32 px |
 | Timeline | Label column 256 px (160–640); issue row 36 px, group 32 px, sub-group 28 px, add row 28 px; day width 32 / 12 / 5 px at week / month / quarter zoom |
 | Calendar | 7 × 6 month grid; Unscheduled panel 256 px at the start edge |
@@ -409,6 +409,7 @@ All issue views share the view row (tabs left: "All" plus saved views and `+`; F
 **Board.** Columns on `kanban-column`, `rounded-md`, `p-2`, scrolling horizontally on the page background.
 
 - Column header (`mb-2 ps-1`): status icon, status name (`text-sm font-medium`), count (`text-xs muted tabular-nums`). On hover or focus: `+` (new issue in this status) and a `⋯` menu with Collapse, Hide and Select all ([06](06-views-and-navigation.md#board)). A collapsed column is 40 px with its name in vertical text. Later ([06](06-views-and-navigation.md#later)): a pinned column is sticky at the start, on `kanban-column-raised` with `elevation-pinned-column`.
+- Row of columns, below 640 px only ([06](06-views-and-navigation.md#board)): above the board, `py-1.5 px-3`, hairline under it, no scroll bar. Buttons `h-8` (40 px on touch), `text-sm`, muted, with the status icon and the count in `text-xs`; the column in view has `aria-current`, an `accent` fill with an `input` hairline, and `font-medium`.
 - Card anatomy (`kanban-card`, `p-3`, `rounded-md`, no border, soft shadow in the drive app, hover changes the background in 120 ms):
 
 ```text
@@ -702,7 +703,7 @@ Each criterion starts with the milestone that delivers it ([build order](README.
 
 - The six extra palettes (GitHub, Nord, Catppuccin, One, Tomorrow, Nightfox) and a custom palette built from accent, background and contrast.
 - Right-to-left layout and localization.
-- Mobile layout (bottom navigation, one-column board, touch drag).
+- Mobile layout (bottom navigation, touch drag).
 - WIP-limit column tints (`kanban-column-wip-destructive`, `kanban-column-wip-warning`), with WIP limits.
 - Pinned board columns ([06](06-views-and-navigation.md#later)); their tokens are defined now.
 - Moving a workspace back to a desktop or between two hosted Switchboards, and workspace export and import. Moving from a desktop to a cloud home is v1 (§5.9).

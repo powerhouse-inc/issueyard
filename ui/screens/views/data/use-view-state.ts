@@ -121,10 +121,15 @@ export function useViewState(
     ready: loadedFor === overlayId,
     effective,
     overlay,
+    /**
+     * Whether the view says it was changed: a saved view for every change, a
+     * fixed tab, which keeps them in this browser, not for its layout alone.
+     */
+    edited: saved ? effective.dirty : !!(overlay?.filters || overlay?.display),
     change,
     discard,
     save,
     /** Someone else saved this view while the overlay was open. */
-    remoteChange: changedUnderOverlay(base, overlay),
+    remoteChange: !!saved && changedUnderOverlay(base, overlay),
   };
 }

@@ -103,7 +103,8 @@ type TabDrag = {
 
 function Tab(props: {
   active: boolean;
-  dirty: boolean;
+  /** What the dot after the name says; no dot without it. */
+  dot: string | false;
   onSelect: () => void;
   children: ReactNode;
   menu?: ReactNode;
@@ -129,10 +130,10 @@ function Tab(props: {
         className="flex h-8 items-center gap-1.5 rounded-md px-2.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {props.children}
-        {props.dirty && (
+        {props.dot && (
           <span
             data-testid="unsaved-dot"
-            aria-label={t("views.tabs.unsaved")}
+            aria-label={props.dot}
             className="size-1.5 rounded-full bg-current"
           />
         )}
@@ -192,13 +193,15 @@ export function ViewTabs(props: {
     <div
       role="tablist"
       aria-label={t("views.tabs.label")}
-      className="flex min-w-0 items-center gap-1 overflow-x-auto"
+      className="flex min-w-0 items-center gap-1 overflow-x-auto max-md:w-full!"
     >
       {props.fixed.map((tab) => (
         <Tab
           key={tab.id}
           active={props.activeFixed === tab.id}
-          dirty={props.activeFixed === tab.id && props.dirty}
+          dot={
+            props.activeFixed === tab.id && props.dirty && t("views.edit.local")
+          }
           onSelect={tab.onSelect}
         >
           {tab.label}
@@ -211,7 +214,11 @@ export function ViewTabs(props: {
           <Tab
             key={view.id}
             active={props.activeView === view.id}
-            dirty={props.activeView === view.id && props.dirty}
+            dot={
+              props.activeView === view.id &&
+              props.dirty &&
+              t("views.tabs.unsaved")
+            }
             onSelect={() => actions.onSelect(view)}
             drag={dragFor(view)}
             dropTarget={over === view.id}

@@ -46,6 +46,7 @@ import {
   type FilterSet,
 } from "./model/filters.js";
 import { OPERATORS } from "../../../packages/filters/src/schema.js";
+import { useIsNarrow } from "./hooks.js";
 import { useView } from "./view-context.js";
 
 type Props = { filters: FilterSet; onChange: (filters: FilterSet) => void };
@@ -55,6 +56,8 @@ export function FilterMenu(
   props: Props & { open: boolean; onOpenChange: (open: boolean) => void },
 ) {
   const view = useView();
+  const iconOnly = useIsNarrow(768);
+  const label = t("views.toolbar.filter");
   const [field, setField] = useState<FilterField | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const close = () => {
@@ -74,9 +77,15 @@ export function FilterMenu(
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" aria-keyshortcuts="F">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={label}
+          title={iconOnly ? label : undefined}
+          aria-keyshortcuts="F"
+        >
           <ListFilter />
-          {t("views.toolbar.filter")}
+          {!iconOnly && label}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-0">
