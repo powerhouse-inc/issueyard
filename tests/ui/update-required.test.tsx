@@ -319,7 +319,15 @@ describe("Update required through the screens", () => {
     index.rows = [row({ title: "Existing" })];
     renderOutdatedView(index);
     await screen.findByText(t("update.required"));
-    const input = await screen.findByLabelText(t("views.table.quickAdd"));
+    const table = await screen.findByTestId("issue-table");
+    fireEvent.click(
+      await within(table).findByRole("button", {
+        name: t("views.table.quickAdd"),
+      }),
+    );
+    const input = within(table).getByRole("textbox", {
+      name: t("views.table.quickAdd"),
+    });
     fireEvent.change(input, { target: { value: "Brand new" } });
     fireEvent.submit(input.closest("form")!);
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());

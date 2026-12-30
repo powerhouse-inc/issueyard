@@ -13,7 +13,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PriorityIcon, StatusIcon } from "./marks.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
-import { formatDate, formatRelative, t } from "../../strings/index.js";
+import {
+  formatLongDate,
+  formatNearDate,
+  formatRelative,
+  t,
+} from "../../strings/index.js";
+import { resolveDay } from "./model/filters.js";
 import {
   memberName,
   projectById,
@@ -106,7 +112,7 @@ export function PriorityMark(props: { row: IssueRow }) {
   );
 }
 
-function rowLabels(row: IssueRow, data: ViewsWorkspace) {
+export function rowLabels(row: IssueRow, data: ViewsWorkspace) {
   const project = projectById(data, row.projectId);
   return row.labelIds.flatMap((id) => {
     const label = project?.labels.find((l) => l.id === id);
@@ -114,7 +120,7 @@ function rowLabels(row: IssueRow, data: ViewsWorkspace) {
   });
 }
 
-function LabelPill(props: {
+export function LabelPill(props: {
   label: { name: string; color: string };
   className?: string;
 }) {
@@ -258,16 +264,43 @@ export function MemberAvatar(props: {
   );
 }
 
-export function Avatars(props: { row: IssueRow; data: ViewsWorkspace }) {
+/** The people on an issue, as the rows name them. */
+export function assigneeNames(row: IssueRow, data: ViewsWorkspace): string[] {
+  return row.assignees.map(({ address, githubLogin }) =>
+    address
+      ? memberName(
+          data.members.find((m) => m.address === address.toLowerCase()),
+          address,
+        )
+      : (githubLogin ?? ""),
+  );
+}
+
+export function Avatars(props: {
+  row: IssueRow;
+  data: ViewsWorkspace;
+  /** Shows this many people, then "+N" naming the rest on hover. */
+  max?: number;
+}) {
   const people = props.row.assignees.map(
     (a) => a.address ?? `gh:${a.githubLogin}`,
   );
   if (people.length === 0) return null;
+  const shown = people.slice(0, props.max);
+  const rest = assigneeNames(props.row, props.data).slice(shown.length);
   return (
-    <span className="flex -space-x-1.5">
-      {people.map((address) => (
+    <span className="flex items-center -space-x-1.5">
+      {shown.map((address) => (
         <MemberAvatar key={address} address={address} data={props.data} />
       ))}
+      {rest.length > 0 && (
+        <span
+          title={rest.join(", ")}
+          className="ps-2 text-xs text-muted-foreground tabular-nums"
+        >
+          +{rest.length}
+        </span>
+      )}
     </span>
   );
 }
@@ -279,24 +312,46 @@ function daysSince(iso: string, now: Date) {
   );
 }
 
+/** "Today", "Tomorrow", "Yesterday", else the day and month, with the year when it is far away. */
+export function dayInWords(date: string, today: string): string {
+  if (date === today) return t("views.date.today");
+  if (date === resolveDay("today+1", today)) return t("views.date.tomorrow");
+  if (date === resolveDay("today-1", today)) return t("views.date.yesterday");
+  return formatNearDate(date, today);
+}
+
+const isOverdue = (date: string, today: string, icon?: "start" | "due") =>
+  icon !== "start" && date < today;
+
+/** The whole date, and that it has passed: what a pill's color and short words leave out. */
+export function fullDay(date: string, today: string, icon?: "start" | "due") {
+  const day = formatLongDate(date);
+  return isOverdue(date, today, icon)
+    ? t("views.cell.overdue", { date: day })
+    : day;
+}
+
 export function DuePill(props: {
   date: string;
   today: string;
   icon?: "start" | "due";
 }) {
-  const overdue = props.icon !== "start" && props.date < props.today;
+  const overdue = isOverdue(props.date, props.today, props.icon);
   const Icon = props.icon === "start" ? Calendar : CalendarClock;
   return (
     <Pill
       className={overdue ? "bg-overdue text-destructive-text" : undefined}
-      title={
-        props.icon === "start"
-          ? t("views.property.startDate")
-          : t("views.property.dueDate")
-      }
+      title={t("views.cell.value", {
+        property: t(
+          props.icon === "start"
+            ? "views.property.startDate"
+            : "views.property.dueDate",
+        ),
+        value: fullDay(props.date, props.today, props.icon),
+      })}
     >
       <Icon />
-      {formatDate(props.date)}
+      {dayInWords(props.date, props.today)}
     </Pill>
   );
 }

@@ -26,6 +26,7 @@ import { PRIORITIES, statusesInScope } from "./model/groups.js";
 import { canWrite, memberName, projectById } from "./model/workspace.js";
 import { copyText, copyToClipboard, type CopyKind } from "./actions/copy.js";
 import { isGitHubLinked } from "./actions/move-plan.js";
+import { useIsNarrow } from "./hooks.js";
 import { useView } from "./view-context.js";
 import { resolveDay } from "./model/filters.js";
 import { viewerClock } from "./model/query.js";
@@ -77,6 +78,8 @@ export function IssueMenuItems(props: {
         .filter((r): r is IssueRow => !!r)
     : [props.row];
   const single = !selected;
+  // A phone's rows show no checkbox until the first one is selected here.
+  const phone = useIsNarrow(640) && !view.selection.ids.has(props.row.id);
   const writer = canWrite(data.role);
   const workspaceScope = view.scope.kind === "workspace";
   const change = (c: BulkChange) => void view.bulk(rows, c);
@@ -113,6 +116,11 @@ export function IssueMenuItems(props: {
           <Item onSelect={() => view.openIssue(props.row, "tab")}>
             {t("views.menu.openTab")}
           </Item>
+          {phone && (
+            <Item onSelect={() => view.selection.toggle(props.row.id)}>
+              {t("views.menu.select")}
+            </Item>
+          )}
           <Separator />
         </>
       )}

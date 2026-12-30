@@ -36,6 +36,17 @@ export function formatDate(
   );
 }
 
+/** "Dec 4", or "Dec 4, 2027" when the day is more than half a year from `today`. */
+export function formatNearDate(
+  value: DateInput,
+  today: DateInput,
+  locale?: string,
+): string {
+  const date = toDate(value);
+  const days = Math.abs(date.getTime() - toDate(today).getTime()) / 86_400_000;
+  return dayFormat(days > 183, locale).format(date);
+}
+
 /** "Dec 4, 2026, 4:12 PM". */
 export function formatDateTime(value: Date | string, locale?: string): string {
   return new Intl.DateTimeFormat(locale ?? LOCALE, {

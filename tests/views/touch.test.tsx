@@ -17,8 +17,11 @@ afterEach(() => {
 });
 
 it("wraps the toolbar and exposes board and table controls without hover", async () => {
-  vi.spyOn(window, "matchMedia").mockReturnValue(
-    window.matchMedia("(min-width: 0px)"),
+  // A small tablet: touch and a narrow bar, but not a phone's own rows.
+  const yes = window.matchMedia("(min-width: 0px)");
+  const no = window.matchMedia("(max-width: 0px)");
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    query === "(max-width: 639px)" ? no : yes,
   );
   const index = new FakeIndexApi();
   index.rows = [row({ title: "First" })];

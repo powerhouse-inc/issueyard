@@ -36,6 +36,7 @@ export {
   formatElapsed,
   formatLongDate,
   formatMonth,
+  formatNearDate,
   formatRange,
   formatRelative,
   formatTime,

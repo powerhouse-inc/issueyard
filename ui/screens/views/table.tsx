@@ -1,22 +1,17 @@
 // The table of 06 "Table" and 12 §5.1: virtualized 40 px rows under a sticky
 // header, 32 px group headers, sortable and resizable columns, a checkbox
-// column, inline pickers and a quick-add row per section.
+// column, inline pickers and a quick-add row per section. On a phone the rows
+// have two lines and no columns (table-phone-row.tsx).
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
 import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  MoreHorizontal,
-} from "lucide-react";
-import {
+  useCallback,
   useMemo,
   useRef,
-  useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { toast } from "sonner";
 import { Button } from "../../components/ui/button.js";
 import { Checkbox } from "../../components/ui/checkbox.js";
 import {
@@ -31,11 +26,11 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
 import type { IssueRow } from "../../lib/index-api.js";
-import { errorCodeOf, errorSentence } from "../../lib/errors.js";
 import { cn } from "../../lib/utils.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
 import { GroupGlyph } from "./board.js";
-import { useCreateIssue } from "./data/create-issue.js";
+import { isEditable, PickerCell } from "./cell-picker.js";
+import { useIsNarrow } from "./hooks.js";
 import { cellId, type LoadedGroup } from "./model/compose.js";
 import type { OrderBy, Property, TableDisplay } from "./model/display.js";
 import {
@@ -43,20 +38,17 @@ import {
   describeGroup,
   isCollapsed,
 } from "./model/groups.js";
-import { viewerClock } from "./model/query.js";
 import { projectById, issueKey, rowSessions } from "./model/workspace.js";
 import {
-  Avatars,
-  DuePill,
-  FittedLabelPills,
   Pill,
-  PriorityMark,
   RowAgentMark,
   SubIssueProgress,
   IssueStatusIcon,
 } from "./issue-bits.js";
 import { IssueMenuItems } from "./issue-menu.js";
 import { Hits } from "./search/hits.js";
+import { PHONE_ROW, PhoneRowContent } from "./table-phone-row.js";
+import { QuickAdd } from "./table-quick-add.js";
 import { NestToggle } from "./tree/nested.js";
 import type { RelationRow } from "../../lib/index-api.js";
 import { CHILDREN_SHOWN, relationFrom } from "./tree/use-tree.js";
@@ -95,18 +87,15 @@ const WIDTH: Partial<Record<Property, number>> = {
   key: 90,
 };
 
-type Item =
-  | { kind: "header"; group: LoadedGroup; id: string }
-  | { kind: "row"; row: IssueRow; group: LoadedGroup }
-  | { kind: "child"; row: IssueRow; group: LoadedGroup }
-  | {
-      kind: "relation";
-      relation: RelationRow;
-      of: IssueRow;
-      group: LoadedGroup;
-    }
-  | { kind: "more"; group: LoadedGroup }
-  | { kind: "add"; group: LoadedGroup };
+/** One line of the table. `id` is its own as long as it stays, wherever it moves. */
+type Item = { id: string; group: LoadedGroup } & (
+  | { kind: "header" }
+  | { kind: "row"; row: IssueRow }
+  | { kind: "child"; row: IssueRow }
+  | { kind: "relation"; relation: RelationRow; of: IssueRow }
+  | { kind: "more" }
+  | { kind: "add" }
+);
 
 export function Table() {
   const view = useView();
@@ -115,17 +104,19 @@ export function Table() {
   const coarse =
     typeof window !== "undefined" &&
     window.matchMedia?.("(pointer: coarse)").matches;
+  const phone = useIsNarrow(640);
   const flat = display.group === "none";
   const properties = display.properties;
   const widthOf = (p: Property | "title") =>
     display.columnWidths[p] ?? (p === "title" ? undefined : (WIDTH[p] ?? 120));
-  const template = [
+  const columns = [
     coarse ? "40px" : "36px",
     display.columnWidths.title
       ? `${display.columnWidths.title}px`
       : "minmax(220px,1fr)",
     ...properties.map((p) => `${widthOf(p)}px`),
   ].join(" ");
+  const template = phone ? "0 minmax(0,1fr)" : columns;
 
   const items = useMemo(() => {
     const list: Item[] = [];
@@ -147,19 +138,31 @@ export function Table() {
       if (!flat) list.push({ kind: "header", group, id });
       if (collapsed) continue;
       for (const row of group.rows) {
-        list.push({ kind: "row", row, group });
+        const at = `${id}:${row.id}`;
+        list.push({ kind: "row", row, group, id: at });
         for (const relation of view.tree.relationsOf(row.id))
-          list.push({ kind: "relation", relation, of: row, group });
+          list.push({
+            kind: "relation",
+            relation,
+            of: row,
+            group,
+            id: `${at}:${relation.id}`,
+          });
         if (view.tree.nested && row.childCount > 0 && view.tree.isOpen(row.id))
           for (const child of (view.tree.childrenOf(row.id) ?? []).slice(
             0,
             CHILDREN_SHOWN,
           ))
-            list.push({ kind: "child", row: child, group });
+            list.push({
+              kind: "child",
+              row: child,
+              group,
+              id: `${at}:${child.id}`,
+            });
       }
       if (group.hasMore && group.rows.length < group.count)
-        list.push({ kind: "more", group });
-      if (view.canEdit) list.push({ kind: "add", group });
+        list.push({ kind: "more", group, id: `${id}:more` });
+      if (view.canEdit) list.push({ kind: "add", group, id: `${id}:add` });
     }
     return list;
   }, [
@@ -173,12 +176,39 @@ export function Table() {
     flat,
   ]);
 
+  // All titles start at the same place: after the longest number.
+  const keyWidth = useMemo(
+    () =>
+      items.reduce(
+        (longest, item) =>
+          item.kind === "row"
+            ? Math.max(longest, issueKey(item.row, view.data).length)
+            : longest,
+        0,
+      ),
+    [items, view.data],
+  );
+
+  const heightOf = (item: Item) => {
+    if (item.kind === "header") return coarse ? ROW : HEADER;
+    const isIssue = item.kind === "row" || item.kind === "child";
+    return phone && isIssue ? PHONE_ROW : ROW;
+  };
+  // The keys keep a half-typed title with its section, and a new function
+  // makes the virtualizer read the heights again.
+  const keyOf = useCallback(
+    (i: number) =>
+      `${phone ? "phone" : "wide"}:${items[i].kind}:${items[i].id}`,
+    [items, phone],
+  );
+
   // TanStack Virtual returns fresh functions each render; nothing here is memoized on them.
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parent.current,
-    estimateSize: (i) => (!coarse && items[i].kind === "header" ? HEADER : ROW),
+    estimateSize: (i) => heightOf(items[i]),
+    getItemKey: keyOf,
     overscan: 12,
   });
 
@@ -205,38 +235,46 @@ export function Table() {
       role="grid"
       aria-rowcount={items.length}
       className="relative h-full overflow-auto"
+      style={{ "--iy-key-width": `${keyWidth}ch` } as CSSProperties}
     >
-      <div
-        role="row"
-        className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
-        style={{ gridTemplateColumns: template }}
-      >
-        <span />
-        <HeaderCell
-          column="title"
-          label={t("views.property.title")}
-          onWidth={(w) =>
-            setTable({ columnWidths: { ...display.columnWidths, title: w } })
-          }
-        />
-        {properties.map((p) => (
+      {!phone && (
+        <div
+          role="row"
+          className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
+          style={{ gridTemplateColumns: template }}
+        >
+          <span />
           <HeaderCell
-            key={p}
-            column={p}
-            label={t(`views.property.${p}`)}
+            column="title"
+            label={t("views.property.title")}
             onWidth={(w) =>
-              setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
+              setTable({ columnWidths: { ...display.columnWidths, title: w } })
             }
           />
-        ))}
-      </div>
+          {properties.map((p) => (
+            <HeaderCell
+              key={p}
+              column={p}
+              label={t(`views.property.${p}`)}
+              onWidth={(w) =>
+                setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
+              }
+            />
+          ))}
+        </div>
+      )}
       {stickyGroup && (
-        <div className="sticky top-8 pointer-coarse:top-10 z-10 h-0">
+        <div
+          className={cn(
+            "sticky z-10 h-0",
+            phone ? "top-0" : "top-8 pointer-coarse:top-10",
+          )}
+        >
           <GroupHeader group={stickyGroup} template={template} />
         </div>
       )}
       <div
-        className="relative min-w-fit"
+        className={cn("relative", !phone && "min-w-fit")}
         style={{ height: virtualizer.getTotalSize() }}
       >
         {virtualizer.getVirtualItems().map((v) => {
@@ -251,10 +289,10 @@ export function Table() {
                 <GroupHeader group={item.group} template={template} />
               )}
               {item.kind === "row" && (
-                <Row row={item.row} template={template} />
+                <Row row={item.row} template={template} phone={phone} />
               )}
               {item.kind === "child" && (
-                <Row row={item.row} template={template} nested />
+                <Row row={item.row} template={template} phone={phone} nested />
               )}
               {item.kind === "relation" && (
                 <RelationRowLine
@@ -267,7 +305,7 @@ export function Table() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="ms-9 h-10"
+                  className="ms-9 h-10 max-sm:ms-0!"
                   onClick={() =>
                     void view.list.loadMore(item.group.key, item.group.subKey)
                   }
@@ -454,55 +492,28 @@ function RelationRowLine(props: {
   );
 }
 
-function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
+function Row(props: {
+  row: IssueRow;
+  template: string;
+  phone: boolean;
+  nested?: boolean;
+}) {
   const view = useView();
   const { row } = props;
   const selected = view.selection.ids.has(row.id);
   const focused = view.selection.focused === row.id;
-  const { today } = viewerClock();
   const now = new Date();
   const project = projectById(view.data, row.projectId);
-  const status = project?.statuses.find((s) => s.id === row.statusId);
+  // On a row of a selection, a change in a cell covers the selection.
+  const targets = selected
+    ? [...view.selection.ids].flatMap((id) => view.rowOf(id) ?? [])
+    : [row];
   // The agent mark ends the title unless the agent has its own column.
   const titleMark =
     !view.display.table.properties.includes("agent") &&
     rowSessions(view.data, row).length > 0;
   const cell = (p: Property) => {
     switch (p) {
-      case "priority":
-        return (
-          <PickerCell row={row}>
-            <PriorityMark row={row} />
-            <span
-              className={cn(
-                "truncate",
-                row.priority === "NONE" && "text-muted-foreground",
-              )}
-            >
-              {t(`priority.${row.priority}`)}
-            </span>
-          </PickerCell>
-        );
-      case "labels":
-        return (
-          <PickerCell row={row} className="w-full">
-            <FittedLabelPills row={row} data={view.data} />
-          </PickerCell>
-        );
-      case "assignees":
-        return (
-          <PickerCell row={row}>
-            <Avatars row={row} data={view.data} />
-          </PickerCell>
-        );
-      case "dueDate":
-        return row.dueDate ? (
-          <DuePill date={row.dueDate} today={today} />
-        ) : null;
-      case "startDate":
-        return row.startDate ? (
-          <DuePill date={row.startDate} today={today} icon="start" />
-        ) : null;
       case "updated":
         return (
           <span className="truncate text-xs text-muted-foreground">
@@ -515,25 +526,8 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
             {formatDate(row.createdAt.slice(0, 10))}
           </span>
         );
-      case "status":
-        return (
-          <PickerCell row={row}>
-            <IssueStatusIcon row={row} data={view.data} />
-            <span className="truncate">{status?.name}</span>
-          </PickerCell>
-        );
       case "project":
         return <Pill>{project?.key}</Pill>;
-      case "cycle": {
-        const cycle = project?.cycles.find((c) => c.id === row.cycleId);
-        return cycle ? (
-          <span className="truncate text-xs">{cycle.name}</span>
-        ) : null;
-      }
-      case "estimate":
-        return row.estimate != null ? (
-          <span className="text-xs tabular-nums">{row.estimate}</span>
-        ) : null;
       case "key":
         return (
           <span className="text-xs text-muted-foreground tabular-nums">
@@ -571,7 +565,8 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
             if (!view.selection.click(row, event)) view.openIssue(row);
           }}
           className={cn(
-            "group/row grid h-10 min-w-fit cursor-default items-center border-b border-border/60 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            props.phone ? "flex h-15" : "grid h-10 min-w-fit",
+            "group/row cursor-default items-center border-b border-border/60 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
             selected
               ? "bg-kanban-card-selected inset-ring-2 inset-ring-ring"
               : row.blocked
@@ -579,125 +574,79 @@ function Row(props: { row: IssueRow; template: string; nested?: boolean }) {
                 : "hover:bg-accent",
             focused && "ring-1 ring-ring/40 ring-inset",
           )}
-          style={{ gridTemplateColumns: props.template }}
+          style={
+            props.phone ? undefined : { gridTemplateColumns: props.template }
+          }
         >
-          <span
-            className="flex justify-center"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <Checkbox
-              aria-label={t("views.table.select", {
-                key: issueKey(row, view.data),
-              })}
-              checked={selected}
-              onCheckedChange={() => view.selection.toggle(row.id)}
-              className={cn(
-                !selected &&
-                  view.selection.ids.size === 0 &&
-                  "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
-              )}
-            />
-          </span>
-          <span
-            className={cn(
-              "@container/title flex min-w-0 items-center gap-2 px-2",
-              props.nested && "ps-8",
-            )}
-          >
-            {!props.nested && view.tree.nested && row.childCount > 0 && (
-              <NestToggle row={row} className="-ms-1" />
-            )}
-            <IssueStatusIcon row={row} data={view.data} />
-            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {issueKey(row, view.data)}
-            </span>
-            <Hits text={row.title} query={view.search} className="truncate" />
-            {titleMark && (
-              <span className="ms-auto flex shrink-0 ps-2">
-                <RowAgentMark row={row} data={view.data} />
+          {props.phone ? (
+            <PhoneRowContent row={row} nested={props.nested} />
+          ) : (
+            <>
+              <span
+                className="flex justify-center"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Checkbox
+                  aria-label={t("views.table.select", {
+                    key: issueKey(row, view.data),
+                  })}
+                  checked={selected}
+                  onCheckedChange={() => view.selection.toggle(row.id)}
+                  className={cn(
+                    !selected &&
+                      view.selection.ids.size === 0 &&
+                      "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+                  )}
+                />
               </span>
-            )}
-          </span>
-          {view.display.table.properties.map((p) => (
-            <span
-              key={p}
-              className="flex min-w-0 items-center gap-1 overflow-hidden px-2"
-            >
-              {cell(p)}
-            </span>
-          ))}
+              <span
+                className={cn(
+                  "@container/title flex min-w-0 items-center gap-2 px-2",
+                  props.nested && "ps-8",
+                )}
+              >
+                {!props.nested && view.tree.nested && row.childCount > 0 && (
+                  <NestToggle row={row} className="-ms-1" />
+                )}
+                <IssueStatusIcon row={row} data={view.data} />
+                <span className="min-w-(--iy-key-width) shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {issueKey(row, view.data)}
+                </span>
+                <Hits
+                  text={row.title}
+                  query={view.search}
+                  className="truncate"
+                />
+                {titleMark && (
+                  <span className="ms-auto flex shrink-0 ps-2">
+                    <RowAgentMark row={row} data={view.data} />
+                  </span>
+                )}
+              </span>
+              {view.display.table.properties.map((p) =>
+                isEditable(p) ? (
+                  <PickerCell
+                    key={p}
+                    row={row}
+                    targets={targets}
+                    property={p}
+                  />
+                ) : (
+                  <span
+                    key={p}
+                    className="flex min-w-0 items-center gap-1 overflow-hidden px-2"
+                  >
+                    {cell(p)}
+                  </span>
+                ),
+              )}
+            </>
+          )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
         <IssueMenuItems row={row} kind="context" />
       </ContextMenuContent>
     </ContextMenu>
-  );
-}
-
-/** A cell that opens the same pickers as the issue menu (06: cells edit inline). */
-function PickerCell(props: {
-  row: IssueRow;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  const view = useView();
-  if (!view.canEdit) return <>{props.children}</>;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        onClick={(event) => event.stopPropagation()}
-        className={cn(
-          "flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
-          props.className,
-        )}
-      >
-        {props.children}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-56"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <IssueMenuItems row={props.row} kind="dropdown" />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function QuickAdd(props: { group: LoadedGroup }) {
-  const create = useCreateIssue();
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="flex h-10 items-center gap-2 ps-9"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const text = title.trim();
-        if (!text || busy) return;
-        setBusy(true);
-        void create({
-          title: text,
-          groupKey: props.group.key,
-          subGroupKey: props.group.subKey,
-        })
-          .then(() => setTitle(""))
-          .catch((error: Error) =>
-            toast.error(errorSentence(errorCodeOf(error))),
-          )
-          .finally(() => setBusy(false));
-      }}
-    >
-      <MoreHorizontal aria-hidden className="size-3.5 text-muted-foreground" />
-      <input
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        aria-label={t("views.table.quickAdd")}
-        placeholder={t("views.table.quickAdd")}
-        className="h-8 flex-1 bg-transparent text-sm rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 placeholder:text-muted-foreground"
-        disabled={busy}
-      />
-    </form>
   );
 }

@@ -576,7 +576,15 @@ describe("an issue's initiative", () => {
         },
       ],
     });
-    const input = await screen.findByLabelText(t("views.table.quickAdd"));
+    const table = await screen.findByTestId("issue-table");
+    fireEvent.click(
+      await within(table).findByRole("button", {
+        name: t("views.table.quickAdd"),
+      }),
+    );
+    const input = within(table).getByRole("textbox", {
+      name: t("views.table.quickAdd"),
+    });
     fireEvent.change(input, { target: { value: "Into the initiative" } });
     fireEvent.submit(input.closest("form")!);
     await waitFor(() =>
