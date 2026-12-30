@@ -709,7 +709,7 @@ export function IssueKey(props: { issueKey: string; provisional: boolean }) {
   if (!props.provisional)
     return (
       <span
-        className="text-xs tabular-nums text-foreground"
+        className="text-xs whitespace-nowrap tabular-nums text-foreground"
         data-issue-key={props.issueKey}
       >
         {props.issueKey}
@@ -719,7 +719,7 @@ export function IssueKey(props: { issueKey: string; provisional: boolean }) {
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="text-xs tabular-nums text-muted-foreground"
+          className="text-xs whitespace-nowrap tabular-nums text-muted-foreground"
           data-issue-key={props.issueKey}
           data-provisional
         >
