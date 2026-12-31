@@ -58,6 +58,15 @@ it("asks the server itself, signed in, where it signs no addresses", async () =>
   );
 });
 
+it("asks the server itself where Connect's pass was over before it arrived", async () => {
+  downloadBlob.mockRejectedValue(
+    Object.assign(new Error("over"), { stage: "download-target", status: 401 }),
+  );
+  const blob = await load("https://slow.example", "attachment://v1:abc");
+  expect(await blob.text()).toBe("bytes");
+  expect(fetched).toHaveBeenCalledOnce();
+});
+
 it("remembers it for the files after that, and for that server alone", async () => {
   await load("https://two.example", "attachment://v1:abc");
   await load("https://two.example", "attachment://v1:def");

@@ -124,6 +124,7 @@
     "@powerhousedao/ph-cli": "6.3.13",
     "@powerhousedao/reactor": "6.3.13",
     "@powerhousedao/reactor-api": "6.3.13",
+    "@powerhousedao/reactor-attachments": "6.3.13",
     "@powerhousedao/reactor-browser": "6.3.13",
     "@powerhousedao/reactor-drive": "6.3.13",
     "@powerhousedao/reactor-group": "6.3.13",

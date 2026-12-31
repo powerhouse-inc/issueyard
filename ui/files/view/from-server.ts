@@ -1,19 +1,21 @@
 /**
  * The bytes of an attachment, asked of the Switchboard itself with the
- * reader's sign-in. Connect's client first asks for a signed address, and a
- * Switchboard without a signing secret refuses every one of those, though it
- * hands the same file to whoever may read the document.
+ * reader's sign-in. Connect's client first asks for a signed address, and that
+ * can fail for a file that the reader may have:
+ * - a Switchboard without a signing secret has no such address (503);
+ * - Connect asks with a pass of ten seconds, which is over before it arrives
+ *   when the device's clock is slow (401). Ours is good for ten minutes.
  */
 import { ambientRenownTokenProvider } from "@powerhousedao/reactor-browser";
 import type { Load } from "./bytes.js";
 
-/** Whether the server signs no addresses, by what Connect's client threw. */
-export function signsNone(error: unknown): boolean {
+/** Whether the server may still hand out the file, by what Connect's client threw. */
+export function givesNoAddress(error: unknown): boolean {
   const { stage, status } = (error ?? {}) as {
     stage?: unknown;
     status?: unknown;
   };
-  return stage === "download-target" && status === 503;
+  return stage === "download-target" && (status === 503 || status === 401);
 }
 
 export const fromServer =

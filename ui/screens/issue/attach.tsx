@@ -8,6 +8,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { useAccount } from "../../lib/account.js";
 import { at, newId } from "../../lib/dispatch.js";
 import { localSwitchboardOrigin } from "../../lib/first-run.js";
+import { embeddedServer } from "../../lib/mount.js";
 import {
   replicaOwnerUrl,
   useOwnerReachable,
@@ -15,6 +16,7 @@ import {
 import { assertWritable } from "../../lib/reactor.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import type { IssueAction } from "../../lib/workspace.js";
+import { ownClient } from "../../files/own-client.js";
 import { isMedia, kindOfAttachment } from "../../files/view/attachment.js";
 import { isHtml } from "./html-preview.js";
 import { addUploads } from "./uploads.js";
@@ -41,7 +43,8 @@ export interface AttachmentService {
 const reactorService = (available: boolean): AttachmentService => ({
   available,
   async prepare(file, documentId) {
-    const client = getAttachmentClient();
+    const server = embeddedServer();
+    const client = server ? await ownClient(server) : getAttachmentClient();
     if (!client) throw new Error("AttachmentClient not available");
     const typed = file.type
       ? file

@@ -31,7 +31,7 @@ import {
   type Load,
 } from "./bytes.js";
 import { piecesOf } from "./film.js";
-import { fromServer, signsNone } from "./from-server.js";
+import { fromServer, givesNoAddress } from "./from-server.js";
 
 type Client = NonNullable<ReturnType<typeof useAttachments>>;
 type Ref = `attachment://v${number}:${string}`;
@@ -42,7 +42,7 @@ const IDLE = { is: "idle" } as const;
 const OFFLINE = { is: "offline" } as const;
 const LOADING: Held = { is: "loading", tries: 0 };
 
-/** The servers that sign no addresses, so that each is asked for one only once. */
+/** The servers that give no addresses, so that each is asked for one only once. */
 const unsigned = new Set<string>();
 
 const throughClient =
@@ -74,7 +74,7 @@ export const loadFrom =
       try {
         return await throughClient(client, documentId, ref)(signal, onProgress);
       } catch (error) {
-        if (!origin || !signsNone(error)) throw error;
+        if (!origin || !givesNoAddress(error)) throw error;
         unsigned.add(origin);
       }
     return fromServer(origin, documentId, ref)(signal, onProgress);
