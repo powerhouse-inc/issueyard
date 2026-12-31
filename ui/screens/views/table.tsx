@@ -213,11 +213,11 @@ export const Table = memo(function Table() {
 
   const onScroll = () => {
     const el = parent.current;
-    if (!el) return;
-    if (el.scrollTop + el.clientHeight > el.scrollHeight * 0.75) {
-      const next = items.find((i) => i.kind === "more");
-      if (next) void view.list.loadMore(next.group.key, next.group.subKey);
-    }
+    const next = items.find((i) => i.kind === "more");
+    // Without more to load the page needn't be measured.
+    if (!el || !next) return;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight * 0.75)
+      void view.list.loadMore(next.group.key, next.group.subKey);
   };
 
   const setTable = (patch: Partial<TableDisplay>) =>
