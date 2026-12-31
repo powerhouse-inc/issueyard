@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useSidebar } from "../components/ui/sidebar.js";
 import { useBack } from "../lib/back.js";
+import { useBehindBody, useStanding } from "../lib/slide.js";
 import { useSwipe } from "../lib/swipe.js";
 
 /**
@@ -16,12 +17,14 @@ export function PhonePage(props: { children: ReactNode }) {
     (document.activeElement as HTMLElement | null)?.blur();
     setOpenMobile(true);
   });
-  useBack(covered, () => setOpenMobile(false));
+  const standing = useStanding(covered);
+  useBack(standing > 0, () => setOpenMobile(false), standing);
+  useBehindBody();
   return (
     <div
       {...swipe}
       data-slot="shell-content"
-      inert={covered}
+      inert={standing > 0}
       className="flex min-w-0 flex-1 flex-col bg-background text-foreground"
     >
       {props.children}
