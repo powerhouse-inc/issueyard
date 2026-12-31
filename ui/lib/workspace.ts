@@ -250,17 +250,19 @@ export const hasArrived = (document: PHDocument): boolean =>
  */
 export function useDocuments(ids: string[] | null): PHDocument[] {
   const found = useDocumentsByIds(ids);
-  const last = useRef(NO_DOCUMENTS);
-  return useMemo(() => {
-    const here = found.every(hasArrived) ? found : found.filter(hasArrived);
-    if (here.length === 0) return NO_DOCUMENTS;
-    // Reading one document's history hands out a new array of all of them.
-    const same =
-      here.length === last.current.length &&
-      here.every((document, index) => document === last.current[index]);
-    if (!same) last.current = here;
-    return last.current;
+  const [kept, setKept] = useState(NO_DOCUMENTS);
+  const here = useMemo(() => {
+    const arrived = found.every(hasArrived) ? found : found.filter(hasArrived);
+    return arrived.length > 0 ? arrived : NO_DOCUMENTS;
   }, [found]);
+  // Reading one document's history hands out a new array of all of them.
+  if (
+    here.length === kept.length &&
+    here.every((document, index) => document === kept[index])
+  )
+    return kept;
+  setKept(here);
+  return here;
 }
 
 /** The drive's workspace document, undefined until all of it is here. */

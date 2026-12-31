@@ -185,9 +185,8 @@ export function FittedLabelPills(props: {
   const box = useRef<HTMLSpanElement>(null);
   const ruler = useRef<HTMLSpanElement>(null);
   const shape = labels.map((l) => `${l.id}\u0000${l.name}`).join("\u0001");
-  const [shown, setShown] = useState(
-    () => fitted.shown.get(shape) ?? labels.length,
-  );
+  const [first] = useState(() => ({ shape, shown: fitted.shown.get(shape) }));
+  const [shown, setShown] = useState(first.shown ?? labels.length);
 
   useLayoutEffect(() => {
     const outer = box.current;
@@ -207,16 +206,16 @@ export function FittedLabelPills(props: {
       fitted.shown.set(shape, count);
       setShown(count);
     };
-    const known = fitted.shown.get(shape);
-    if (known === undefined || typeof ResizeObserver === "undefined") measure();
-    else setShown(known);
-    if (typeof ResizeObserver === "undefined") return;
+    const watched = typeof ResizeObserver !== "undefined";
+    if (!watched || first.shown === undefined || first.shape !== shape)
+      measure();
+    if (!watched) return;
     // It measures once more by itself, when the page is laid out anyway.
     const observer = new ResizeObserver(measure);
     observer.observe(outer);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [shape]);
+  }, [shape, first]);
 
   const rest = labels.slice(shown);
   return (

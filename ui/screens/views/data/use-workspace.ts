@@ -1,6 +1,6 @@
 // The route's workspace as the list screens read it, derived from the one
 // provided by ui/lib/workspace-context.tsx.
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useOptionalWorkspace } from "../../../lib/workspace-context.js";
 import type { WorkspaceData } from "../../../lib/workspace.js";
 import { openSubIssues } from "../../issue/open-sub-issues.js";
@@ -14,33 +14,38 @@ const sameSessions = (old: Sessions, next: Sessions) =>
     ([id, list]) => JSON.stringify(old?.get(id)) === JSON.stringify(list),
   );
 
+/** What was made of the workspace last. Every part of the page reads the same one. */
+let last: { data: WorkspaceData; views: ViewsWorkspace } | undefined;
+
 /**
- * The open workspace; null outside a workspace route or while it loads. It
- * stays the same object while only issues change, unless an agent's session in
+ * Stays the same object while only issues change, unless an agent's session in
  * one does: the lists have their rows from the index, and drew every card again
  * for each change in any issue.
  */
+function viewsOf(data: WorkspaceData): ViewsWorkspace {
+  if (last?.data === data) return last.views;
+  const views = viewsWorkspace(data);
+  if (
+    last?.data.driveId === data.driveId &&
+    last.data.slug === data.slug &&
+    last.data.workspace === data.workspace &&
+    last.data.projects === data.projects &&
+    last.data.me === data.me &&
+    last.data.role === data.role &&
+    sameSessions(last.views.sessions, views.sessions)
+  ) {
+    last.data = data;
+    return last.views;
+  }
+  const made = { data, views };
+  // Asked later, about the issues as they are then.
+  views.openSubIssues = (id) => openSubIssues(id, made.data);
+  last = made;
+  return views;
+}
+
+/** The open workspace; null outside a workspace route or while it loads. */
 export function useViewsWorkspace(): ViewsWorkspace | null {
   const data = useOptionalWorkspace();
-  const newest = useRef(data);
-  newest.current = data;
-  const last = useRef<{ data: WorkspaceData; views: ViewsWorkspace }>(null);
-  return useMemo(() => {
-    if (!data) return null;
-    const views: ViewsWorkspace = {
-      ...viewsWorkspace(data),
-      openSubIssues: (id) => openSubIssues(id, newest.current ?? data),
-    };
-    const old = last.current;
-    const same =
-      old?.data.driveId === data.driveId &&
-      old.data.slug === data.slug &&
-      old.data.workspace === data.workspace &&
-      old.data.projects === data.projects &&
-      old.data.me === data.me &&
-      old.data.role === data.role &&
-      sameSessions(old.views.sessions, views.sessions);
-    last.current = { data, views: same ? old.views : views };
-    return last.current.views;
-  }, [data]);
+  return useMemo(() => (data ? viewsOf(data) : null), [data]);
 }
