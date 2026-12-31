@@ -13,6 +13,7 @@ import {
 } from "../../components/ui/dialog.js";
 import { AppLink, paths, useGo } from "../../lib/links.js";
 import { atLeast, type PlanDocument } from "../../lib/workspace.js";
+import { sentenceFor } from "../../lib/errors.js";
 import { formatRelative, t } from "../../strings/index.js";
 import { actorLabel } from "../issue/activity-view.js";
 import type { MarkdownContext } from "../issue/markdown.js";
@@ -53,7 +54,8 @@ export function useNewPlan(scope: IssueScope) {
         go(
           `${paths.plan(scope.slug, issueKey, planPathSegment(null, id))}?edit=1`,
         ),
-      () => toast.error(t("plan.create.failed")),
+      (error: unknown) =>
+        toast.error(sentenceFor(error, t("plan.create.what"))),
     );
 }
 

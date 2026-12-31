@@ -24,6 +24,7 @@ import {
 import { useOnReturn } from "../../lib/use-on-return.js";
 import { useWorkspace } from "../../lib/workspace-context.js";
 import { CompactEmpty } from "../../shell/empty-state.js";
+import { tell } from "../../lib/tell.js";
 import { formatRelative, t } from "../../strings/index.js";
 import { IncomingWebhooks } from "./incoming-webhooks.js";
 import { SettingsGroup, SettingsPage } from "./layout.js";
@@ -86,7 +87,10 @@ export function WorkspaceWebhooks(props: {
         setCanKeep(answer.canKeepAddresses);
         setFailed(false);
       },
-      () => !stale && setFailed(true),
+      (error: unknown) => {
+        tell(error);
+        if (!stale) setFailed(true);
+      },
     );
     return () => {
       stale = true;
@@ -135,12 +139,15 @@ export function WorkspaceWebhooks(props: {
           }
         >
           {!canKeep && (
-            <p
-              role="status"
-              className="mb-2 rounded-md bg-muted px-4 py-2.5 text-xs"
-            >
-              {t("webhooks.noKey")}
-            </p>
+            <div className="mb-2 rounded-md bg-muted px-4 py-2.5 text-xs">
+              <p role="status">{t("webhooks.noKey")}</p>
+              <details className="mt-1 text-muted-foreground">
+                <summary className="cursor-pointer">
+                  {t("webhooks.noKey.details")}
+                </summary>
+                <p className="mt-1 wrap-anywhere">{t("webhooks.noKey.set")}</p>
+              </details>
+            </div>
           )}
           {failed ? (
             <p

@@ -15,7 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../components/ui/dialog.js";
-import { errorCodeOf, errorSentence, reasonOf } from "../../../lib/errors.js";
+import {
+  errorCodeOf,
+  errorSentence,
+  sentenceFor,
+} from "../../../lib/errors.js";
 import type { RenownPage } from "../../../lib/host-key.js";
 import { openPage } from "../../../lib/open-page.js";
 import { switchboardOrigin } from "../../../lib/use-index-api.js";
@@ -236,7 +240,7 @@ function RequestDialog(props: {
       props.onDone();
     } catch (failure) {
       setBusy(false);
-      setError(reasonOf(failure) ?? t("error.unknown"));
+      setError(sentenceFor(failure));
     }
   }
 
@@ -248,7 +252,7 @@ function RequestDialog(props: {
       props.onDone();
     } catch (failure) {
       setBusy(false);
-      setError(reasonOf(failure) ?? t("error.unknown"));
+      setError(sentenceFor(failure));
     }
   }
 

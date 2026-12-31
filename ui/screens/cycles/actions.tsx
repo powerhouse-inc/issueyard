@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
 import { at, dispatchAsync, type Dispatch } from "../../lib/dispatch.js";
+import { tell } from "../../lib/tell.js";
 import type { ProjectAction, ProjectDocument } from "../../lib/workspace.js";
 import { formatRange, t } from "../../strings/index.js";
 import type { CycleRow, CyclesApi } from "./api.js";
@@ -31,11 +32,11 @@ export function cycleErrorName(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const snake = (name: string) =>
     name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase();
-  return (
-    CYCLE_ERRORS.find(
-      (name) => message.includes(name) || message.includes(snake(name)),
-    ) ?? "generic"
+  const known = CYCLE_ERRORS.find(
+    (name) => message.includes(name) || message.includes(snake(name)),
   );
+  if (!known) tell(error);
+  return known ?? "generic";
 }
 
 /** The writes of the cycle screens, each one operation on the project document (09 "Operations"). */

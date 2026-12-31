@@ -28,7 +28,7 @@ import {
   PopoverTrigger,
 } from "../../components/ui/popover.js";
 import { at, dispatchAsync, type Dispatch } from "../../lib/dispatch.js";
-import { errorCodeOf, errorSentence } from "../../lib/errors.js";
+import { errorCodeOf, errorSentence, sentenceFor } from "../../lib/errors.js";
 import { AppLink, paths, useGo } from "../../lib/links.js";
 import { useIndexApi } from "../../lib/use-index-api.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
@@ -200,8 +200,8 @@ function Body(props: {
         workspaceId: data.workspaceId,
         documentId: id,
       });
-    } catch {
-      toast.error(t("initiatives.detail.deleteFailed"));
+    } catch (error) {
+      toast.error(sentenceFor(error, t("initiatives.detail.delete.what")));
       return;
     }
     toast(t("initiatives.detail.deleted"));

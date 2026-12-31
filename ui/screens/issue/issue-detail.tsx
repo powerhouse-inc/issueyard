@@ -874,9 +874,7 @@ function Notices(props: {
 
 const describe = (entry: JournalEntry) => {
   const key = `issue.unapplied.${entry.type}`;
-  return key in messages
-    ? t(key as MessageKey)
-    : t("issue.unapplied.other", { type: entry.type });
+  return key in messages ? t(key as MessageKey) : t("issue.unapplied.other");
 };
 
 /** "2 changes didn't apply" (05): each change, when and why, with Apply again, Copy text, Dismiss. */

@@ -10,7 +10,7 @@ export const invitesStrings = {
   "invites.page.accepting": "Joining…",
   "invites.page.desktop": "Open in the desktop app",
   "invites.page.retry": "Try again",
-  "invites.page.noSwitchboard.title": "This page can't reach a server",
+  "invites.page.noSwitchboard.title": "We couldn't open this invitation",
   "invites.page.noSwitchboard.body":
     "Open the invitation link from the browser the inviter sent it for, or ask for a new one.",
   "invites.page.noAccount.title": "Set up your account first",
@@ -25,8 +25,8 @@ export const invitesStrings = {
     "Ask the person who invited you for a new link.",
   "invites.page.state.revoked.title": "This invitation isn't valid",
   "invites.page.state.revoked.body":
-    "The link was revoked, or it doesn't belong to this server.",
-  "invites.owner.title": "Contact this server?",
+    "The link was revoked, or it was made for another address.",
+  "invites.owner.title": "Contact this address?",
   "invites.owner.body":
     "This invitation asks the app to contact {owner} and to show you who invited you. Nothing is sent until you continue.",
   "invites.owner.continue": "Continue",
@@ -44,7 +44,7 @@ export const invitesStrings = {
     "No invite links yet. Click Create invite to make one.",
   "invites.settings.create": "Create invite",
   "invites.settings.loadFailed":
-    "The invite links couldn't be loaded. Try again.",
+    "We couldn't load the invite links. Please try again.",
   "invites.column.role": "Role",
   "invites.column.projects": "Restricted projects",
   "invites.column.expires": "Expires",

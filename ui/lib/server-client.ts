@@ -498,6 +498,4 @@ function settled(
 
 /** The error of a write, with the words the app has for a lost connection. */
 const asFailure = (error: unknown) =>
-  isUnreachable(error)
-    ? new IndexApiError("NETWORK", "The Switchboard can't be reached.")
-    : error;
+  isUnreachable(error) ? new IndexApiError("NETWORK", String(error)) : error;

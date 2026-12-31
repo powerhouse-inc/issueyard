@@ -16,7 +16,7 @@ export const devicesStrings = {
   "devices.signOut": "Sign out device",
   "devices.signOut.title": "Sign out {label}?",
   "devices.signOut.body":
-    "{label} stops syncing with every server of your account right away, and keeps only what it already holds.",
+    "{label} stops getting and sending changes in all your workspaces right away, and keeps only what it already holds.",
   "devices.signOut.cancel": "Cancel",
   "devices.signOut.working": "Signing out…",
   "devices.signOut.unreached":
@@ -32,9 +32,10 @@ export const devicesStrings = {
     "{kind, select, issue {{count, plural, one {# issue didn't upgrade the last time Issueyard tried.} other {# issues didn't upgrade the last time Issueyard tried.}}} other {{count, plural, one {# file didn't upgrade the last time Issueyard tried.} other {# files didn't upgrade the last time Issueyard tried.}}}}",
   "upgrades.status.title": "File upgrades",
   "upgrades.loading": "Checking for files that wait to upgrade…",
-  "upgrades.offline": "This needs a connection to {host}.",
+  "upgrades.offline":
+    "We couldn't reach your workspace. Check your connection and try again.",
   "upgrades.loadFailed":
-    "Issueyard couldn't check for files that wait to upgrade. Try again.",
+    "We couldn't check for files that wait to upgrade. Please try again.",
   "upgrades.retry": "Try again",
   "upgrades.column.device": "Device",
   "upgrades.column.member": "Member",

@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { newId } from "../../lib/dispatch.js";
-import { errorCodeOf, knownSentence } from "../../lib/errors.js";
+import { sentenceFor } from "../../lib/errors.js";
 import { kindOf } from "../../files/file-kinds.js";
 import {
   formatBytes,
@@ -342,10 +342,7 @@ async function upload(job: Job, file: File): Promise<Attached | null> {
 const whyNot = (error: unknown): string => {
   if ((error as Error | undefined)?.name === "UploadTooLarge")
     return t("uploads.error.tooLargeHere");
-  return (
-    knownSentence(errorCodeOf(Object(error) as Error)) ??
-    t("uploads.error.failed")
-  );
+  return sentenceFor(error, t("uploads.what"));
 };
 
 /** A file that has a place among those under way. */

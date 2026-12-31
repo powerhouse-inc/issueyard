@@ -209,8 +209,7 @@ function Forged(props: { item: InboxItem }) {
       <h2 className="text-lg font-semibold">{t("inbox.detail.forged")}</h2>
       <p className="text-sm text-muted-foreground">
         {t("inbox.detail.forged.body", {
-          operation: field(item.payload, "operationType"),
-          document: key ?? field(item.payload, "documentType"),
+          document: key ?? t("inbox.detail.forged.other"),
           signer: `${memberName(item.actor.address, { members: data.workspace.state.global.members, projects: [] })} (${item.actor.label ?? ""}) · ${formatDate(item.createdAt)}`,
         })}
       </p>

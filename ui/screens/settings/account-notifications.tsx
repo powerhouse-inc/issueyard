@@ -7,6 +7,7 @@ import { Switch } from "../../components/ui/switch.js";
 import { useAccountPreferences } from "../../lib/account.js";
 import { AppLink, paths } from "../../lib/links.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
+import { tell } from "../../lib/tell.js";
 import { t } from "../../strings/index.js";
 import { NOTIFICATION_TYPE_KEYS } from "../inbox/types.js";
 import {
@@ -148,7 +149,8 @@ function PushSwitch({
       const enabled = await refreshPush(send, workspaceId, slug, key);
       if (live) setOn(enabled);
     })()
-      .catch(() => {
+      .catch((error: unknown) => {
+        tell(error);
         if (live) setError(true);
       })
       .finally(() => {
@@ -165,7 +167,8 @@ function PushSwitch({
     try {
       await togglePush(send, workspaceId, slug, key, next);
       setOn(next);
-    } catch {
+    } catch (error) {
+      tell(error);
       setError(true);
       setOn(false);
     } finally {

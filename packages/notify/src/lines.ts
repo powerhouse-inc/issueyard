@@ -46,7 +46,7 @@ export function inboxLine(
     case "forged_operation":
       return `An unauthorized automatic change on ${names.issue ?? "a file"} was blocked`;
     case "sync_stuck":
-      return `${names.issue ?? "A file"} can't sync: a change is stuck`;
+      return `A change to ${names.issue ?? "a file"} is stuck`;
     default:
       return type;
   }

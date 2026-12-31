@@ -17,8 +17,9 @@ export const fileStrings = {
 
   "files.loadingPercent": "Loading… {percent}%",
   "files.waiting": "Not ready yet, still trying…",
-  "files.failed": "Couldn't be loaded",
-  "files.failedBody": "It may still be on its way, or the connection is gone.",
+  "files.failed": "We couldn't load this file",
+  "files.failedBody":
+    "It may still be on its way. Check your connection and try again.",
   "files.again": "Try again",
   "files.againFor": "Try again to load {name}",
 
@@ -30,22 +31,24 @@ export const fileStrings = {
   "files.cantShowPicture":
     "This browser can't show this picture. Download it to open it in another app.",
 
-  "files.viewer.failed": "The viewer couldn't be loaded",
+  "files.viewer.failed": "We couldn't open this file",
   "files.viewer.failedBody":
-    "Look at your connection and try again. If that doesn't help, reload the page: there may be a new version.",
+    "Check your connection and try again. If that doesn't help, reload the page: there may be a new version.",
   "files.close": "Close",
   "files.back": "Back to {name}",
   "files.inside": "in {name}",
   "files.empty": "This file is empty.",
+  "files.cantLong":
+    "We couldn't show this file. Download it to open it in another app.",
   "files.onlyDownload":
     "This kind of file can't be shown here. Download it to open it.",
   "files.onlyDownloadOld":
     "Office files from before 2007 can't be shown here. Download it to open it.",
   "files.tooLarge":
     "This file is too large to show it here. Download it to open it.",
-  "files.cant": "This file can't be shown here",
+  "files.cant": "We couldn't show this file",
   "files.download": "Download",
-  "files.downloadFailed": "{name} couldn't be downloaded. Try again.",
+  "files.download.what": "download {name}",
   "files.zoomIn": "Zoom in",
   "files.zoomOut": "Zoom out",
   "files.zoomReset": "Zoom {percent}%, back to the usual size",

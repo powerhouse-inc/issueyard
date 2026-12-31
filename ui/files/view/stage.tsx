@@ -59,6 +59,7 @@ import { Tool } from "./tool.js";
 import { addressOf, useBytes, type Bytes } from "./use-file.js";
 import { usePlayable } from "./use-film.js";
 import { useSteps } from "./use-steps.js";
+import { whyNot } from "./why-not.js";
 
 /** A file out of an archive, which nothing but the archive holds. */
 export type Taken = { file: ShownAttachment; load: () => Promise<Blob> };
@@ -117,7 +118,7 @@ function useBlobAddress(
     const address = addressOf(blob, file);
     address.then(
       (url) => live && setGot({ blob, url }),
-      (error: Error) => live && onFail(error.message),
+      (error: Error) => live && onFail(whyNot(error)),
     );
     return () => {
       live = false;

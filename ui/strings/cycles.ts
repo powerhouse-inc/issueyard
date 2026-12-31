@@ -15,7 +15,8 @@ export const cyclesStrings = {
   "cycles.off.title": "Cycles are off",
   "cycles.off.description": "Turn on Cycles in this project's features.",
   "cycles.off.settings": "Open project settings",
-  "cycles.loadFailed": "Cycles couldn't load. Check your connection.",
+  "cycles.loadFailed":
+    "We couldn't load the cycles. Check your connection and reload the page.",
   "cycles.state.ACTIVE": "Active",
   "cycles.state.UPCOMING": "Upcoming",
   "cycles.state.COMPLETED": "Completed",

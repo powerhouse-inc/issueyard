@@ -72,7 +72,10 @@ export function useRunEdits() {
           done: [],
           failed: edits.map((edit) => ({
             edit,
-            error: new IndexApiError("NETWORK", "No reactor client."),
+            error: new IndexApiError(
+              "NETWORK",
+              "The workspace isn't open yet.",
+            ),
           })),
         });
       return runEdits(client, edits, which, onProgress);

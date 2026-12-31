@@ -4,7 +4,7 @@
 export const updateStrings = {
   "update.required": "Update required",
   "update.explain":
-    "This server needs version {minimum} or newer, and this app is {current}. Update the app to make changes.",
+    "Your workspace needs version {minimum} or newer, and this app is {current}. Update the app to make changes.",
   "update.available.title": "{product} {version} is available",
   "update.available.text":
     "Update downloads it, installs it and restarts the app. Your data stays where it is.",

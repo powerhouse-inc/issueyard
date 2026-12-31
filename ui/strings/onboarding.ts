@@ -49,16 +49,16 @@ export const onboardingStrings = {
   "onboarding.home.body": "A home server is one you or your team run.",
   "onboarding.home.url": "Home server URL",
   "onboarding.home.invalid": "Use an https address, or one on this device.",
-  "onboarding.home.checking": "Checking the server…",
+  "onboarding.home.checking": "Checking the address…",
   "onboarding.home.tooOld.title": "Update required",
   "onboarding.home.tooOld.body":
-    "This server needs Issueyard {minimum} or later. You have {current}.",
-  "onboarding.home.notAllowed.title": "This server doesn't accept you",
+    "This home server needs Issueyard {minimum} or later. You have {current}.",
+  "onboarding.home.notAllowed.title": "You can't join this home server yet",
   "onboarding.home.notAllowed.body":
-    "This server doesn't accept new accounts. Ask its operator to add your address.",
+    "It doesn't accept new accounts. Ask whoever looks after it to add your address.",
   "onboarding.home.change": "Choose another home",
   "error.denied": "This change was refused because your role doesn't allow it.",
-  "error.unknown": "Something went wrong. Try again.",
+  "error.unknown": "We couldn't complete your request. Please try again.",
   "error.network":
-    "Can't reach the server. Check your connection and try again.",
+    "We couldn't complete your request. Check your connection and try again.",
 } as const;

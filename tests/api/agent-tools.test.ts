@@ -2301,7 +2301,8 @@ describe("a commit with no answer", () => {
         "Refused by a server that doesn't own the workspace",
         {
           code: "unavailable",
-          message: "Only the workspace's own server can do this.",
+          message:
+            "This can only be done at the address where the workspace lives.",
           details: { retryAfter: 60 },
         },
       ],

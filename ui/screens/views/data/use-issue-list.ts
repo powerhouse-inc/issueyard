@@ -7,6 +7,7 @@ import {
   type IssueQuery,
   type IssueRow,
 } from "../../../lib/index-api.js";
+import { tell } from "../../../lib/tell.js";
 import { useReconnect } from "../../../lib/reconnect.js";
 import { useIndexApi } from "../../../lib/use-index-api.js";
 import {
@@ -112,6 +113,7 @@ export function useIssueList(query: IssueQuery | null) {
       } catch (error) {
         if (latest.current.queryKey !== key) return;
         const code = error instanceof IndexApiError ? error.code : "UNKNOWN";
+        if (code !== "NETWORK") tell(error);
         setStatus(
           code === "NETWORK" ? { kind: "offline" } : { kind: "error", code },
         );

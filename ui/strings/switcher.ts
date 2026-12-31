@@ -24,9 +24,8 @@ export const switcher = {
   "switcher.noMatch": "No projects match",
   "switcher.notAttached": "Open this workspace to see its projects.",
   "switcher.loading": "Loading projects…",
-  "switcher.openFailed.title": "Couldn't open {workspace}",
-  "switcher.openFailed.body":
-    "Issueyard couldn't finish opening this workspace.",
+  "switcher.openFailed.title": "We couldn't open {workspace}",
+  "switcher.openFailed.body": "Check your connection and try again.",
   "switcher.retry": "Try again",
   "sidebar.projectMenu": "{name} actions",
   "sidebar.starProject": "Star",

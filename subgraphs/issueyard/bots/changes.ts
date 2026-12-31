@@ -31,6 +31,7 @@ import type {
   RosterIds,
 } from "../../../document-models/shared/policy.js";
 import { ACTOR_LABEL_MAX } from "../../../document-models/shared/rules.js";
+import { sentence } from "../../../processors/agent-gateway/errors.js";
 import { postingDenial } from "../../../processors/agent-gateway/index.js";
 import type {
   AgentRecord,
@@ -116,7 +117,7 @@ type SentAction = Pick<
 type Job = {
   status: string;
   error?: unknown;
-  result?: { actions?: { kind: string; message?: string }[] } | null;
+  result?: { actions?: { kind: string; code?: string }[] } | null;
 };
 
 /** The way to the reactor, whose Switchboard signs what comes through it. */
@@ -190,7 +191,7 @@ export function idFrom(changeId: string, name: string): string {
 // ---- Who may ----
 
 const NOT_OURS =
-  "This workspace is run by another Switchboard: only that one numbers its issues. A bot can look into it here, but not change anything.";
+  "This workspace lives at another address, and only there its issues get their numbers. A bot can look into it here, but not change anything.";
 
 type ServerInfo = { appKey: string; trustedTeamMode: boolean };
 
@@ -213,7 +214,7 @@ async function mayChange(
     throw new Refusal(NOT_OURS);
   if (workspaceMoving(workspace.id))
     throw new Refusal(
-      "This workspace is just moving to another Switchboard. Try again when it is there.",
+      "This workspace is just moving to another address. Try again when it is there.",
     );
   if (holds(yard, owner, least)) return;
   throw new Refusal(
@@ -390,7 +391,7 @@ export function notOnGitHub(
 // ---- Carrying it out ----
 
 const ONLY_ADMINS =
-  "Nothing was changed: this Switchboard takes changes for others only from its administrators, so a bot can look things up here, but not change them.";
+  "Nothing was changed: here only administrators may make changes for others, so a bot can look things up, but not change them.";
 
 /**
  * A mutation of the reactor's. Issueyard's own host closes them to all but the
@@ -513,11 +514,12 @@ export async function send(
   if (job.status !== "READ_READY" && (await othersSent(ctx, id, ids, start)))
     return;
   if (taken.some(isTaken)) throw onlyAPart();
-  const why = taken.find((one) => !isTaken(one))?.message;
+  const refused = taken.find((one) => !isTaken(one));
+  console.error("[issueyard] a bot's change wasn't taken", refused ?? job);
   throw new Refusal(
-    why
-      ? `Issueyard didn't take it: ${why.slice(0, 200)}`
-      : "Issueyard's server didn't take it. Look there before you ask again.",
+    refused?.code
+      ? `Issueyard didn't take it. ${sentence(refused.code)}`
+      : "Issueyard didn't take it. Look there before you ask again.",
   );
 }
 

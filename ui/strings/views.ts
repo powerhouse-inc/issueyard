@@ -45,16 +45,16 @@ export const views = {
   "views.save.shared": "Share with the workspace",
   "views.save.sharedHint": "Members can see and edit this view.",
   "views.save.privateHint":
-    "Only you can edit it. Its name and filters still sync to everyone who can read this workspace.",
+    "Only you can edit it. Its name and filters still reach everyone who can read this workspace.",
   "views.save.create": "Create view",
   "views.save.cancel": "Cancel",
-  "views.save.failed": "The view couldn't be saved. Try again.",
+  "views.save.what": "save this view",
   "views.rename.title": "Rename view",
   "views.rename.submit": "Rename",
   "views.delete.title": "Delete {name}?",
   "views.delete.body":
     "The view is removed for everyone. Issues are not affected.",
-  "views.delete.failed": "The view couldn't be deleted. Try again.",
+  "views.delete.what": "delete this view",
 
   "views.toolbar.search": "Search issues",
   "views.toolbar.filter": "Filter",
@@ -290,7 +290,7 @@ export const views = {
   "views.property.updated": "Updated",
   "views.property.statusAge": "Time in status",
 
-  "views.card.provisional": "Waiting for a number from the workspace server",
+  "views.card.provisional": "Waiting for its number",
   "views.card.github": "GitHub issue",
   "views.card.days": "{count}d",
   "views.card.updated": "Updated {when}",
@@ -380,9 +380,9 @@ export const views = {
   "views.state.my.agent": "No agent is working for you right now",
   "views.state.my.agent.body":
     "Pair an agent in Account settings to let it work on your issues.",
-  "views.state.offline": "Lists need a connection to {host}.",
-  "views.state.offlineBody": "Open issues still work offline.",
-  "views.state.error": "The list couldn't load. Try again.",
+  "views.state.offline": "We couldn't load this list",
+  "views.state.offlineBody": "Check your connection. We keep trying.",
+  "views.state.error": "We couldn't load this list. Please try again.",
   "views.state.retry": "Try again",
   "views.state.tooManyGroups":
     "Too many groups to show. Add a filter or remove the sub-grouping.",

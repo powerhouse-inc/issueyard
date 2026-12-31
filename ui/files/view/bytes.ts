@@ -5,6 +5,8 @@
  * pauses, for about two minutes, while something shows the file and the tab is
  * in sight. Then it says that it failed, until someone asks again.
  */
+import { tell } from "../../lib/tell.js";
+
 export type Held =
   /** `tries` counts the loads that failed so far. */
   | { is: "loading"; tries: number; percent?: number }
@@ -110,7 +112,10 @@ function run(entry: Entry) {
     (error: unknown) => {
       if (entry.running !== running) return;
       entry.running = undefined;
-      if (tries >= PAUSES_MS.length) return put(entry, { is: "failed" });
+      if (tries >= PAUSES_MS.length) {
+        tell(error);
+        return put(entry, { is: "failed" });
+      }
       const by = error instanceof StandsStill ? STILL_TRIES : 1;
       put(entry, { is: "loading", tries: tries + by });
       if (!isHidden())

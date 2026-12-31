@@ -16,7 +16,8 @@ export async function createPlan(input: {
   body?: string;
 }) {
   const client = getFullReactorClient();
-  if (!client) throw new Error("The reactor isn't open.");
+  if (!client)
+    throw new Error("This workspace isn't open yet. Try again in a moment.");
   const draft = await client.read.newDocument(PLAN_TYPE);
   const policy = planPolicy(
     input.workspace.rosters,

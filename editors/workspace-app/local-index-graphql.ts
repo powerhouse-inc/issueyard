@@ -65,7 +65,7 @@ export function localIndexGraphql(options: {
       if (!resolve)
         throw new IndexApiError(
           "NOT_AVAILABLE",
-          "This needs a drive on a Switchboard.",
+          "A workspace that is only in this browser doesn't have this.",
         );
       const args = Object.fromEntries(
         (field.arguments ?? []).map((argument) => [

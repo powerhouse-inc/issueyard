@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { rawError, reasonOf } from "../lib/errors.js";
+import { tell } from "../lib/tell.js";
 import { formatDateTime, t } from "../strings/index.js";
 import { CopyButton } from "./copy-button.js";
 import { failureReport } from "./failure.js";
@@ -14,6 +15,7 @@ export function failureToast(title: string, error: unknown) {
     toast.error(title, { description: sentence });
     return;
   }
+  tell(error);
   toast.error(title, {
     description: t("failure.tryAgain"),
     duration: Infinity,

@@ -45,7 +45,7 @@ export function localIndex(options: {
     const clients = getPHStore()?.reactorClientModule as unknown as
       | admin.AdminContext["clients"]
       | undefined;
-    if (!clients) throw new Error("This Connect has no reactor of its own.");
+    if (!clients) throw new Error("This browser has no workspace of its own.");
     return {
       caller,
       clients,
@@ -181,7 +181,7 @@ export function localIndex(options: {
         if (!method)
           throw new IndexApiError(
             "NOT_AVAILABLE",
-            "This needs a drive on a Switchboard.",
+            "A workspace that is only in this browser doesn't have this.",
           );
         try {
           return await method(input);

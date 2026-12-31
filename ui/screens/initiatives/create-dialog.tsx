@@ -12,6 +12,7 @@ import {
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { Textarea } from "../../components/ui/textarea.js";
+import { tell } from "../../lib/tell.js";
 import { t, type MessageKey } from "../../strings/index.js";
 import type { MemberInfo, ProjectInfo } from "../views/model/workspace.js";
 import type { NewInitiative } from "./documents.js";
@@ -70,7 +71,8 @@ export function CreateInitiativeDialog(props: {
     setFailed(false);
     try {
       await props.onCreate({ ...draft, title });
-    } catch {
+    } catch (error) {
+      tell(error);
       setFailed(true);
       setBusy(false);
     }

@@ -28,7 +28,7 @@ import type { OwnerIndexApi } from "./owner-index-api.js";
 /** What the messages about one model's documents are filled with. */
 const valuesOf = (upgrade: PendingUpgrade) => ({
   kind: upgrade.documentType === "issueyard/issue" ? "issue" : "other",
-  type: upgrade.documentType,
+  type: upgrade.documentType.split("/").pop()!,
   count: upgrade.documents,
   release: upgrade.release,
 });
@@ -44,7 +44,7 @@ export function WorkspaceUpgradesGroup(props: {
   role: Role | null;
   owner: OwnerIndexApi;
 }) {
-  const { api, host } = props.owner;
+  const { api } = props.owner;
   const workspaceId = props.workspace.header.id;
   const admin = atLeast(props.role, "admin");
   /** Undefined until the owner answered once. */
@@ -72,8 +72,7 @@ export function WorkspaceUpgradesGroup(props: {
   }, [admin, api, workspaceId, version, reload]);
 
   if (!admin || !api) return null;
-  const offline =
-    failure === "NETWORK" ? t("upgrades.offline", { host }) : undefined;
+  const offline = failure === "NETWORK" ? t("upgrades.offline") : undefined;
   const problem = offline ?? (failure && t("upgrades.loadFailed"));
   if (!pending)
     return problem ? (
@@ -152,7 +151,6 @@ export function WorkspaceUpgradesGroup(props: {
         )}
         <UpgradeRow
           api={api}
-          host={host}
           workspaceId={workspaceId}
           upgrade={upgrade}
           offline={offline}
@@ -182,7 +180,6 @@ function Checking() {
 /** Upgrade anyway, confirmed first, while a device holds the upgrade; else Upgrade now. */
 function UpgradeRow(props: {
   api: IndexApi;
-  host: string;
   workspaceId: string;
   upgrade: PendingUpgrade;
   /** Why the owner can't be asked, when it can't. */
@@ -210,9 +207,7 @@ function UpgradeRow(props: {
     } catch (error) {
       const code = errorCode(error);
       setProblem(
-        code === "NETWORK"
-          ? t("upgrades.offline", { host: props.host })
-          : errorSentence(code),
+        code === "NETWORK" ? t("upgrades.offline") : errorSentence(code),
       );
     } finally {
       setBusy(false);

@@ -1444,7 +1444,7 @@ describe("a workspace of another Switchboard", () => {
       workspace.workspaceId,
     );
     expect(switchboard.appKey).not.toBe(appKey);
-    const why = "run by another Switchboard";
+    const why = "lives at another address";
     for (const name of ["issueyard_add_issue", "issueyard_comment"])
       await expect(
         propose(ctx, name, { ...args, issue: "API-2", comment: "x" }),

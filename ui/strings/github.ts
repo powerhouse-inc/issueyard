@@ -96,7 +96,7 @@ export const githubStrings = {
   "github.syncError.answered.next": "Issueyard tries again by itself.",
   "github.syncError.other": "Something unexpected stopped the sync.",
   "github.syncError.other.next":
-    "Issueyard tries again by itself. If it keeps failing, the server's log says why.",
+    "Issueyard tries again by itself. If it keeps failing, ask whoever looks after your workspace.",
   "github.needsConnection": "Needs a connection",
   "github.chooseConnection": "Choose connection",
   "github.mode.twoWay": "Two-way",
@@ -223,6 +223,6 @@ export const githubStrings = {
   "file.notFound.title": "Attachment not found",
   "file.notFound.body":
     "This link is wrong, or you can't read the issue it belongs to.",
-  "file.unreachable.title": "Can't reach the server",
+  "file.unreachable.title": "We couldn't open this link",
   "file.unreachable.body": "Check your connection and open the link again.",
 } as const;

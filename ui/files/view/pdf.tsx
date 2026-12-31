@@ -23,6 +23,7 @@ import { Skeleton } from "../../components/ui/skeleton.js";
 import { t } from "../../strings/index.js";
 import { FileLink } from "./link.js";
 import { PageNumber } from "./page-number.js";
+import { whyNot } from "./why-not.js";
 
 /** Pages keep to the size of paper, and a little more. */
 const LARGEST = (96 / 72) * 1.2;
@@ -76,7 +77,7 @@ export function PdfView({
           setSizes([...all]);
       }
     })().catch((e: Error) => {
-      if (!gone) onFail(e.message);
+      if (!gone) onFail(whyNot(e));
     });
     return () => {
       gone = true;

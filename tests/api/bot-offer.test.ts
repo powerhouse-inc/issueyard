@@ -267,9 +267,7 @@ describe("bots on Issueyard's own host", () => {
           asker: "Bob",
           decided: "Bob",
         }),
-      ).rejects.toThrow(
-        "takes changes for others only from its administrators",
-      );
+      ).rejects.toThrow("here only administrators may make changes for others");
       // A project isn't left there without the issues it was for.
       const cara = await tracker.identity("cara");
       await tracker.addMember(workspace, cara, "admins");

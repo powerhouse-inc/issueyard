@@ -12,14 +12,14 @@ export const planStrings = {
   "plan.badge.archived": "Archived",
   "plan.untitled": "Untitled plan",
   "plan.open": "Open",
-  "plan.create.failed": "The plan couldn't be created. Try again.",
+  "plan.create.what": "create the plan",
   "plan.updatedBy": "{when} by {name}",
   "plan.revisionShort": "r{revision}",
   "plan.body.empty": "This plan is empty.",
   "plan.panel.resize": "Resize the comment panel",
   "plan.delete.offline":
-    "Deleting a plan needs a connection to the workspace server.",
-  "plan.delete.failed": "The plan couldn't be deleted. Try again.",
+    "We couldn't delete this plan. Check your connection and try again.",
+  "plan.delete.what": "delete this plan",
   "plan.byline":
     "Created by {creator} · Updated {when} by {editor} · Revision {revision}",
   "plan.markReady": "Mark Ready",
@@ -115,5 +115,5 @@ export const planStrings = {
     "{count, plural, one {# open comment} other {# open comments}}",
   "plan.notFound": "Plan not found",
   "plan.notFound.body":
-    "It may have been deleted, or it hasn't synced to this device yet.",
+    "It may have been deleted, or it hasn't arrived on this device yet.",
 } as const;

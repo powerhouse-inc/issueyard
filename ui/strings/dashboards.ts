@@ -259,5 +259,5 @@ export const dashboardStrings = {
   "dashboards.history.hover":
     "{status}: {time}, {count, plural, one {# stretch} other {# stretches}}",
   "dashboards.history.offline":
-    "Status history needs a connection to the workspace server.",
+    "We couldn't load the status history. Check your connection and reload the page.",
 } as const;

@@ -61,7 +61,8 @@ export const BOX_STATES: Record<string, Tray> = {
     uploads: [
       upload("screen.png", "image/png", 0.3 * MB, {
         status: "error",
-        error: "It didn't go up. Look at your connection.",
+        error:
+          "We couldn't upload this file. Check your connection and try again.",
         canRetry: true,
       }),
       upload("backup.zip", "application/zip", 61 * MB, {

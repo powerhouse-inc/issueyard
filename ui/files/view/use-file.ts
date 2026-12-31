@@ -32,6 +32,7 @@ import {
 } from "./bytes.js";
 import { piecesOf } from "./film.js";
 import { fromServer, givesNoAddress } from "./from-server.js";
+import { whyNot } from "./why-not.js";
 
 type Client = NonNullable<ReturnType<typeof useAttachments>>;
 type Ref = `attachment://v${number}:${string}`;
@@ -189,7 +190,7 @@ export function useAddress(
         setGot((was) =>
           was?.key === key && was.url === url ? was : { key, url },
         ),
-      (error: Error) => live && setGot({ key, error: error.message }),
+      (error: Error) => live && setGot({ key, error: whyNot(error) }),
     );
     return () => {
       live = false;

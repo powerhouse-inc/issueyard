@@ -34,7 +34,7 @@ This spec covers the inbox, watchers, mentions and desktop notifications; dashbo
 | `sync_error` | `SET_SYNC_STATUS` where a repository's `lastError` goes from empty to set | Workspace owners and admins who can read the project | "Sync with acme/api failed" |
 | `edit_not_applied` | A stored `UPDATE_PLAN` or `SET_DESCRIPTION` that carries a `StaleRevision` error after sync (offline edit that lost the merge). Depends on open question [Q6](13-open-questions.md#powerhouse-behavior-to-verify); see [How the notifier works](#how-the-notifier-works). | Its author, or the human the signing agent acts for | "Your edit to IY-42/P1 didn't apply because the plan changed" |
 | `forged_operation` | A bot-only operation that the workspace's bot key didn't sign, an applied roster operation the bot didn't sign ([How the notifier works](#how-the-notifier-works)), or a document whose policy, when the bot adopts it, isn't the template or names a `creator` ([14 §4](14-security.md#4-authorization-invariants)) | Workspace owners and admins | "A forged system operation on IY-42 was ignored" |
-| `sync_stuck` | The notifier's hourly sync watch, for each document that has been in sync `ERROR` for over an hour ([02](02-architecture.md#side-effects), [14 §10](14-security.md#10-sync-safety)). No operation produces it. | Workspace owners and admins who can read the document | "IY-42 can't sync: a change is stuck" |
+| `sync_stuck` | The notifier's hourly sync watch, for each document that has been in sync `ERROR` for over an hour ([02](02-architecture.md#side-effects), [14 §10](14-security.md#10-sync-safety)). No operation produces it. | Workspace owners and admins who can read the document | "A change to IY-42 is stuck" |
 
 A reaction notifies once per reacting person per comment: more emoji, or one removed and added again, stay quiet. If the author deleted that notification, the next new reaction notifies again. Plan comments have no reactions.
 
@@ -411,7 +411,7 @@ Rules per widget:
 
 Widgets load independently. A loading widget shows a skeleton shaped like it (a number, bars, a chart or a list); a failed one shows its error and Retry. The toolbar's freshness line is described under [Dashboards page](#dashboards-page). Queries re-run when the index subgraph's change feed ticks for the scope (debounced 5 s) and when the tab regains focus. Widgets that depend on the clock (`pulse`, `burnup`, `initiative_progress`) also refresh every 5 minutes.
 
-Dashboards read the index, so a device with a local replica always has them. On a browser-only Connect offline, widgets keep their last data under "Offline · updated 10:42"; on a first load offline the page says dashboards need a connection to the workspace server. Layout edits still work offline, because they are document operations; new widgets show placeholders until the connection returns.
+Dashboards read the index, so a device with a local replica always has them. On a browser-only Connect offline, widgets keep their last data under "Offline · updated 10:42"; on a first load offline the page says that dashboards need a connection. Layout edits still work offline, because they are document operations; new widgets show placeholders until the connection returns.
 
 ## Status history on an issue
 

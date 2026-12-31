@@ -1,6 +1,8 @@
 import catalog from "../../packages/agent-client/src/errors.json" with { type: "json" };
 import { formatDateTime, t } from "../strings/index.js";
 import { IndexApiError } from "./index-api.js";
+import { isPlain, plainError } from "./plain-error.js";
+import { tell } from "./tell.js";
 
 const sentences = new Map(
   catalog.errors.map((entry) => [entry.code, entry.sentence.en]),
@@ -9,16 +11,10 @@ const sentences = new Map(
 const screamingSnake = (name: string) =>
   name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase();
 
-/**
- * The catalog code of an error a reducer, a policy or the index subgraph
- * raised: a GraphQL code as is, a reducer error's class name in
- * SCREAMING_SNAKE_CASE (17 "Naming"), or DENIED for a policy refusal.
- */
-export function errorCodeOf(error: {
-  message?: string;
-  code?: string;
-  kind?: string;
-}): string {
+type Failure = { message?: string; code?: string; kind?: string };
+
+/** The code of an error that has a sentence, wherever the error names it. */
+function knownCodeOf(error: Failure): string | undefined {
   if (error.kind === "denied") return "DENIED";
   if (error.code && sentences.has(error.code)) return error.code;
   const message = error.message ?? "";
@@ -27,6 +23,19 @@ export function errorCodeOf(error: {
     const code = screamingSnake(word);
     if (sentences.has(code)) return code;
   }
+  return error.code && knownSentence(error.code) ? error.code : undefined;
+}
+
+/**
+ * The catalog code of an error a reducer, a policy or the index subgraph
+ * raised: a GraphQL code as is, a reducer error's class name in
+ * SCREAMING_SNAKE_CASE (17 "Naming"), or DENIED for a policy refusal. One
+ * without a sentence of its own goes to the console.
+ */
+export function errorCodeOf(error: Failure): string {
+  const known = knownCodeOf(error);
+  if (known) return known;
+  tell(error);
   return error.code ?? "UNKNOWN";
 }
 
@@ -52,13 +61,14 @@ export function rawError(error: unknown): string {
 
 /**
  * `reason` when it already reads as a sentence, such as "The folder doesn't
- * exist.". Undefined when it holds a path, a URL, a code or a number, which
- * must not be shown.
+ * exist.". Undefined when it holds a path, a URL, a code, a number or a word
+ * for programmers, which must not be shown.
  */
 export function plainSentence(reason: string): string | undefined {
   const text = reason.trim();
   return /^[A-Za-z][A-Za-z ,.'’-]*\.$/.test(text) &&
-    !/[A-Z_]{4,}|\.\w/.test(text)
+    !/[A-Z_]{4,}|\.\w/.test(text) &&
+    isPlain(text)
     ? text
     : undefined;
 }
@@ -71,7 +81,7 @@ export function plainSentence(reason: string): string | undefined {
 export function reasonOf(error: unknown): string | undefined {
   const known =
     typeof error === "object" && error !== null
-      ? knownSentence(errorCodeOf(error))
+      ? knownSentence(knownCodeOf(error) ?? "UNKNOWN")
       : undefined;
   return (
     known ??
@@ -81,10 +91,28 @@ export function reasonOf(error: unknown): string | undefined {
   );
 }
 
+/**
+ * What to say where one sentence is all there is: the reason, or what we
+ * couldn't do (`what`, such as "save this view") and what to do now.
+ */
+export function sentenceFor(error: unknown, what?: string): string {
+  const isAnswer = error instanceof IndexApiError;
+  if (!isAnswer || error.code !== "NETWORK") {
+    const reason = reasonOf(error);
+    if (reason) return reason;
+    // What the index says is for programmers, also when it reads as a sentence.
+    return plainError(isAnswer ? { cause: error } : error, what);
+  }
+  // Before Issueyard is loaded there, everything is "not found".
+  const starts = error.message === "HTTP 404";
+  return plainError(starts ? { status: 503, cause: error } : error, what);
+}
+
 /** `reasonOf` for `Failure`, or `fallback` with the raw error to copy. */
 export function explained(error: unknown, fallback: string) {
   const sentence = reasonOf(error);
   if (sentence) return { text: sentence };
+  tell(error);
   return {
     text: fallback,
     details: [

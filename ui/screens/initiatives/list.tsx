@@ -9,6 +9,7 @@ import { throttled, useAccount, useSetPreference } from "../../lib/account.js";
 import { AppLink, paths, useGo } from "../../lib/links.js";
 import { cn } from "../../lib/utils.js";
 import { EmptyState } from "../../shell/empty-state.js";
+import { sentenceFor } from "../../lib/errors.js";
 import { t } from "../../strings/index.js";
 import { useViewsWorkspace } from "../views/data/use-workspace.js";
 import {
@@ -162,8 +163,8 @@ function Loaded(props: { data: ViewsWorkspace; projectId?: string }) {
         after: last.endCursor,
       });
       setMore((m) => [...m, { key, base: first, page: next }]);
-    } catch {
-      toast.error(t("initiatives.loadError"));
+    } catch (error) {
+      toast.error(sentenceFor(error, t("initiatives.load.what")));
     } finally {
       setLoadingMore(false);
     }

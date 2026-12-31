@@ -7,7 +7,9 @@ export const initiativeStrings = {
   "initiatives.empty.filtered":
     "No initiatives match this tab. Switch tabs or create a new initiative.",
   "initiatives.loading": "Loading initiatives",
-  "initiatives.loadError": "Initiatives couldn't be loaded. Try again.",
+  "initiatives.loadError":
+    "We couldn't load the initiatives. Please try again.",
+  "initiatives.load.what": "load more initiatives",
   "initiatives.retry": "Try again",
   "initiatives.loadMore": "Show more",
   "initiatives.tabs.label": "Initiative status",
@@ -85,8 +87,7 @@ export const initiativeStrings = {
     "{count, plural, =0 {No issues are linked to it.} one {# issue is linked to it and will show No initiative.} other {# issues are linked to it and will show No initiative.}}",
   "initiatives.detail.deleteConfirm": "Delete initiative",
   "initiatives.detail.deleted": "Initiative deleted",
-  "initiatives.detail.deleteFailed":
-    "The initiative couldn't be deleted. Try again.",
+  "initiatives.detail.delete.what": "delete this initiative",
   "initiatives.detail.notFound": "This initiative doesn't exist.",
   "initiatives.detail.titleLabel": "Initiative title",
   "initiatives.detail.status": "Status",

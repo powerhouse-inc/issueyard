@@ -117,7 +117,11 @@ describe("the box on an issue", () => {
     fireEvent.drop(box()!, { dataTransfer: filesOf(picture("a.png")) });
     await waitFor(() => expect(up.names()).toEqual(["a.png"]));
     act(() => up.fail("a.png"));
-    expect(await screen.findByText(t("uploads.error.failed"))).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "We couldn't upload this file. Please try again.",
+      ),
+    ).toBeTruthy();
     await userEvent.click(
       screen.getByRole("button", {
         name: t("uploads.again.name", { name: "a.png" }),
@@ -125,7 +129,7 @@ describe("the box on an issue", () => {
     );
     await waitFor(() => expect(up.names()).toEqual(["a.png"]));
     act(() => up.fail("a.png"));
-    await screen.findByText(t("uploads.error.failed"));
+    await screen.findByText("We couldn't upload this file. Please try again.");
     await userEvent.click(
       screen.getByRole("button", {
         name: t("uploads.remove", { name: "a.png" }),

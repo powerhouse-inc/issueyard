@@ -349,7 +349,7 @@ describe("Settings → Webhooks", () => {
     expect(await screen.findByText(t("webhooks.noServer"))).toBeTruthy();
     expect(screen.queryByText(t("webhooks.loading"))).toBeNull();
     expect(errorSentence("WEBHOOK_NO_KEY")).toBe(
-      "Webhooks aren't set up on this server yet. Ask the person who runs it to set an encryption key (ISSUEYARD_TOKEN_KEY).",
+      "Webhooks aren't set up here yet. Ask whoever looks after your workspace.",
     );
   });
 });

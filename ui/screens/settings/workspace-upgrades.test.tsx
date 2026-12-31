@@ -27,7 +27,6 @@ import { WorkspaceGeneral } from "./workspace-general.js";
 
 afterEach(cleanup);
 
-const HOST = "yard.example.com";
 const PHONE = {
   switchboardKey: "did:key:phone",
   label: "Bob's phone",
@@ -64,7 +63,7 @@ function renderGeneral(
         role={role}
         dispatch={store.dispatch}
         api={api}
-        owner={{ api, host: HOST }}
+        owner={{ api }}
       />
     </WorkspaceProvider>,
   );
@@ -129,15 +128,13 @@ describe("Workspace → General → documents waiting to upgrade", () => {
       api.upgrades = [ISSUES, { ...ISSUES, documentType: "issueyard/plan" }];
     });
     expect(await screen.findByText("Issues waiting to upgrade")).toBeTruthy();
-    expect(
-      screen.getByText("Files waiting to upgrade (issueyard/plan)"),
-    ).toBeTruthy();
+    expect(screen.getByText("Files waiting to upgrade (plan)")).toBeTruthy();
   });
 
-  it("says the check needs the owner's host when it can't be reached, and tries again", async () => {
+  it("says the workspace can't be reached, and tries again", async () => {
     renderGeneral("admin", (api) => api.failNext("pendingUpgrades", "NETWORK"));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      `This needs a connection to ${HOST}.`,
+      t("upgrades.offline"),
     );
     await click("Try again");
     expect(await screen.findByText("Bob's phone")).toBeTruthy();
@@ -150,7 +147,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
     api.failNext("pendingUpgrades", "NETWORK");
     window.dispatchEvent(new Event("online"));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      `This needs a connection to ${HOST}.`,
+      t("upgrades.offline"),
     );
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: "Upgrade anyway" })
@@ -163,7 +160,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
       fake.failNext("pendingUpgrades", "QUERY_TIMEOUT"),
     );
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Issueyard couldn't check for files that wait to upgrade. Try again.",
+      t("upgrades.loadFailed"),
     );
     await click("Try again");
     await screen.findByText("Bob's phone");
@@ -171,7 +168,7 @@ describe("Workspace → General → documents waiting to upgrade", () => {
     await click("Upgrade anyway");
     await click("Upgrade anyway", await screen.findByRole("dialog"));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "The workspace is moving to another server.",
+      "The workspace is moving to another home.",
     );
   });
 

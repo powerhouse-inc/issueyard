@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { plainSentence, rawError, reasonOf } from "./errors.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  errorCodeOf,
+  plainSentence,
+  rawError,
+  reasonOf,
+  sentenceFor,
+} from "./errors.js";
 import { IndexApiError } from "./index-api.js";
 import { pushFailure, syncFailure } from "./sync-failure.js";
 
@@ -20,6 +26,8 @@ describe("plainSentence", () => {
     "Set ISSUEYARD_HOME first.",
     "Can't open connections.json.",
     "fetch failed",
+    "The Switchboard can't be reached.",
+    "The reactor isn't open.",
     "",
   ])("puts %s under details", (reason) =>
     expect(plainSentence(reason)).toBeUndefined(),
@@ -41,6 +49,59 @@ it("gives a reason only when it is a sentence, never an error's raw text", () =>
     undefined,
   ])
     expect(reasonOf(raw)).toBeUndefined();
+});
+
+describe("sentenceFor", () => {
+  let logged: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [
+      new IndexApiError("NETWORK", "TypeError: Failed to fetch"),
+      "We couldn't save this view. Check your connection and try again.",
+    ],
+    // During an update, before Issueyard is loaded there.
+    [
+      new IndexApiError("NETWORK", "HTTP 404"),
+      "We couldn't save this view. Please try again in a moment.",
+    ],
+    [
+      new IndexApiError("INTERNAL_SERVER_ERROR", "Bad things happened."),
+      "We couldn't save this view. Please try again.",
+    ],
+    [
+      new IndexApiError("UNKNOWN", "The row is gone."),
+      "We couldn't save this view. Please try again.",
+    ],
+    [
+      new Error("insert into views - deadlock detected"),
+      "We couldn't save this view. Please try again.",
+    ],
+  ])("says what we couldn't do about %s, and logs the cause", (error, says) => {
+    expect(sentenceFor(error, "save this view")).toBe(says);
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
+  it("gives the reason of an error that has one", () => {
+    expect(
+      sentenceFor(new IndexApiError("SLUG_TAKEN", "taken"), "save this view"),
+    ).toBe("This address is taken. Try another one.");
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("logs an error once whose code has no sentence", () => {
+    const error = new IndexApiError("INTERNAL_SERVER_ERROR", "deadlock");
+    expect(errorCodeOf(error)).toBe("INTERNAL_SERVER_ERROR");
+    errorCodeOf(error);
+    expect(logged).toHaveBeenCalledOnce();
+    errorCodeOf(new IndexApiError("NETWORK", "offline"));
+    expect(logged).toHaveBeenCalledOnce();
+  });
 });
 
 it("writes an error in full, once", () => {

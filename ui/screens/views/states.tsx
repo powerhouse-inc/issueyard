@@ -1,10 +1,8 @@
 // Empty and loading states of 06 "Empty and loading states".
 import { useEffect, useState, type ReactNode } from "react";
-import { useDefaultDrivesUrl } from "@powerhousedao/reactor-browser";
 import { Button } from "../../components/ui/button.js";
 import { paths, useGo } from "../../lib/links.js";
 import { useRecentIssues } from "../../lib/recent-issues.js";
-import { switchboardOrigin } from "../../lib/use-index-api.js";
 import { useOptionalWorkspace } from "../../lib/workspace-context.js";
 import { Skeleton } from "../../components/ui/skeleton.js";
 import { Spot, type SpotName } from "../../shell/art.js";
@@ -39,12 +37,10 @@ function Offline() {
   const data = useOptionalWorkspace();
   const go = useGo();
   const recent = useRecentIssues(data?.workspace.header.id);
-  const origin = switchboardOrigin(useDefaultDrivesUrl());
-  const host = origin ? new URL(origin).host : t("offline.host.fallback");
   return (
     <Empty
       art="offline"
-      title={t("views.state.offline", { host })}
+      title={t("views.state.offline")}
       body={t("views.state.offlineBody")}
     >
       {data && recent.length > 0 && (

@@ -118,9 +118,9 @@ export const settingsStrings = {
     "Versions, updates, and a diagnostics file you can send yourself.",
   "settings.account.about.versions": "Versions",
   "settings.account.about.version": "This app",
-  "settings.account.about.server": "Server",
-  "settings.account.about.minimum": "Oldest app the server accepts",
-  "settings.account.about.unreachable": "Can't be reached",
+  "settings.account.about.server": "Workspace version",
+  "settings.account.about.minimum": "Oldest app that works with it",
+  "settings.account.about.unreachable": "Couldn't be checked",
   "settings.account.about.diagnostics": "Diagnostics",
   "settings.account.about.diagnostics.description":
     "Writes a file on this computer with the versions above. Nothing is sent anywhere.",
@@ -148,19 +148,19 @@ export const settingsStrings = {
     "Back up again. If it keeps failing, put the error details in a bug report.",
   "settings.backup.folder": "Folder",
   "settings.backup.notRequested": "The backup didn't start",
-  "settings.backup.noAnswer": "Issueyard's server didn't answer. Try again.",
+  "settings.backup.noAnswer": "Issueyard didn't answer. Try again.",
   "settings.backup.pending":
     "Waiting for the app to restart, to back up into {destination}",
   "settings.backup.unavailable": "Can't be read",
   "settings.backup.now": "Back up now",
   "settings.backup.confirm.title": "Back up this computer?",
   "settings.backup.confirm.restart":
-    "Issueyard restarts its server to copy the data with its stores closed, so sync and agents pause for a moment. There is {size} to copy.",
+    "A part of Issueyard restarts so that nothing changes while the data is copied. New changes and agents wait for a moment. There is {size} to copy.",
   "settings.backup.confirm.private":
-    "The backup holds this app's signing key, so keep it as private as this computer. It doesn't hold the GitHub token key, which stays in this computer's keychain: restored on another computer, GitHub is connected again.",
+    "The backup holds this app's signing key, so keep it as private as this computer. It doesn't hold the key to your GitHub connections, which stays in this computer's keychain: after a restore on another computer, connect GitHub again.",
   "settings.backup.confirm.choose": "Choose folder…",
   "settings.backup.restarting":
-    "Backing up. Issueyard is restarting its server…",
+    "Backing up. A part of Issueyard is restarting…",
   "settings.backup.notRestarted": "Issueyard couldn't restart",
   "settings.backup.notRestarted.text":
     "Your backup is ready to run. Quit Issueyard and open it again to start it.",
@@ -205,12 +205,12 @@ export const settingsStrings = {
   "settings.restore.confirm.checking": "Checking the backup…",
   "settings.restore.confirm.backup": "The backup of {when} · {size}",
   "settings.restore.confirm.replace":
-    "This device's workspaces go back to that time: what was made since is no longer in the app. The data the app has now moves to a new folder in the data folder, and this page shows which. Issueyard restarts its server, so sync and agents pause for a moment.",
+    "This device's workspaces go back to that time: what was made since is no longer in the app. The data the app has now moves to a new folder in the data folder, and this page shows which. A part of Issueyard restarts, so new changes and agents wait for a moment.",
   "settings.restore.confirm.otherKey":
     "This backup is from another computer or another data folder. Its signing key replaces this app's, so don't run Issueyard on that data again: two apps with one key sign as one bot. Each GitHub connection shows Reconnect needed until you connect it again.",
   "settings.restore.confirm.submit": "Restore and restart",
   "settings.restore.restarting":
-    "Restoring. Issueyard is restarting its server…",
+    "Restoring. A part of Issueyard is restarting…",
   "settings.restore.notRestarted.text":
     "The restore is ready to run. Quit Issueyard and open it again to start it.",
 

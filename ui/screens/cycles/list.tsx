@@ -18,6 +18,7 @@ import {
 } from "../../lib/workspace.js";
 import { useProject, useWorkspace } from "../../lib/workspace-context.js";
 import { EmptyState } from "../../shell/empty-state.js";
+import { tell } from "../../lib/tell.js";
 import { formatRange, t } from "../../strings/index.js";
 import { cycleLength } from "../../../packages/planning/src/index.js";
 import { CycleActions, cycleWrites, useTransfer } from "./actions.js";
@@ -124,7 +125,10 @@ export function CyclesPage(props: {
         setPlanned(next);
         setCompleted(done);
       })
-      .catch(() => live && setFailed(true));
+      .catch((error: unknown) => {
+        tell(error);
+        if (live) setFailed(true);
+      });
     return () => {
       live = false;
     };

@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog.js";
+import { sentenceFor } from "../../lib/errors.js";
 import { t } from "../../strings/index.js";
 import { isRisky, saveBlob } from "../files.js";
 
@@ -18,7 +19,8 @@ type Asked = { name: string; load: () => Promise<Blob> };
 function save({ name, load }: Asked) {
   load().then(
     (blob) => saveBlob(blob, name),
-    () => toast.error(t("files.downloadFailed", { name })),
+    (error: unknown) =>
+      toast.error(sentenceFor(error, t("files.download.what", { name }))),
   );
 }
 

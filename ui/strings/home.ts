@@ -16,14 +16,14 @@ export const homeStrings = {
   "home.change.working": "Moving your account…",
   "home.change.cancel": "Cancel",
   "home.change.tooOld":
-    "That server needs Issueyard {minimum} or later. Update this app first.",
+    "That home server needs Issueyard {minimum} or later. Update this app first.",
   "home.change.notAllowed":
-    "This server doesn't accept new accounts. Ask its operator to add your address.",
+    "That home server doesn't accept new accounts. Ask whoever looks after it to add your address.",
   "home.change.done": "Your home is now {domain}.",
   "home.change.oldUnreachable":
-    "The old home couldn't be reached, so your other devices don't know about the new one yet. Point each of them at it below.",
+    "We couldn't reach the old home, so your other devices don't know about the new one yet. Point each of them at it below.",
   "home.change.ownersUnreached":
-    "{hosts} couldn't be reached. Your workspace list is checked again the next time Issueyard starts.",
+    "We couldn't reach {hosts}. Your workspace list is checked again the next time Issueyard starts.",
   "home.pointHere.title": "Use a different home server on this device",
   "home.pointHere.body":
     "For a device whose old home server is gone. Reload Issueyard afterwards.",

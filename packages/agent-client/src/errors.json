@@ -56,7 +56,7 @@
       "code": "SWITCHBOARD_UNCHANGED",
       "raisedBy": ["SET_SWITCHBOARD"],
       "sentence": {
-        "en": "The workspace already uses this server."
+        "en": "The workspace already lives there."
       }
     },
     {
@@ -1028,7 +1028,7 @@
       "code": "ACCOUNT_NOT_ALLOWED",
       "raisedBy": ["createAccount", "createWorkspace", "moveWorkspace"],
       "sentence": {
-        "en": "This server doesn't accept your account. Ask its operator to add your address."
+        "en": "Your account isn't allowed here yet. Ask whoever looks after your workspace to add your address."
       }
     },
     {
@@ -1040,7 +1040,7 @@
         "registerDevice"
       ],
       "sentence": {
-        "en": "This server has no account for you. Sign in on your home server or create an account first."
+        "en": "You don't have an account here yet. Sign in on your home server or create an account first."
       }
     },
     {
@@ -1068,7 +1068,7 @@
       "code": "MOVE_NOT_READY",
       "raisedBy": ["moveWorkspace"],
       "sentence": {
-        "en": "The move can't go on yet: changes are still syncing, or the server change hasn't arrived."
+        "en": "The move can't go on yet: some changes are still on their way. Try again in a moment."
       }
     },
     {
@@ -1082,7 +1082,7 @@
       "code": "WORKSPACE_MOVING",
       "raisedBy": ["forceUpgrade"],
       "sentence": {
-        "en": "The workspace is moving to another server. Upgrades wait until the move ends."
+        "en": "The workspace is moving to another home. Upgrades wait until the move ends."
       }
     },
     {
@@ -1186,7 +1186,7 @@
       "code": "WEBHOOK_ADDRESS_INVALID",
       "raisedBy": ["createWebhook", "updateWebhook"],
       "sentence": {
-        "en": "This address can't be used. It has to begin with https:// and be open to the internet. Whoever runs this server can allow a service in its own network with ISSUEYARD_WEBHOOK_HOSTS."
+        "en": "This address can't be used. It has to begin with https:// and be open to the internet. For a service in your own network, ask whoever looks after your workspace to allow it."
       }
     },
     {
@@ -1218,7 +1218,7 @@
         "updateIncomingWebhook"
       ],
       "sentence": {
-        "en": "Webhooks aren't set up on this server yet. Ask the person who runs it to set an encryption key (ISSUEYARD_TOKEN_KEY)."
+        "en": "Webhooks aren't set up here yet. Ask whoever looks after your workspace."
       }
     },
     {
@@ -1281,7 +1281,7 @@
       "code": "HOST_NOT_ALLOWED",
       "raisedBy": ["addGitHubConnection"],
       "sentence": {
-        "en": "That GitHub host isn't allowed on this server. Ask your server operator to allow it."
+        "en": "That GitHub address isn't allowed here yet. Ask whoever looks after your workspace to allow it."
       }
     },
     {
@@ -1344,7 +1344,7 @@
       "code": "RATE_LIMITED",
       "raisedBy": ["every field of the index subgraph"],
       "sentence": {
-        "en": "Too many requests. Wait a moment and try again."
+        "en": "That was a lot at once. Wait a moment and try again."
       },
       "mcp": {
         "code": "rate_limited"
@@ -1364,7 +1364,7 @@
       "code": "NOT_OWNER",
       "raisedBy": ["every field of the index subgraph"],
       "sentence": {
-        "en": "Only the workspace's own server can do this."
+        "en": "This can only be done at the address where the workspace lives."
       },
       "mcp": {
         "code": "unavailable"
@@ -1374,7 +1374,7 @@
       "code": "SERVER_SIGNED_OUT",
       "raisedBy": ["every mutation the Switchboard signs as the bot"],
       "sentence": {
-        "en": "This server's approval in Renown has ended. Its owner has to approve it again."
+        "en": "Issueyard's approval in Renown has ended. Whoever looks after your workspace has to approve it again."
       },
       "mcp": {
         "code": "unavailable"

@@ -35,7 +35,8 @@ export async function createInitiative(input: {
   initiative: NewInitiative;
 }): Promise<string> {
   const client = getFullReactorClient();
-  if (!client) throw new Error("The reactor isn't open.");
+  if (!client)
+    throw new Error("This workspace isn't open yet. Try again in a moment.");
   const { initiative } = input;
   const draft = await client.read.newDocument(INITIATIVE_TYPE);
   await attachPolicy(

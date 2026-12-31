@@ -6,7 +6,7 @@ export const webhookStrings = {
     "Other services add issues here, and hear what happens to them.",
   "webhooks.adminsOnly": "Only owners and admins can see and change webhooks.",
   "webhooks.noServer":
-    "Webhooks need a server. They aren't available on a browser-only drive.",
+    "Webhooks aren't available here: this workspace is stored only in your browser.",
   "webhooks.add": "Add outgoing webhook",
   "webhooks.list": "Going out",
   "webhooks.list.description":
@@ -14,10 +14,13 @@ export const webhookStrings = {
   "webhooks.empty":
     "No webhooks yet. Add one to hear of new and finished issues in your chat.",
   "webhooks.loading": "Loading…",
-  "webhooks.loadFailed": "Couldn't load the webhooks.",
+  "webhooks.loadFailed": "We couldn't load the webhooks.",
   "webhooks.retry": "Try again",
   "webhooks.noKey":
-    "This server can't keep webhooks yet: it has no key to encrypt their addresses with. Whoever runs it has to set ISSUEYARD_TOKEN_KEY or PH_WORKFLOWS_SECRETS_MASTER_KEY.",
+    "Webhooks aren't set up here yet. Ask whoever looks after your workspace.",
+  "webhooks.noKey.details": "Technical details",
+  "webhooks.noKey.set":
+    "Issueyard has no key to encrypt the addresses with. Set ISSUEYARD_TOKEN_KEY or PH_WORKFLOWS_SECRETS_MASTER_KEY where it runs.",
 
   "webhooks.form.chat": "Chat message",
   "webhooks.form.json": "JSON",
@@ -35,7 +38,7 @@ export const webhookStrings = {
   "webhooks.stopped.maker":
     "It worked for {name}, who isn't an owner or admin anymore. Take it over, and it sends what you can open.",
   "webhooks.stopped.address":
-    "Its address can't be read anymore, because the server's key changed. Enter it again.",
+    "Its address can't be read anymore, because the key that protects it changed. Enter it again.",
   "webhooks.takeOver": "Take over",
   "webhooks.enterAddress": "Enter address",
 
@@ -144,7 +147,7 @@ export const webhookStrings = {
   "incoming.stopped.project":
     "Its project was deleted, archived or restricted. Pick another one.",
   "incoming.stopped.secret":
-    "Its secret can't be read anymore, because the server's key changed. Enter it again.",
+    "Its secret can't be read anymore, because the key that protects it changed. Enter it again.",
   "incoming.pickProject": "Pick project",
   "incoming.enterSecret": "Enter secret",
   "incoming.howTo": "How to use it",

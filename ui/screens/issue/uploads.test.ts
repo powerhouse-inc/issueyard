@@ -139,7 +139,7 @@ describe("a file that isn't attached", () => {
     up.fail("a.txt");
     await vi.waitFor(() => expect(of("a.txt").status).toBe("error"));
     expect(of("a.txt")).toMatchObject({
-      error: t("uploads.error.failed"),
+      error: "We couldn't upload this file. Please try again.",
       canRetry: true,
     });
     expect(up.dispatched).toEqual([]);

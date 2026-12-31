@@ -86,18 +86,14 @@ const offlineList = (children: ReactNode = null) => (
 
 describe("lists of a browser-only Connect whose owner is unreachable", () => {
   // AC 06-25
-  it("names the host, lists the issues opened recently, and opens them from the local store", async () => {
+  it("says so, lists the issues opened recently, and opens them from the local store", async () => {
     await recordRecentIssue(workspaceId, {
       id: "tk-first",
       key: "IY-1",
       title: "Fix login redirect",
     });
     const view = renderInRouter(offlineList(), "/acme/views");
-    expect(
-      await screen.findByText(
-        t("views.state.offline", { host: "home.example.test" }),
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText(t("views.state.offline"))).toBeTruthy();
     expect(screen.getByText(t("views.state.offlineBody"))).toBeTruthy();
     fireEvent.click(await screen.findByText("IY-1 Fix login redirect"));
     await waitFor(() =>

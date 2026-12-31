@@ -42,8 +42,8 @@ export const uploadStrings = {
   "uploads.error.empty": "This file is empty.",
   "uploads.error.tooLarge":
     "{size} is too large. The most is {limit} for {kind, select, picture {a picture} other {a file}}.",
-  "uploads.error.failed": "It didn't go up. Look at your connection.",
-  "uploads.error.tooLargeHere": "The server doesn't take a file this large.",
+  "uploads.what": "upload this file",
+  "uploads.error.tooLargeHere": "This file is too large to attach here.",
   "uploads.full":
     "An issue holds {max, number} files. {count, plural, one {# more was} other {# more were}} left out: {names}",
   "uploads.dismiss": "Dismiss",

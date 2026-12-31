@@ -102,6 +102,8 @@ All user-visible text lives in `ui/strings/en.ts` as keyed entries with ICU mess
 
 The rule is enforced by a script, `scripts/criteria/jsx-literals.ts`, that the `criteria` check runs: it parses every `.tsx` file outside `ui/strings/` and fails on a JSX text node or a string-valued `title`, `placeholder`, `alt` or `aria-label` longer than one character. It is a script and not a lint rule because oxlint, the scaffold's linter, takes no custom rules.
 
+Texts say what we couldn't do and what the person can do now, never how the software is built: no "Switchboard", "server" or status numbers, and no raw error. `ui/strings/plain-words.test.ts` fails on such words. `sentenceFor` in `ui/lib/errors.ts` turns an error into a sentence and puts its cause in the console. Pages where somebody sets up GitHub, webhooks, agents or a home server may use the words that this work needs.
+
 Dates and relative times come from one `formatDate`, `formatRelative` and `formatRange` module, using the viewer's locale and the rules in [05](05-issues.md#dates) and [06](06-views-and-navigation.md). v1 ships English only; the module shape is what makes [01](01-feature-inventory.md)'s "Localization (Later)" possible.
 
 ## Logging

@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
+import { tell } from "../../lib/tell.js";
 import { useOnReturn } from "../../lib/use-on-return.js";
 import type {
   ProjectDocument,
@@ -90,7 +91,10 @@ export function IncomingWebhooks(props: {
         setList(answer);
         setFailed(false);
       },
-      () => !stale && setFailed(true),
+      (error: unknown) => {
+        tell(error);
+        if (!stale) setFailed(true);
+      },
     );
     return () => {
       stale = true;

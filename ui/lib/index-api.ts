@@ -7,6 +7,7 @@
 // ui/screens/testing/fake-index-api.ts.
 import { listenToChanges } from "./change-feed.js";
 import { clientVersionHeaders, updateRequiredFor } from "./client-gate.js";
+import { tell } from "./tell.js";
 
 export type StatusCategory =
   | "BACKLOG"
@@ -687,8 +688,11 @@ export const httpCode = (status: number): string => {
 };
 
 /** The error code of anything a call threw: a GraphQL code, or `NETWORK`. */
-export const errorCode = (error: unknown) =>
-  error instanceof IndexApiError ? error.code : "NETWORK";
+export function errorCode(error: unknown): string {
+  if (error instanceof IndexApiError) return error.code;
+  tell(error);
+  return "NETWORK";
+}
 
 type GraphQLResponse = {
   data?: Record<string, unknown> | null;

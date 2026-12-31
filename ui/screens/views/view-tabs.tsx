@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
 import { cn } from "../../lib/utils.js";
+import { sentenceFor } from "../../lib/errors.js";
 import { t } from "../../strings/index.js";
 import { VIEW_ICONS, type ViewIcon } from "./data/saved-views.js";
 import type { SavedView } from "./model/view-state.js";
@@ -377,7 +378,9 @@ export function SaveViewDialog(props: {
             props
               .onSubmit({ name: name.trim(), icon, shared })
               .then(() => props.onOpenChange(false))
-              .catch(() => toast.error(t("views.save.failed")))
+              .catch((error: unknown) =>
+                toast.error(sentenceFor(error, t("views.save.what"))),
+              )
               .finally(() => setBusy(false));
           }}
         >

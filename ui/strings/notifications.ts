@@ -30,7 +30,7 @@ export const notificationStrings = {
     "New assignments, mentions and comments on issues you watch land here.",
   "inbox.select.empty": "Select an item to read it",
   "inbox.loading": "Loading…",
-  "inbox.error": "The inbox didn't load",
+  "inbox.error": "We couldn't load your inbox",
   "inbox.error.text": "Try again in a moment.",
   "inbox.retry": "Try again",
   "inbox.offline": "Offline. The inbox shows what was loaded last.",
@@ -62,12 +62,13 @@ export const notificationStrings = {
   "inbox.detail.syncError.open": "Open repository settings",
   "inbox.detail.forged": "An unauthorized automatic change was blocked",
   "inbox.detail.forged.body":
-    "Blocked an automatic change ({operation}) on {document} from {signer}. Nothing changed.",
+    "We blocked an automatic change to {document} by {signer}. Nothing changed.",
   "inbox.detail.forged.open": "Open issue",
-  "inbox.detail.stuck": "{issue} can't sync",
+  "inbox.detail.forged.other": "a file of this workspace",
+  "inbox.detail.stuck": "A change to {issue} is stuck",
   "inbox.detail.stuck.since": "Stuck since {time}.",
   "inbox.detail.stuck.admins":
-    "The operator of the workspace server has to clear it.",
+    "Ask whoever looks after your workspace to clear it.",
   "inbox.detail.gone": "This item is no longer available.",
   "inbox.prompt.text":
     "Get notified on this device about mentions and assignments?",
@@ -81,8 +82,7 @@ export const notificationStrings = {
   "settings.notifications.autoWatch.default": "Workspace default",
   "settings.notifications.autoWatch.always": "Always",
   "settings.notifications.autoWatch.never": "Never",
-  "settings.notifications.autoWatch.offline":
-    "Needs a connection to the workspace server.",
+  "settings.notifications.autoWatch.offline": "Needs a connection.",
   "settings.notifications.autoWatch.elsewhere":
     "Auto-watch is set in each workspace, on your profile there.",
   "settings.notifications.autoWatch.link": "Your profile in {name}",
@@ -114,7 +114,7 @@ export const notificationStrings = {
   "notification.type.SYNC_ERROR": "Sync errors",
   "notification.type.EDIT_NOT_APPLIED": "Edits that didn't apply",
   "notification.type.FORGED_OPERATION": "Blocked unauthorized changes",
-  "notification.type.SYNC_STUCK": "Stuck sync",
+  "notification.type.SYNC_STUCK": "Stuck changes",
   "watch.manage": "Manage watchers",
   "watch.manage.title": "Watchers",
   "watch.reason.CREATOR": "Creator",

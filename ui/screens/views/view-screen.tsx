@@ -20,6 +20,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.js";
+import { sentenceFor } from "../../lib/errors.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
 import { useInitiatives } from "./data/use-initiatives.js";
@@ -840,7 +841,9 @@ export function ViewScreen(props: ViewScreenProps) {
                 if (saved?.id === view.id)
                   props.onSelectFixed(props.fixed[0].id);
               })
-              .catch(() => toast.error(t("views.delete.failed")));
+              .catch((error: unknown) =>
+                toast.error(sentenceFor(error, t("views.delete.what"))),
+              );
           }}
         />
       )}

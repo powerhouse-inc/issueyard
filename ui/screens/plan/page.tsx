@@ -41,7 +41,7 @@ import {
 import { systemClock, type Clock } from "../../lib/clock.js";
 import { grammarGeneration, onGrammarLoaded } from "../../lib/highlight.js";
 import { at, dispatchAsync, newId, type Dispatch } from "../../lib/dispatch.js";
-import { errorCodeOf } from "../../lib/errors.js";
+import { errorCodeOf, sentenceFor } from "../../lib/errors.js";
 import { paths, useGo } from "../../lib/links.js";
 import { atLeast, type PlanDocument } from "../../lib/workspace.js";
 import { formatDate, formatRelative, t } from "../../strings/index.js";
@@ -361,8 +361,8 @@ export function PlanScreen(props: {
         documentId: planId,
       });
       go(paths.issue(scope.slug, issueKey));
-    } catch {
-      toast.error(t("plan.delete.failed"));
+    } catch (error) {
+      toast.error(sentenceFor(error, t("plan.delete.what")));
     }
   };
 
