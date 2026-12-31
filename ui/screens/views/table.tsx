@@ -232,6 +232,7 @@ export const Table = memo(function Table() {
     phone,
     selected: selection.ids.has(row.id) ? chosen : undefined,
     focused: selection.focused === row.id,
+    when: formatRelative(row.updatedAt),
     selecting: selection.ids.size > 0,
     onFocus: selection.setFocused,
     onPick: selection.click,
@@ -521,6 +522,8 @@ const Row = memo(function Row(props: {
   /** The whole selection, when this row is in it. */
   selected: readonly IssueRow[] | undefined;
   focused: boolean;
+  /** How long ago it changed, as it says: another text draws it again. */
+  when: string;
   /** Something is selected, here or elsewhere. */
   selecting: boolean;
   onFocus: Selection["setFocused"];
@@ -530,7 +533,6 @@ const Row = memo(function Row(props: {
   const view = useStillView();
   const { row, focused, selecting } = props;
   const selected = !!props.selected;
-  const now = new Date();
   const project = projectById(view.data, row.projectId);
   const targets = props.selected ?? [row];
   // The agent mark ends the title unless the agent has its own column.
@@ -542,7 +544,7 @@ const Row = memo(function Row(props: {
       case "updated":
         return (
           <span className="truncate text-xs text-muted-foreground">
-            {formatRelative(row.updatedAt, now)}
+            {props.when}
           </span>
         );
       case "created":

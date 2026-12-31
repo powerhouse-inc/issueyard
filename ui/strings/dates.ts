@@ -105,6 +105,20 @@ const UNITS = [
   ["second", 1],
 ] as const;
 
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+
+/** Made once: a list asks for each of its rows at every step of a scroll. */
+function relativeFormat(locale: string): Intl.RelativeTimeFormat {
+  const known = relativeFormats.get(locale);
+  if (known) return known;
+  const format = new Intl.RelativeTimeFormat(locale, {
+    numeric: "auto",
+    style: "narrow",
+  });
+  relativeFormats.set(locale, format);
+  return format;
+}
+
 /** "2h ago", "in 3d", "now": the largest whole unit between `value` and `now`. */
 export function formatRelative(
   value: DateInput,
@@ -112,10 +126,7 @@ export function formatRelative(
   locale?: string,
 ): string {
   const seconds = Math.round((toDate(value).getTime() - now.getTime()) / 1000);
-  const format = new Intl.RelativeTimeFormat(locale ?? LOCALE, {
-    numeric: "auto",
-    style: "narrow",
-  });
+  const format = relativeFormat(locale ?? LOCALE);
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size || unit === "second") {
       return format.format(Math.trunc(seconds / size), unit);
