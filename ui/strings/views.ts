@@ -381,7 +381,7 @@ export const views = {
   "views.state.my.agent.body":
     "Pair an agent in Account settings to let it work on your issues.",
   "views.state.offline": "We couldn't load this list",
-  "views.state.offlineBody": "Check your connection. We keep trying.",
+  "views.state.offlineBody": "Trying again… If it stays like this, check your connection.",
   "views.state.error": "We couldn't load this list. Please try again.",
   "views.state.retry": "Try again",
   "views.state.tooManyGroups":
