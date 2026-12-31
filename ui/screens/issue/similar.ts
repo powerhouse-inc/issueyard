@@ -35,6 +35,17 @@ export function likeness(a: Set<string>, b: Set<string>): number {
 
 const ALIKE = 0.6;
 
+/** Kept while an issue stays as it is: every letter of a new title is compared with all of them. */
+const titleWords = new WeakMap<IssueDocument, Set<string>>();
+
+function wordsIn(issue: IssueDocument): Set<string> {
+  const known = titleWords.get(issue);
+  if (known) return known;
+  const words = wordsOf(issue.state.global.title);
+  titleWords.set(issue, words);
+  return words;
+}
+
 /**
  * Issues that a new title probably repeats, in every project, the likest
  * first and open ones before closed ones.
@@ -51,7 +62,7 @@ export function similarIssues(
     .map((issue) => ({
       issue,
       closed: isClosed(issue),
-      score: likeness(wanted, wordsOf(issue.state.global.title)),
+      score: likeness(wanted, wordsIn(issue)),
     }))
     .filter(({ score }) => score >= ALIKE)
     .sort((a, b) => Number(a.closed) - Number(b.closed) || b.score - a.score)
