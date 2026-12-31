@@ -77,9 +77,11 @@ async function show(px: number) {
 }
 
 const drawer = () => document.querySelector("[data-mobile=true]");
-const fullView = () => document.querySelector("[data-iy-full-view]") !== null;
 const withApps = () =>
   document.querySelector("[data-iy-sidebar-open]") !== null;
+/** The page has the whole screen, without Connect's bar (style.css). */
+const fullView = () =>
+  document.querySelector("[data-iy-full-view]") !== null && !withApps();
 const button = () =>
   screen.getByRole("button", { name: t("header.toggleSidebar") });
 

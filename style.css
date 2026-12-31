@@ -778,7 +778,8 @@
 }
 
 /* On a phone the app has the whole screen while its header has the button that
-   opens the sidebar; Connect's apps come with the sidebar, in a bar under it.
+   opens the sidebar; Connect's apps come and go with the sidebar, in a bar under
+   it. The bar lies over the page: if it took room from it, the page would jump.
    Connect has that bar itself, and hiding it is allowed (6.3.18). For who chose
    that it has a row above the page instead, which hides the apps behind the name
    of the open one; in 6.3.17 everybody had that row, or a dock which folds up
@@ -790,8 +791,25 @@
    come first then, also before what Connect itself marks so. */
 @layer external-packages {
   @media (width < 40rem) {
-    [data-connect-sidebar]:has(~ * [data-iy-full-view]) {
+    [data-connect-sidebar]:has(~ * [data-iy-full-view]):not(
+        :has(~ * [data-iy-sidebar-open])
+      ) {
       display: none !important;
+    }
+    [data-connect-sidebar][data-phone]:has(~ * [data-iy-full-view]):has(
+        ~ * [data-iy-sidebar-open]
+      ) {
+      position: fixed !important;
+      inset: auto 0 0 !important;
+      /* Over the page and its scrim, and under the dialogs. */
+      z-index: 46 !important;
+      @media (prefers-reduced-motion: no-preference) {
+        animation: iy-bar-in 250ms ease-out;
+        &:has(~ * [data-iy-sidebar-open][data-state="closed"]) {
+          animation: iy-bar-out 250ms ease-out forwards;
+          pointer-events: none;
+        }
+      }
     }
     [data-connect-sidebar]
       ~ *
@@ -848,6 +866,16 @@
     }
   }
 }
+@keyframes iy-bar-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes iy-bar-out {
+  to {
+    transform: translateY(100%);
+  }
+}
 /* Connect's page is 100vh high, which a phone's browser counts as if its
    address bar were hidden: the page is taller than the screen, and scrolls
    the header away. This is the height one can see. */
@@ -855,6 +883,13 @@
   .h-screen:has(.iy-app) {
     height: 100dvh !important;
   }
+}
+
+/* What closes stays as its animation left it until it is taken away. Radix sees
+   to that with a style on the element, but our classes are `!important` and win:
+   a menu, a dialog or the sidebar showed open once more for a moment. */
+.iy-app [data-state="closed"] {
+  --tw-animation-fill-mode: forwards;
 }
 
 /* Both the drive and portalContainer() have this scope. Rebind aliases here
