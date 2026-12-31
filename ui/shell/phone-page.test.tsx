@@ -21,6 +21,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar, SidebarProvider } from "../components/ui/sidebar.js";
 import { routeTo } from "../lib/links.js";
+import { SLIDE_MS } from "../lib/slide.js";
 import { t } from "../strings/index.js";
 import { Header } from "./header.js";
 import { PhonePage } from "./phone-page.js";
@@ -94,8 +95,9 @@ function swipe(element: Element, by: number) {
 }
 const page = () => screen.getByText("page /web/WEB");
 const isClosed = () => waitFor(() => expect(drawer()).toBeNull());
-/** Until a step in the history has been taken. */
-const settled = () => act(() => new Promise((done) => setTimeout(done, 50)));
+/** Until the sidebar stands or has gone, and a step in the history was taken. */
+const settled = () =>
+  act(() => new Promise((done) => setTimeout(done, SLIDE_MS + 50)));
 
 beforeEach(() => {
   world.drives = [];
@@ -139,6 +141,7 @@ describe("the sidebar on a phone", () => {
     fireEvent.click(button());
     expect(fullView()).toBe(false);
     expect(withApps()).toBe(true);
+    await settled();
     expect(
       document
         .querySelector("[data-slot=shell-content]")!
