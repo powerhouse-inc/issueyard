@@ -17,14 +17,14 @@ export function PhonePage(props: { children: ReactNode }) {
     (document.activeElement as HTMLElement | null)?.blur();
     setOpenMobile(true);
   });
-  const standing = useStanding(covered);
+  const { behind, standing } = useStanding(covered);
   useBack(standing > 0, () => setOpenMobile(false), standing);
   useBehindBody();
   return (
     <div
       {...swipe}
       data-slot="shell-content"
-      inert={standing > 0}
+      inert={behind}
       className="flex min-w-0 flex-1 flex-col bg-background text-foreground"
     >
       {props.children}

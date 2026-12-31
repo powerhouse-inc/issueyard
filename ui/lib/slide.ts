@@ -20,26 +20,50 @@ export function useSlide(open: boolean): "open" | "closed" | null {
 }
 
 /**
- * Which opening of it stands there: from when it has come until it has gone,
- * else 0. What would hold up the slide waits for that: `inert` on what lies
- * behind has the browser go over the styles of all of it, and the entry in the
- * history for "back" has Connect draw its page anew.
+ * What would hold up the slide, and so waits: it runs by itself once it has
+ * begun.
+ *
+ * `behind`: what lies behind gets inert, which has the browser go over the
+ * styles of all of it. From when the sidebar has come until it is on its way
+ * out, so that a finger counts there again at once.
+ *
+ * `standing`: "back" gets its entry in the history, which has Connect draw its
+ * page anew. From when the sidebar has come until it has gone, else 0; another
+ * number each time it is opened, also when it was still on its way out.
  */
-export function useStanding(open: boolean): number {
-  const [now, setNow] = useState({ open, turn: 1, stands: false });
-  if (now.open !== open)
-    setNow({ ...now, open, turn: open ? now.turn + 1 : now.turn });
+export function useStanding(open: boolean): {
+  behind: boolean;
+  standing: number;
+} {
+  const slide = useSlide(open);
+  const [now, setNow] = useState({
+    slide,
+    turn: 1,
+    stands: false,
+    behind: false,
+  });
+  if (now.slide !== slide)
+    setNow({
+      slide,
+      turn: slide === "open" ? now.turn + 1 : now.turn,
+      stands: now.stands && slide !== null,
+      behind: now.behind && slide !== null,
+    });
   useEffect(() => {
+    if (slide === null) return;
+    const isOpen = slide === "open";
     const timer = setTimeout(
       () =>
-        setNow((last) =>
-          last.stands === open ? last : { ...last, stands: open },
-        ),
-      SLIDE_MS,
+        setNow((last) => ({
+          ...last,
+          stands: last.stands || isOpen,
+          behind: isOpen,
+        })),
+      isOpen ? SLIDE_MS : FIRST_MS,
     );
     return () => clearTimeout(timer);
-  }, [open]);
-  return now.stands ? now.turn : 0;
+  }, [slide]);
+  return { behind: now.behind, standing: now.stands ? now.turn : 0 };
 }
 
 /**
