@@ -124,22 +124,25 @@ export function useTree(options: {
     return map;
   }, [relations]);
 
-  return {
-    nested,
-    showRelations,
-    isOpen,
-    toggle: (id) =>
-      setToggled((current) => {
-        const next = new Set(current);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      }),
-    childrenOf: (id) =>
-      children?.byParent.get(id) ??
-      (children?.key === parentsKey ? [] : undefined),
-    relationsOf: (id) => (showRelations ? (byIssue.get(id) ?? []) : []),
-  };
+  return useMemo(
+    () => ({
+      nested,
+      showRelations,
+      isOpen,
+      toggle: (id) =>
+        setToggled((current) => {
+          const next = new Set(current);
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          return next;
+        }),
+      childrenOf: (id) =>
+        children?.byParent.get(id) ??
+        (children?.key === parentsKey ? [] : undefined),
+      relationsOf: (id) => (showRelations ? (byIssue.get(id) ?? []) : []),
+    }),
+    [nested, showRelations, isOpen, children, parentsKey, byIssue],
+  );
 }
 
 export type RelationLabel =

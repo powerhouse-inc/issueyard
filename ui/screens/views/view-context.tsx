@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import type { IssueRow } from "../../lib/index-api.js";
 import type { IssueList } from "./data/use-issue-list.js";
@@ -59,13 +60,41 @@ export type ViewApi = {
   newIssueProject?: string;
 };
 
+/**
+ * The view without its selection, which changes with every tap. Cards and rows
+ * read this one, and are told whether they are selected: else a tap on one
+ * draws them all again.
+ */
+export type StillView = Omit<ViewApi, "selection">;
+
 const Context = createContext<ViewApi | null>(null);
-export const ViewProvider = Context.Provider;
+const StillContext = createContext<StillView | null>(null);
+
+export function ViewProvider(props: {
+  /** The same object for as long as nothing in it changes. */
+  still: StillView;
+  selection: Selection;
+  children: ReactNode;
+}) {
+  const { still, selection } = props;
+  const api = useMemo(() => ({ ...still, selection }), [still, selection]);
+  return (
+    <StillContext.Provider value={still}>
+      <Context.Provider value={api}>{props.children}</Context.Provider>
+    </StillContext.Provider>
+  );
+}
 
 export function useView(): ViewApi {
   const api = useContext(Context);
   if (!api) throw new Error("useView needs a ViewProvider");
   return api;
+}
+
+export function useStillView(): StillView {
+  const still = useContext(StillContext);
+  if (!still) throw new Error("useStillView needs a ViewProvider");
+  return still;
 }
 
 export type Selection = {
@@ -121,10 +150,9 @@ export function useSelection(order: readonly IssueRow[]): Selection {
     [],
   );
 
-  return useMemo(
+  // The same functions for as long as the view is open.
+  const change = useMemo(
     () => ({
-      ids,
-      focused,
       setFocused,
       click,
       set: (next: Iterable<string>) => setIds(new Set(next)),
@@ -139,6 +167,7 @@ export function useSelection(order: readonly IssueRow[]): Selection {
       },
       clear: () => setIds(new Set()),
     }),
-    [ids, focused, click],
+    [click],
   );
+  return useMemo(() => ({ ids, focused, ...change }), [ids, focused, change]);
 }

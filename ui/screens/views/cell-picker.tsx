@@ -60,7 +60,7 @@ import {
   type LabelInfo,
   type ViewsWorkspace,
 } from "./model/workspace.js";
-import { useView } from "./view-context.js";
+import { useStillView } from "./view-context.js";
 
 const NONE = "none";
 /** Typing a year passes through 0002 and 0020, which nobody means. */
@@ -201,7 +201,7 @@ export function PickerCell(props: {
   targets: readonly IssueRow[];
   property: EditableProperty;
 }) {
-  const view = useView();
+  const view = useStillView();
   const { row, property } = props;
   const content = contentOf(property, row, view.data);
   if (!view.canEdit || !isOn(property, row, view.data))
@@ -289,7 +289,7 @@ function CellPicker(props: {
   property: EditableProperty;
   trigger: ReactNode;
 }) {
-  const view = useView();
+  const view = useStillView();
   const workspace = useWorkspace();
   const { row, targets, property, trigger } = props;
   const { data } = view;
@@ -496,7 +496,7 @@ function CellLabelPicker(props: {
   targets: readonly IssueRow[];
   trigger: ReactNode;
 }) {
-  const view = useView();
+  const view = useStillView();
   const { projects } = useWorkspace();
   const { row, targets } = props;
   const { data } = view;

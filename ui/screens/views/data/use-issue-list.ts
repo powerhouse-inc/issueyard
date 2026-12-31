@@ -229,19 +229,34 @@ export function useIssueList(query: IssueQuery | null) {
     return map;
   }, [shown, overlays]);
 
-  return {
-    groups: shown,
-    overlays,
-    status,
-    rowsById,
-    loadMore,
-    refresh,
-    overlay,
-    settle,
-    dropOverlay,
-    pause,
-    retry: () => void load(false),
-  };
+  return useMemo(
+    () => ({
+      groups: shown,
+      overlays,
+      status,
+      rowsById,
+      loadMore,
+      refresh,
+      overlay,
+      settle,
+      dropOverlay,
+      pause,
+      retry: reload,
+    }),
+    [
+      shown,
+      overlays,
+      status,
+      rowsById,
+      loadMore,
+      refresh,
+      overlay,
+      settle,
+      dropOverlay,
+      pause,
+      reload,
+    ],
+  );
 }
 
 export type IssueList = ReturnType<typeof useIssueList>;
