@@ -197,7 +197,10 @@
     font-size: var(--text-sm);
     line-height: 1.857;
   }
-  .iy-md > * + * {
+  /* Not `* + *`: with one such rule in any app, the browser goes over
+     everything beside an element that comes or goes, in every app that is on
+     the page. */
+  .iy-md > :where(:not(:first-child)) {
     margin-top: 1em;
   }
   .iy-md :is(h1, h2, h3) {
@@ -743,12 +746,12 @@
   }
 }
 
-/* Only inside a plan: a highlight without a place is worked out for every
-   element of every app in Connect. */
-[data-plan-document] ::highlight(plan-comment) {
+/* Only inside the plan's text. Without the class the browser works out a
+   style for these marks for every element of every app in Connect. */
+.iy-plan-text ::highlight(plan-comment) {
   background-color: color-mix(in oklab, var(--secondary) 70%, transparent);
 }
-[data-plan-document] ::highlight(plan-comment-focus) {
+.iy-plan-text ::highlight(plan-comment-focus) {
   background-color: var(--secondary);
   text-decoration: underline;
   text-decoration-color: var(--primary);

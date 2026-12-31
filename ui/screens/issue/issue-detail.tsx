@@ -506,7 +506,9 @@ function IssueDetailBody(props: DetailProps) {
     <div
       className={cn(
         "flex flex-col",
-        props.wide ? "gap-4 [&>*+*]:border-t [&>*+*]:pt-4" : "gap-6",
+        props.wide
+          ? "gap-4 [&>:where(:not(:first-child))]:border-t [&>:where(:not(:first-child))]:pt-4"
+          : "gap-6",
       )}
     >
       <RelationsSection
