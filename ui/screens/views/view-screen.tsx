@@ -74,7 +74,12 @@ import { ListState } from "./states.js";
 import { useTree } from "./tree/use-tree.js";
 import { useViewEdits } from "./undo/use-view-edits.js";
 import { Table } from "./table.js";
-import { ViewProvider, useSelection, type StillView } from "./view-context.js";
+import {
+  ViewProvider,
+  useSelection,
+  type StillView,
+  type ViewApi,
+} from "./view-context.js";
 import {
   ConfirmDialog,
   SaveViewDialog,
@@ -192,9 +197,12 @@ export function ViewScreen(props: ViewScreenProps) {
   const list = useIssueList(query);
   const loaded = useOwnGroups(overlayId, list.groups);
 
+  // The filters and the rows read the clock: a new minute is a new reading.
+  const minute = Math.floor(Date.now() / 60_000);
   const match = useMemo(
     () => matchContext(data, props.scope, new Date()),
-    [data, props.scope],
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `minute` is for the clock.
+    [data, props.scope, minute],
   );
   const listDisplay = display[listLayout];
   const groups = useMemo(
@@ -357,40 +365,64 @@ export function ViewScreen(props: ViewScreenProps) {
   const setFilters = (filters: FilterSet) => state.change({ filters });
 
   const { scope, newIssueProjectId } = props;
-  const { apply, bulk } = edits;
   const { busy, loadAll } = matching;
   const { set: select } = selection;
-  // Rows say how long ago they changed: a new minute draws them again.
-  const minute = Math.floor(Date.now() / 60_000);
+  const newestEdits = useRef(edits);
+  newestEdits.current = edits;
+  const { apply, bulk } = useMemo(
+    (): Pick<ViewApi, "apply" | "bulk"> => ({
+      apply: (plan) => newestEdits.current.apply(plan),
+      bulk: (rows, change) => newestEdits.current.bulk(rows, change),
+    }),
+    [],
+  );
   const still = useMemo<StillView>(
     () => ({
       data,
       scope,
+      display,
+      canEdit: writer,
+      openIssue,
+      apply,
+      bulk,
+      search: debouncedSearch,
+      tree,
+    }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `minute` is for the rows' own clock.
+    [
+      data,
+      scope,
+      display,
+      writer,
+      openIssue,
+      apply,
+      bulk,
+      debouncedSearch,
+      tree,
+      minute,
+    ],
+  );
+  const view = useMemo(
+    () => ({
       layout: listLayout,
       activeLayout: layout,
       match,
       newIssueProject: newIssueProjectId,
-      display,
       setDisplay,
       list,
       groups,
       order,
       myIssues,
-      canEdit: writer,
       filterSets,
-      openIssue,
-      apply,
-      bulk,
-      tree,
-      search: debouncedSearch,
       rowOf,
       matching: {
         count: matchingCount(groups, query),
         busy,
         selectAll: () => void loadAll().then(select),
       },
-      issueDialog: (kind, rows) => setIssueDialog({ kind, rows }),
-      newIssueIn: (groupKey) =>
+      issueDialog: (kind: "move" | "delete", rows: IssueRow[]) =>
+        setIssueDialog({ kind, rows }),
+      newIssueIn: (groupKey: string) =>
         void navigate({
           to: ".",
           search: (prev: Record<string, unknown>) => ({
@@ -400,34 +432,23 @@ export function ViewScreen(props: ViewScreenProps) {
           }),
         } as never),
     }),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `minute` is for the rows' own clock.
     [
-      data,
-      scope,
       listLayout,
       layout,
       match,
       newIssueProjectId,
-      display,
       setDisplay,
       list,
       groups,
       order,
       myIssues,
-      writer,
       filterSets,
-      openIssue,
-      apply,
-      bulk,
-      tree,
-      debouncedSearch,
       rowOf,
       query,
       busy,
       loadAll,
       select,
       navigate,
-      minute,
     ],
   );
 
@@ -582,7 +603,7 @@ export function ViewScreen(props: ViewScreenProps) {
   }));
 
   return (
-    <ViewProvider still={still} selection={selection}>
+    <ViewProvider still={still} view={view} selection={selection}>
       <div className="relative flex h-full min-h-0 flex-col">
         {edits.dialog}
         <div className="flex items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">

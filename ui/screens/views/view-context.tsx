@@ -61,23 +61,38 @@ export type ViewApi = {
 };
 
 /**
- * The view without its selection, which changes with every tap. Cards and rows
- * read this one, and are told whether they are selected: else a tap on one
- * draws them all again.
+ * What a card or a row reads of the view. It stays the same when an issue
+ * changes or is selected: each of them is given its own row and whether it is
+ * selected, else they would all be drawn again for a change in one.
  */
-export type StillView = Omit<ViewApi, "selection">;
+export type StillView = Pick<
+  ViewApi,
+  | "data"
+  | "scope"
+  | "display"
+  | "canEdit"
+  | "openIssue"
+  | "apply"
+  | "bulk"
+  | "search"
+  | "tree"
+>;
 
 const Context = createContext<ViewApi | null>(null);
 const StillContext = createContext<StillView | null>(null);
 
 export function ViewProvider(props: {
-  /** The same object for as long as nothing in it changes. */
+  /** Both are the same objects for as long as nothing in them changes. */
   still: StillView;
+  view: Omit<ViewApi, keyof StillView | "selection">;
   selection: Selection;
   children: ReactNode;
 }) {
-  const { still, selection } = props;
-  const api = useMemo(() => ({ ...still, selection }), [still, selection]);
+  const { still, view, selection } = props;
+  const api = useMemo(
+    () => ({ ...still, ...view, selection }),
+    [still, view, selection],
+  );
   return (
     <StillContext.Provider value={still}>
       <Context.Provider value={api}>{props.children}</Context.Provider>

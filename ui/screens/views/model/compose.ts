@@ -44,6 +44,23 @@ export function loadedFrom(group: IssueGroup): LoadedGroup {
   };
 }
 
+/**
+ * `next`, with every row that says the same as before as the object it was: a
+ * card is drawn again when its row is another object.
+ */
+export function keepRows(
+  old: readonly LoadedGroup[],
+  next: LoadedGroup[],
+): LoadedGroup[] {
+  const before = new Map(old.flatMap((g) => g.rows).map((r) => [r.id, r]));
+  for (const group of next)
+    group.rows = group.rows.map((row) => {
+      const was = before.get(row.id);
+      return was && JSON.stringify(was) === JSON.stringify(row) ? was : row;
+    });
+  return next;
+}
+
 /** A row the user changed in this session that the index doesn't reflect yet. */
 export type OverlayRow = { row: IssueRow; expectHead: number };
 

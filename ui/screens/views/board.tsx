@@ -89,6 +89,8 @@ const BOARD_RELATIONS = ["BLOCKS", "DUPLICATES"] as const;
 
 /** Cards drag, and the board pans, after this much movement (06 "Drag and drop"). */
 const DRAG_DISTANCE = 6;
+/** One object: another at each draw would have dnd-kit draw every card again. */
+const POINTER = { activationConstraint: { distance: DRAG_DISTANCE } };
 
 const has = (properties: readonly Property[], p: Property) =>
   properties.includes(p);
@@ -117,11 +119,7 @@ export const Board = memo(function Board(props: {
   const [dragging, setDragging] = useState<IssueRow[] | null>(null);
   const narrow = useIsNarrow(640);
   const dragEnabled = view.canEdit && !narrow;
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: DRAG_DISTANCE },
-    }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, POINTER));
   const scroller = useRef<HTMLDivElement>(null);
   useDragScroll(scroller, DRAG_DISTANCE);
   // The row of columns reads the board's element, which is there after the first render.

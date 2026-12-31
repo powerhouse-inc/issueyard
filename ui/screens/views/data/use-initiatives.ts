@@ -28,7 +28,13 @@ export function useInitiatives(
         if (!page.hasMore || !page.endCursor) break;
         after = page.endCursor;
       }
-      if (live) setInitiatives(next);
+      // The same names as before draw nothing again.
+      if (live)
+        setInitiatives((old) =>
+          old && JSON.stringify([...old]) === JSON.stringify([...next])
+            ? old
+            : next,
+        );
     };
     const reload = () => void load().catch(() => undefined);
     reload();
