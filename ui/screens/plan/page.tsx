@@ -690,7 +690,7 @@ export function PlanScreen(props: {
           ) : (
             <div
               ref={documentRef}
-              className="relative"
+              className="iy-plan-text relative"
               onMouseUp={onSelect}
               onKeyUp={onSelect}
               onClick={onDocumentClick}

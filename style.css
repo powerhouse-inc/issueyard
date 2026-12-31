@@ -743,10 +743,12 @@
   }
 }
 
-::highlight(plan-comment) {
+/* Only inside the plan's text. Without the class the browser works out a
+   style for these marks for every element of every app in Connect. */
+.iy-plan-text ::highlight(plan-comment) {
   background-color: color-mix(in oklab, var(--secondary) 70%, transparent);
 }
-::highlight(plan-comment-focus) {
+.iy-plan-text ::highlight(plan-comment-focus) {
   background-color: var(--secondary);
   text-decoration: underline;
   text-decoration-color: var(--primary);
