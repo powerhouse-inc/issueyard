@@ -287,7 +287,7 @@ describe("bots on Issueyard's own host", () => {
           "change",
           { asker: "Cara", decided: "Cara" },
         ),
-      ).rejects.toThrow("Nothing was changed: this Switchboard");
+      ).rejects.toThrow("Nothing was changed: here only administrators");
       expect(
         (await look(tracker, hers, "issueyard_overview")).text,
       ).not.toContain("Timetracking");
