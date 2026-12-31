@@ -13,12 +13,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PriorityIcon, StatusIcon } from "./marks.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
-import {
-  formatLongDate,
-  formatNearDate,
-  formatRelative,
-  t,
-} from "../../strings/index.js";
+import { formatLongDate, formatNearDate, t } from "../../strings/index.js";
 import { resolveDay } from "./model/filters.js";
 import {
   memberName,
@@ -401,12 +396,10 @@ export function PullRequestPills(props: { row: IssueRow }) {
   );
 }
 
-export function UpdatedLine(props: { row: IssueRow; now: Date }) {
+export function UpdatedLine(props: { when: string }) {
   return (
     <span data-updated className="truncate text-xs text-muted-foreground">
-      {t("views.card.updated", {
-        when: formatRelative(props.row.updatedAt, props.now),
-      })}
+      {t("views.card.updated", { when: props.when })}
     </span>
   );
 }

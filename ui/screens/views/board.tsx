@@ -44,7 +44,7 @@ import {
 import { PriorityIcon, StatusIcon } from "./marks.js";
 import type { IssueRow } from "../../lib/index-api.js";
 import { cn } from "../../lib/utils.js";
-import { t } from "../../strings/index.js";
+import { formatRelative, t } from "../../strings/index.js";
 import { ColumnRow } from "./board-columns.js";
 import { useDragScroll } from "./drag-scroll.js";
 import { useIsNarrow } from "./hooks.js";
@@ -277,7 +277,10 @@ export const Board = memo(function Board(props: {
       <DragPreview>
         {dragging && (
           <div className="w-[332px] rounded-md shadow-2xl">
-            <CardBody row={dragging[0]} />
+            <CardBody
+              row={dragging[0]}
+              when={formatRelative(dragging[0].updatedAt)}
+            />
             {dragging.length > 1 && (
               <span className="absolute -top-2 -right-2 rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
                 {dragging.length}
@@ -535,6 +538,7 @@ function CardList(props: {
               cellKey={props.cellKey}
               selected={view.selection.ids.has(rows[item.index].id)}
               focused={view.selection.focused === rows[item.index].id}
+              when={formatRelative(rows[item.index].updatedAt)}
               onFocus={view.selection.setFocused}
               onPick={view.selection.click}
             />
@@ -560,6 +564,8 @@ const Card = memo(function Card(props: {
   cellKey: string;
   selected: boolean;
   focused: boolean;
+  /** How long ago it changed, as it says: another text draws it again. */
+  when: string;
   onFocus: Selection["setFocused"];
   onPick: Selection["click"];
 }) {
@@ -606,7 +612,7 @@ const Card = memo(function Card(props: {
             focused && "ring-1 ring-ring",
           )}
         >
-          <CardBody row={row} selected={selected} />
+          <CardBody row={row} selected={selected} when={props.when} />
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
@@ -616,7 +622,7 @@ const Card = memo(function Card(props: {
   );
 });
 
-function CardBody(props: { row: IssueRow; selected?: boolean }) {
+function CardBody(props: { row: IssueRow; selected?: boolean; when: string }) {
   const view = useStillView();
   const { row } = props;
   const properties = view.display.board.properties;
@@ -679,7 +685,7 @@ function CardBody(props: { row: IssueRow; selected?: boolean }) {
         )}
       </div>
       <div className="flex items-center gap-2">
-        <UpdatedLine row={row} now={now} />
+        <UpdatedLine when={props.when} />
         <span className="ms-auto flex items-center">
           {has(properties, "assignees") && (
             <Avatars row={row} data={view.data} />

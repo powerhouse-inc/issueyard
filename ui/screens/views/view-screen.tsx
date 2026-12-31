@@ -402,6 +402,10 @@ export function ViewScreen(props: ViewScreenProps) {
       minute,
     ],
   );
+  // "5s ago" is written anew at each draw, "5m ago" at each new minute.
+  const isFresh = (row: IssueRow) =>
+    Date.now() - Date.parse(row.updatedAt) < 60_000;
+  const tick = order.some(isFresh) ? Math.floor(Date.now() / 1000) : minute;
   const view = useMemo(
     () => ({
       layout: listLayout,
@@ -432,7 +436,9 @@ export function ViewScreen(props: ViewScreenProps) {
           }),
         } as never),
     }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `tick` is for "5s ago".
     [
+      tick,
       listLayout,
       layout,
       match,
