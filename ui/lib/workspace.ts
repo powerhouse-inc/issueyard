@@ -587,10 +587,14 @@ function joinListing(
   listing.users.add(user);
   return () => {
     listing.users.delete(user);
-    if (listing.users.size > 0) return;
-    listing.stop();
-    ofClient.delete(driveId);
-    open.delete(listing);
+    // When the page appears, React lets go of it and takes it again at once:
+    // stopping right away read every document twice.
+    queueMicrotask(() => {
+      if (listing.users.size > 0 || ofClient.get(driveId) !== listing) return;
+      listing.stop();
+      ofClient.delete(driveId);
+      open.delete(listing);
+    });
   };
 }
 
