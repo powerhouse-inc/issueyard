@@ -1,7 +1,7 @@
 // One issue view (06 "Where issues are listed"): the view row with tabs
 // and toolbar, the filter pills, the edit bar of unsaved changes, the board
 // or table, the bulk bar, and the view's keyboard shortcuts.
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import {
   CalendarDays,
   GanttChart,
@@ -74,7 +74,12 @@ import { ListState } from "./states.js";
 import { useTree } from "./tree/use-tree.js";
 import { useViewEdits } from "./undo/use-view-edits.js";
 import { Table } from "./table.js";
-import { ViewProvider, useSelection, type ViewApi } from "./view-context.js";
+import {
+  ViewProvider,
+  useSelection,
+  type StillView,
+  type ViewApi,
+} from "./view-context.js";
 import {
   ConfirmDialog,
   SaveViewDialog,
@@ -192,9 +197,12 @@ export function ViewScreen(props: ViewScreenProps) {
   const list = useIssueList(query);
   const loaded = useOwnGroups(overlayId, list.groups);
 
+  // The filters and the rows read the clock: a new minute is a new reading.
+  const minute = Math.floor(Date.now() / 60_000);
   const match = useMemo(
     () => matchContext(data, props.scope, new Date()),
-    [data, props.scope],
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `minute` is for the clock.
+    [data, props.scope, minute],
   );
   const listDisplay = display[listLayout];
   const groups = useMemo(
@@ -323,9 +331,7 @@ export function ViewScreen(props: ViewScreenProps) {
 
   const openInMode = useOpenIssue();
   const go = useGo();
-  const here = useRouterState({
-    select: (s) => `${s.location.pathname}${s.location.searchStr}`,
-  });
+  const router = useRouter();
   const openIssue = useCallback(
     (row: IssueRow, mode: "default" | "page" | "tab" = "default") => {
       const key = issueKey(row, data);
@@ -347,55 +353,104 @@ export function ViewScreen(props: ViewScreenProps) {
     [data, openInMode],
   );
 
+  const { change } = state;
   const setDisplay = useCallback(
     (edited: Display) =>
-      state.change({
+      change({
         display: restoreHidden(edited, effective.display, features),
       }),
-    [state, effective.display, features],
+    [change, effective.display, features],
   );
   const setLayout = (next: Layout) => state.change({ layout: next });
   const setFilters = (filters: FilterSet) => state.change({ filters });
 
-  const api: ViewApi = {
-    data,
-    scope: props.scope,
-    layout: listLayout,
-    activeLayout: layout,
-    match,
-    newIssueProject: props.newIssueProjectId,
-    display,
-    setDisplay,
-    list,
-    groups,
-    order,
-    selection,
-    myIssues,
-    canEdit: writer,
-    filterSets,
-    openIssue,
-    apply: edits.apply,
-    bulk: edits.bulk,
-    tree,
-    search: debouncedSearch,
-    rowOf: matching.rowOf,
-    matching: {
-      count: matchingCount(groups, query),
-      busy: matching.busy,
-      selectAll: () =>
-        void matching.loadAll().then((ids) => selection.set(ids)),
-    },
-    issueDialog: (kind, rows) => setIssueDialog({ kind, rows }),
-    newIssueIn: (groupKey) =>
-      void navigate({
-        to: ".",
-        search: (prev: Record<string, unknown>) => ({
-          ...prev,
-          newIssue: "1",
-          group: groupKey,
-        }),
-      } as never),
-  };
+  const { scope, newIssueProjectId } = props;
+  const { busy, loadAll } = matching;
+  const { set: select } = selection;
+  const newestEdits = useRef(edits);
+  newestEdits.current = edits;
+  const { apply, bulk } = useMemo(
+    (): Pick<ViewApi, "apply" | "bulk"> => ({
+      apply: (plan) => newestEdits.current.apply(plan),
+      bulk: (rows, change) => newestEdits.current.bulk(rows, change),
+    }),
+    [],
+  );
+  const still = useMemo<StillView>(
+    () => ({
+      data,
+      scope,
+      display,
+      canEdit: writer,
+      openIssue,
+      apply,
+      bulk,
+      search: debouncedSearch,
+      tree,
+    }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `minute` is for the rows' own clock.
+    [
+      data,
+      scope,
+      display,
+      writer,
+      openIssue,
+      apply,
+      bulk,
+      debouncedSearch,
+      tree,
+      minute,
+    ],
+  );
+  const view = useMemo(
+    () => ({
+      layout: listLayout,
+      activeLayout: layout,
+      match,
+      newIssueProject: newIssueProjectId,
+      setDisplay,
+      list,
+      groups,
+      order,
+      myIssues,
+      filterSets,
+      rowOf,
+      matching: {
+        count: matchingCount(groups, query),
+        busy,
+        selectAll: () => void loadAll().then(select),
+      },
+      issueDialog: (kind: "move" | "delete", rows: IssueRow[]) =>
+        setIssueDialog({ kind, rows }),
+      newIssueIn: (groupKey: string) =>
+        void navigate({
+          to: ".",
+          search: (prev: Record<string, unknown>) => ({
+            ...prev,
+            newIssue: "1",
+            group: groupKey,
+          }),
+        } as never),
+    }),
+    [
+      listLayout,
+      layout,
+      match,
+      newIssueProjectId,
+      setDisplay,
+      list,
+      groups,
+      order,
+      myIssues,
+      filterSets,
+      rowOf,
+      query,
+      busy,
+      loadAll,
+      select,
+      navigate,
+    ],
+  );
 
   // The dialog opened from this view takes its filters and clicked column (05).
   const prefillView = {
@@ -498,7 +553,10 @@ export function ViewScreen(props: ViewScreenProps) {
     if (index === -1 || !next) return index !== -1;
     selection.setFocused(next.id);
     // Stepping replaces the entry, so Back still closes the panel.
-    go(withIssue(here, next.key ?? issueKey(next, data)), { replace: true });
+    const { pathname, searchStr } = router.state.location;
+    go(withIssue(`${pathname}${searchStr}`, next.key ?? issueKey(next, data)), {
+      replace: true,
+    });
     return true;
   };
 
@@ -545,7 +603,7 @@ export function ViewScreen(props: ViewScreenProps) {
   }));
 
   return (
-    <ViewProvider value={api}>
+    <ViewProvider still={still} view={view} selection={selection}>
       <div className="relative flex h-full min-h-0 flex-col">
         {edits.dialog}
         <div className="flex items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap max-md:gap-y-1">

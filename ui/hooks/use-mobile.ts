@@ -16,7 +16,8 @@ export function useIsMobile() {
       setIsMobile(isNarrowViewport())
     }
     mql.addEventListener("change", onChange)
-    onChange()
+    // `innerWidth` would lay out the whole page here, when a window just opened.
+    setIsMobile(mql.matches)
     return () => mql.removeEventListener("change", onChange)
   }, [])
 

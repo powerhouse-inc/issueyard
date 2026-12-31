@@ -92,7 +92,16 @@ it("lists the drive once for everything that shows it, and stops when nothing do
   shell.unmount();
   expect(drive.listeners.size).toBe(1);
   page.unmount();
+  await after(0);
   expect(drive.listeners.size).toBe(0);
+});
+
+it("lists the drive once when React lets go of the page and takes it again at once", async () => {
+  // As it does when the page appears: every effect ends and starts anew.
+  renderHook(() => useDriveFiles("drive"), { reactStrictMode: true });
+  await after(0);
+  expect(drive.listings).toBe(1);
+  expect(drive.listeners.size).toBe(1);
 });
 
 it("doesn't list the drive again for a comment or another change inside an issue", async () => {

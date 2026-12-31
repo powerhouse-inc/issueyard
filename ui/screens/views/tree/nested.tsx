@@ -6,7 +6,7 @@ import { cn } from "../../../lib/utils.js";
 import { t } from "../../../strings/index.js";
 import { issueKey } from "../model/workspace.js";
 import { IssueStatusIcon } from "../issue-bits.js";
-import { useView } from "../view-context.js";
+import { useStillView } from "../view-context.js";
 import type { RelationKind } from "../../../lib/index-api.js";
 import { CHILDREN_SHOWN, relationFrom } from "./use-tree.js";
 
@@ -39,7 +39,7 @@ export function SubIssueBar(props: { row: IssueRow }) {
 
 /** The toggle that folds or opens a parent's nested list. */
 export function NestToggle(props: { row: IssueRow; className?: string }) {
-  const { tree } = useView();
+  const { tree } = useStillView();
   const open = tree.isOpen(props.row.id);
   return (
     <button
@@ -69,7 +69,7 @@ export function NestToggle(props: { row: IssueRow; className?: string }) {
 
 /** A card's list of children with a progress bar (06 "Board"). */
 export function NestedChildren(props: { parent: IssueRow }) {
-  const view = useView();
+  const view = useStillView();
   const { parent } = props;
   if (!view.tree.nested || parent.childCount === 0) return null;
   const open = view.tree.isOpen(parent.id);
@@ -106,7 +106,7 @@ export function NestedChildren(props: { parent: IssueRow }) {
 }
 
 function ChildLine(props: { row: IssueRow }) {
-  const view = useView();
+  const view = useStillView();
   const { row } = props;
   return (
     <button
@@ -134,7 +134,7 @@ export function RelationLines(props: {
   row: IssueRow;
   kinds: readonly RelationKind[];
 }) {
-  const view = useView();
+  const view = useStillView();
   const relations = view.tree
     .relationsOf(props.row.id)
     .filter((r) => props.kinds.includes(r.kind));

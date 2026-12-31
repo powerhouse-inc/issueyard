@@ -21,6 +21,7 @@ import {
   Plus,
 } from "lucide-react";
 import {
+  memo,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -75,7 +76,12 @@ import {
 import { IssueMenuItems } from "./issue-menu.js";
 import { Hits } from "./search/hits.js";
 import { NestedChildren, RelationLines } from "./tree/nested.js";
-import { useView, type ViewApi } from "./view-context.js";
+import {
+  useStillView,
+  useView,
+  type Selection,
+  type ViewApi,
+} from "./view-context.js";
 import { viewerClock } from "./model/query.js";
 
 /** Cards list blocking and duplicate relations (06 "Board"). */
@@ -83,6 +89,8 @@ const BOARD_RELATIONS = ["BLOCKS", "DUPLICATES"] as const;
 
 /** Cards drag, and the board pans, after this much movement (06 "Drag and drop"). */
 const DRAG_DISTANCE = 6;
+/** One object: another at each draw would have dnd-kit draw every card again. */
+const POINTER = { activationConstraint: { distance: DRAG_DISTANCE } };
 
 const has = (properties: readonly Property[], p: Property) =>
   properties.includes(p);
@@ -101,7 +109,7 @@ const columnCollapsed = (view: ViewApi, key: string) =>
     ),
   );
 
-export function Board(props: {
+export const Board = memo(function Board(props: {
   viewId: string;
   /** The groups are this view's, not the last one's. */
   loaded: boolean;
@@ -111,11 +119,7 @@ export function Board(props: {
   const [dragging, setDragging] = useState<IssueRow[] | null>(null);
   const narrow = useIsNarrow(640);
   const dragEnabled = view.canEdit && !narrow;
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: DRAG_DISTANCE },
-    }),
-  );
+  const sensors = useSensors(useSensor(PointerSensor, POINTER));
   const scroller = useRef<HTMLDivElement>(null);
   useDragScroll(scroller, DRAG_DISTANCE);
   // The row of columns reads the board's element, which is there after the first render.
@@ -284,7 +288,7 @@ export function Board(props: {
       </DragPreview>
     </DndContext>
   );
-}
+});
 
 function Lane(props: { lane: string | null; children: ReactNode }) {
   const view = useView();
@@ -334,7 +338,7 @@ function Lane(props: { lane: string | null; children: ReactNode }) {
 }
 
 export function GroupGlyph(props: { meta: GroupMeta }) {
-  const view = useView();
+  const view = useStillView();
   const { meta } = props;
   if (meta.status)
     return (
@@ -526,7 +530,14 @@ function CardList(props: {
             className="absolute inset-x-0"
             style={{ transform: `translateY(${item.start}px)` }}
           >
-            <Card row={rows[item.index]} cellKey={props.cellKey} />
+            <Card
+              row={rows[item.index]}
+              cellKey={props.cellKey}
+              selected={view.selection.ids.has(rows[item.index].id)}
+              focused={view.selection.focused === rows[item.index].id}
+              onFocus={view.selection.setFocused}
+              onPick={view.selection.click}
+            />
           </div>
         ))}
       </div>
@@ -544,16 +555,21 @@ function CardList(props: {
   );
 }
 
-function Card(props: { row: IssueRow; cellKey: string }) {
-  const view = useView();
-  const { row } = props;
+const Card = memo(function Card(props: {
+  row: IssueRow;
+  cellKey: string;
+  selected: boolean;
+  focused: boolean;
+  onFocus: Selection["setFocused"];
+  onPick: Selection["click"];
+}) {
+  const view = useStillView();
+  const { row, selected, focused } = props;
   const draggable = useDraggable({ id: row.id, disabled: !view.canEdit });
   const droppable = useDroppable({
     id: `card:${props.cellKey}:${row.id}`,
     data: { cell: props.cellKey, before: row.id },
   });
-  const selected = view.selection.ids.has(row.id);
-  const focused = view.selection.focused === row.id;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -573,13 +589,13 @@ function Card(props: { row: IssueRow; cellKey: string }) {
           aria-selected={selected}
           aria-label={`${row.key ?? ""} ${row.title}`}
           onClick={(event) => {
-            view.selection.setFocused(row.id);
-            if (!view.selection.click(row, event)) view.openIssue(row);
+            props.onFocus(row.id);
+            if (!props.onPick(row, event)) view.openIssue(row);
           }}
           onAuxClick={(event) => {
             if (event.button === 1) view.openIssue(row, "tab");
           }}
-          onFocus={() => view.selection.setFocused(row.id)}
+          onFocus={() => props.onFocus(row.id)}
           onKeyDown={(event) => {
             if (event.key === "Enter") view.openIssue(row);
           }}
@@ -598,10 +614,10 @@ function Card(props: { row: IssueRow; cellKey: string }) {
       </ContextMenuContent>
     </ContextMenu>
   );
-}
+});
 
 function CardBody(props: { row: IssueRow; selected?: boolean }) {
-  const view = useView();
+  const view = useStillView();
   const { row } = props;
   const properties = view.display.board.properties;
   const { today } = viewerClock();

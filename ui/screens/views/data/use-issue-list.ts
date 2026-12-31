@@ -11,6 +11,7 @@ import { useReconnect } from "../../../lib/reconnect.js";
 import { useIndexApi } from "../../../lib/use-index-api.js";
 import {
   cellId,
+  keepRows,
   loadedFrom,
   settleOverlays,
   type LoadedGroup,
@@ -79,7 +80,7 @@ export function useIssueList(query: IssueQuery | null) {
           firstPerGroup: firstPerGroup(query),
         });
         if (latest.current.queryKey !== key) return;
-        const next = fetched.map(loadedFrom);
+        const next = keepRows(loaded, fetched.map(loadedFrom));
         if (keepPages) {
           // Columns scrolled past their first page keep their extra rows.
           for (const group of next) {
@@ -107,7 +108,7 @@ export function useIssueList(query: IssueQuery | null) {
             next.flatMap((g) => g.rows),
           ),
         );
-        setStatus({ kind: "ready" });
+        setStatus((s) => (s.kind === "ready" ? s : { kind: "ready" }));
       } catch (error) {
         if (latest.current.queryKey !== key) return;
         const code = error instanceof IndexApiError ? error.code : "UNKNOWN";
@@ -229,19 +230,34 @@ export function useIssueList(query: IssueQuery | null) {
     return map;
   }, [shown, overlays]);
 
-  return {
-    groups: shown,
-    overlays,
-    status,
-    rowsById,
-    loadMore,
-    refresh,
-    overlay,
-    settle,
-    dropOverlay,
-    pause,
-    retry: () => void load(false),
-  };
+  return useMemo(
+    () => ({
+      groups: shown,
+      overlays,
+      status,
+      rowsById,
+      loadMore,
+      refresh,
+      overlay,
+      settle,
+      dropOverlay,
+      pause,
+      retry: reload,
+    }),
+    [
+      shown,
+      overlays,
+      status,
+      rowsById,
+      loadMore,
+      refresh,
+      overlay,
+      settle,
+      dropOverlay,
+      pause,
+      reload,
+    ],
+  );
 }
 
 export type IssueList = ReturnType<typeof useIssueList>;

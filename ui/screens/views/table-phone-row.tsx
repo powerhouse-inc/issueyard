@@ -19,14 +19,21 @@ import { viewerClock } from "./model/query.js";
 import { issueKey, rowSessions } from "./model/workspace.js";
 import { Hits } from "./search/hits.js";
 import { NestToggle } from "./tree/nested.js";
-import { useView } from "./view-context.js";
+import { useStillView, type Selection } from "./view-context.js";
 
 export const PHONE_ROW = 60;
 
-export function PhoneRowContent(props: { row: IssueRow; nested?: boolean }) {
-  const view = useView();
+export function PhoneRowContent(props: {
+  row: IssueRow;
+  nested?: boolean;
+  selected: boolean;
+  /** Something is selected, here or elsewhere. */
+  selecting: boolean;
+  onToggle: Selection["toggle"];
+}) {
+  const view = useStillView();
   const { row, nested } = props;
-  const { data, selection } = view;
+  const { data } = view;
   const { properties } = view.display.table;
   const shows = (property: Property) => properties.includes(property);
   const { today } = viewerClock();
@@ -38,17 +45,17 @@ export function PhoneRowContent(props: { row: IssueRow; nested?: boolean }) {
         nested && "ps-9",
       )}
     >
-      {selection.ids.size > 0 && (
+      {props.selecting && (
         <span
           className="-ms-3 flex size-10 shrink-0 items-center justify-center"
           onClick={(event) => {
             event.stopPropagation();
-            selection.toggle(row.id);
+            props.onToggle(row.id);
           }}
         >
           <Checkbox
             aria-label={t("views.table.select", { key: issueKey(row, data) })}
-            checked={selection.ids.has(row.id)}
+            checked={props.selected}
           />
         </span>
       )}

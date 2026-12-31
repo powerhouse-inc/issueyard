@@ -172,6 +172,13 @@ export function chipsThatFit(
 }
 
 /**
+ * How many chips fitted for the same labels in the row before, in a column as
+ * wide. A row that scrolls into view takes it from here: measuring it would
+ * lay out the whole page in the middle of the scroll.
+ */
+const fitted = { available: 0, shown: new Map<string, number>() };
+
+/**
  * The labels on one line: whole chips that fit, then "+N" naming the rest on
  * hover. An invisible copy at natural width gives the measurements.
  */
@@ -182,8 +189,10 @@ export function FittedLabelPills(props: {
   const labels = rowLabels(props.row, props.data);
   const box = useRef<HTMLSpanElement>(null);
   const ruler = useRef<HTMLSpanElement>(null);
-  const [shown, setShown] = useState(labels.length);
   const shape = labels.map((l) => `${l.id}\u0000${l.name}`).join("\u0001");
+  const [shown, setShown] = useState(
+    () => fitted.shown.get(shape) ?? labels.length,
+  );
 
   useLayoutEffect(() => {
     const outer = box.current;
@@ -194,10 +203,20 @@ export function FittedLabelPills(props: {
         (el) => el.getBoundingClientRect().width,
       );
       const more = widths.pop() ?? 0;
-      setShown(chipsThatFit(widths, more, outer.clientWidth));
+      const available = outer.clientWidth;
+      const count = chipsThatFit(widths, more, available);
+      if (available !== fitted.available) {
+        fitted.available = available;
+        fitted.shown.clear();
+      }
+      fitted.shown.set(shape, count);
+      setShown(count);
     };
-    measure();
+    const known = fitted.shown.get(shape);
+    if (known === undefined || typeof ResizeObserver === "undefined") measure();
+    else setShown(known);
     if (typeof ResizeObserver === "undefined") return;
+    // It measures once more by itself, when the page is laid out anyway.
     const observer = new ResizeObserver(measure);
     observer.observe(outer);
     observer.observe(row);

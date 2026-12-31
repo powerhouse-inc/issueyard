@@ -29,7 +29,10 @@ export function viewerClock(now = new Date()) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return {
     today: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    // Read by the filters alone. Every cell of every row reads `today`.
+    get timeZone() {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    },
   };
 }
 

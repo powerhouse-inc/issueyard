@@ -53,18 +53,18 @@ export function useGo() {
  */
 export function useOpenIssue() {
   const go = useGo();
-  const location = useRouterState({ select: (s) => s.location });
+  const router = useRouter();
   const { preferences } = useAccountPreferences();
-  const here = `${location.pathname}${location.searchStr}`;
   const page = preferences["issue.openMode"] === "page";
   return useCallback(
     // `from` is the location the panel opens over, when it isn't this one.
-    (slug: string, key: string, mode?: "panel" | "page", from = here) => {
+    (slug: string, key: string, mode?: "panel" | "page", from?: string) => {
+      const { pathname, searchStr } = router.state.location;
       if ((mode ?? (page ? "page" : "panel")) === "page")
         go(paths.issue(slug, key));
-      else go(withIssue(from, key));
+      else go(withIssue(from ?? `${pathname}${searchStr}`, key));
     },
-    [go, here, page],
+    [go, router, page],
   );
 }
 

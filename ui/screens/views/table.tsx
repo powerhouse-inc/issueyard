@@ -5,6 +5,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
 import {
+  memo,
   useCallback,
   useMemo,
   useRef,
@@ -52,7 +53,7 @@ import { QuickAdd } from "./table-quick-add.js";
 import { NestToggle } from "./tree/nested.js";
 import type { RelationRow } from "../../lib/index-api.js";
 import { CHILDREN_SHOWN, relationFrom } from "./tree/use-tree.js";
-import { useView } from "./view-context.js";
+import { useStillView, useView, type Selection } from "./view-context.js";
 
 const ROW = 40;
 const HEADER = 32;
@@ -97,7 +98,7 @@ type Item = { id: string; group: LoadedGroup } & (
   | { kind: "add" }
 );
 
-export function Table() {
+export const Table = memo(function Table() {
   const view = useView();
   const display = view.display.table;
   const parent = useRef<HTMLDivElement>(null);
@@ -212,15 +213,30 @@ export function Table() {
 
   const onScroll = () => {
     const el = parent.current;
-    if (!el) return;
-    if (el.scrollTop + el.clientHeight > el.scrollHeight * 0.75) {
-      const next = items.find((i) => i.kind === "more");
-      if (next) void view.list.loadMore(next.group.key, next.group.subKey);
-    }
+    const next = items.find((i) => i.kind === "more");
+    // Without more to load the page needn't be measured.
+    if (!el || !next) return;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight * 0.75)
+      void view.list.loadMore(next.group.key, next.group.subKey);
   };
 
-  const setTable = (patch: Partial<TableDisplay>) =>
-    view.setDisplay({ ...view.display, table: { ...display, ...patch } });
+  // On a row of a selection, a change in a cell covers the selection.
+  const { selection, rowOf } = view;
+  const chosen = useMemo(
+    () => [...selection.ids].flatMap((id) => rowOf(id) ?? []),
+    [selection.ids, rowOf],
+  );
+  const lineOf = (row: IssueRow) => ({
+    row,
+    template,
+    phone,
+    selected: selection.ids.has(row.id) ? chosen : undefined,
+    focused: selection.focused === row.id,
+    selecting: selection.ids.size > 0,
+    onFocus: selection.setFocused,
+    onPick: selection.click,
+    onToggle: selection.toggle,
+  });
 
   const first = virtualizer.getVirtualItems()[0];
   const stickyGroup = !flat && first ? groupAt(items, first.index) : undefined;
@@ -237,32 +253,7 @@ export function Table() {
         { "--iy-longest-key": JSON.stringify(longestKey) } as CSSProperties
       }
     >
-      {!phone && (
-        <div
-          role="row"
-          className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
-          style={{ gridTemplateColumns: template }}
-        >
-          <span />
-          <HeaderCell
-            column="title"
-            label={t("views.property.title")}
-            onWidth={(w) =>
-              setTable({ columnWidths: { ...display.columnWidths, title: w } })
-            }
-          />
-          {properties.map((p) => (
-            <HeaderCell
-              key={p}
-              column={p}
-              label={t(`views.property.${p}`)}
-              onWidth={(w) =>
-                setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
-              }
-            />
-          ))}
-        </div>
-      )}
+      {!phone && <HeaderRow template={template} />}
       {stickyGroup && (
         <div
           className={cn(
@@ -288,12 +279,8 @@ export function Table() {
               {item.kind === "header" && (
                 <GroupHeader group={item.group} template={template} />
               )}
-              {item.kind === "row" && (
-                <Row row={item.row} template={template} phone={phone} />
-              )}
-              {item.kind === "child" && (
-                <Row row={item.row} template={template} phone={phone} nested />
-              )}
+              {item.kind === "row" && <Row {...lineOf(item.row)} />}
+              {item.kind === "child" && <Row {...lineOf(item.row)} nested />}
               {item.kind === "relation" && (
                 <RelationRowLine
                   relation={item.relation}
@@ -322,7 +309,7 @@ export function Table() {
       </div>
     </div>
   );
-}
+});
 
 function groupAt(items: Item[], index: number): LoadedGroup | undefined {
   for (let i = index; i >= 0; i--) {
@@ -331,6 +318,40 @@ function groupAt(items: Item[], index: number): LoadedGroup | undefined {
   }
   return undefined;
 }
+
+/** Reads the view itself, so a step of the scroll doesn't draw it again. */
+const HeaderRow = memo(function HeaderRow(props: { template: string }) {
+  const view = useView();
+  const display = view.display.table;
+  const setTable = (patch: Partial<TableDisplay>) =>
+    view.setDisplay({ ...view.display, table: { ...display, ...patch } });
+  return (
+    <div
+      role="row"
+      className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
+      style={{ gridTemplateColumns: props.template }}
+    >
+      <span />
+      <HeaderCell
+        column="title"
+        label={t("views.property.title")}
+        onWidth={(w) =>
+          setTable({ columnWidths: { ...display.columnWidths, title: w } })
+        }
+      />
+      {display.properties.map((p) => (
+        <HeaderCell
+          key={p}
+          column={p}
+          label={t(`views.property.${p}`)}
+          onWidth={(w) =>
+            setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
+          }
+        />
+      ))}
+    </div>
+  );
+});
 
 function HeaderCell(props: {
   column: Property | "title";
@@ -492,22 +513,26 @@ function RelationRowLine(props: {
   );
 }
 
-function Row(props: {
+const Row = memo(function Row(props: {
   row: IssueRow;
   template: string;
   phone: boolean;
   nested?: boolean;
+  /** The whole selection, when this row is in it. */
+  selected: readonly IssueRow[] | undefined;
+  focused: boolean;
+  /** Something is selected, here or elsewhere. */
+  selecting: boolean;
+  onFocus: Selection["setFocused"];
+  onPick: Selection["click"];
+  onToggle: Selection["toggle"];
 }) {
-  const view = useView();
-  const { row } = props;
-  const selected = view.selection.ids.has(row.id);
-  const focused = view.selection.focused === row.id;
+  const view = useStillView();
+  const { row, focused, selecting } = props;
+  const selected = !!props.selected;
   const now = new Date();
   const project = projectById(view.data, row.projectId);
-  // On a row of a selection, a change in a cell covers the selection.
-  const targets = selected
-    ? [...view.selection.ids].flatMap((id) => view.rowOf(id) ?? [])
-    : [row];
+  const targets = props.selected ?? [row];
   // The agent mark ends the title unless the agent has its own column.
   const titleMark =
     !view.display.table.properties.includes("agent") &&
@@ -558,11 +583,11 @@ function Row(props: {
           data-testid={props.nested ? "nested-row" : "issue-row"}
           data-issue={row.key ?? row.id}
           aria-selected={selected}
-          onFocus={() => view.selection.setFocused(row.id)}
+          onFocus={() => props.onFocus(row.id)}
           onKeyDown={onKeyDown}
           onClick={(event) => {
-            view.selection.setFocused(row.id);
-            if (!view.selection.click(row, event)) view.openIssue(row);
+            props.onFocus(row.id);
+            if (!props.onPick(row, event)) view.openIssue(row);
           }}
           className={cn(
             props.phone ? "flex h-15" : "grid h-10 min-w-fit",
@@ -579,7 +604,13 @@ function Row(props: {
           }
         >
           {props.phone ? (
-            <PhoneRowContent row={row} nested={props.nested} />
+            <PhoneRowContent
+              row={row}
+              nested={props.nested}
+              selected={selected}
+              selecting={selecting}
+              onToggle={props.onToggle}
+            />
           ) : (
             <>
               <span
@@ -591,10 +622,9 @@ function Row(props: {
                     key: issueKey(row, view.data),
                   })}
                   checked={selected}
-                  onCheckedChange={() => view.selection.toggle(row.id)}
+                  onCheckedChange={() => props.onToggle(row.id)}
                   className={cn(
-                    !selected &&
-                      view.selection.ids.size === 0 &&
+                    !selecting &&
                       "[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
                   )}
                 />
@@ -649,4 +679,4 @@ function Row(props: {
       </ContextMenuContent>
     </ContextMenu>
   );
-}
+});

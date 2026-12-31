@@ -250,9 +250,16 @@ export const hasArrived = (document: PHDocument): boolean =>
  */
 export function useDocuments(ids: string[] | null): PHDocument[] {
   const found = useDocumentsByIds(ids);
+  const last = useRef(NO_DOCUMENTS);
   return useMemo(() => {
     const here = found.every(hasArrived) ? found : found.filter(hasArrived);
-    return here.length > 0 ? here : NO_DOCUMENTS;
+    if (here.length === 0) return NO_DOCUMENTS;
+    // Reading one document's history hands out a new array of all of them.
+    const same =
+      here.length === last.current.length &&
+      here.every((document, index) => document === last.current[index]);
+    if (!same) last.current = here;
+    return last.current;
   }, [found]);
 }
 
@@ -587,10 +594,14 @@ function joinListing(
   listing.users.add(user);
   return () => {
     listing.users.delete(user);
-    if (listing.users.size > 0) return;
-    listing.stop();
-    ofClient.delete(driveId);
-    open.delete(listing);
+    // When the page appears, React lets go of it and takes it again at once:
+    // stopping right away read every document twice.
+    queueMicrotask(() => {
+      if (listing.users.size > 0 || ofClient.get(driveId) !== listing) return;
+      listing.stop();
+      ofClient.delete(driveId);
+      open.delete(listing);
+    });
   };
 }
 

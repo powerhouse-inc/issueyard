@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import type { IssueRow } from "../../lib/index-api.js";
 import type { IssueList } from "./data/use-issue-list.js";
@@ -59,13 +60,56 @@ export type ViewApi = {
   newIssueProject?: string;
 };
 
+/**
+ * What a card or a row reads of the view. It stays the same when an issue
+ * changes or is selected: each of them is given its own row and whether it is
+ * selected, else they would all be drawn again for a change in one.
+ */
+export type StillView = Pick<
+  ViewApi,
+  | "data"
+  | "scope"
+  | "display"
+  | "canEdit"
+  | "openIssue"
+  | "apply"
+  | "bulk"
+  | "search"
+  | "tree"
+>;
+
 const Context = createContext<ViewApi | null>(null);
-export const ViewProvider = Context.Provider;
+const StillContext = createContext<StillView | null>(null);
+
+export function ViewProvider(props: {
+  /** Both are the same objects for as long as nothing in them changes. */
+  still: StillView;
+  view: Omit<ViewApi, keyof StillView | "selection">;
+  selection: Selection;
+  children: ReactNode;
+}) {
+  const { still, view, selection } = props;
+  const api = useMemo(
+    () => ({ ...still, ...view, selection }),
+    [still, view, selection],
+  );
+  return (
+    <StillContext.Provider value={still}>
+      <Context.Provider value={api}>{props.children}</Context.Provider>
+    </StillContext.Provider>
+  );
+}
 
 export function useView(): ViewApi {
   const api = useContext(Context);
   if (!api) throw new Error("useView needs a ViewProvider");
   return api;
+}
+
+export function useStillView(): StillView {
+  const still = useContext(StillContext);
+  if (!still) throw new Error("useStillView needs a ViewProvider");
+  return still;
 }
 
 export type Selection = {
@@ -121,10 +165,9 @@ export function useSelection(order: readonly IssueRow[]): Selection {
     [],
   );
 
-  return useMemo(
+  // The same functions for as long as the view is open.
+  const change = useMemo(
     () => ({
-      ids,
-      focused,
       setFocused,
       click,
       set: (next: Iterable<string>) => setIds(new Set(next)),
@@ -139,6 +182,7 @@ export function useSelection(order: readonly IssueRow[]): Selection {
       },
       clear: () => setIds(new Set()),
     }),
-    [ids, focused, click],
+    [click],
   );
+  return useMemo(() => ({ ids, focused, ...change }), [ids, focused, change]);
 }

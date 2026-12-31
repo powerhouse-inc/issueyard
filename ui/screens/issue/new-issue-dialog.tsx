@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog.js";
 import { Switch } from "../../components/ui/switch.js";
-import { useIsMobile } from "../../hooks/use-mobile.js";
+import { MOBILE_BREAKPOINT } from "../../hooks/use-mobile.js";
 import { at, newId } from "../../lib/dispatch.js";
 import { errorCodeOf, errorSentence } from "../../lib/errors.js";
 import type { Priority } from "../../lib/index-api.js";
@@ -41,6 +41,7 @@ import { AttachmentBox } from "./attachment-box.js";
 import { takesFiles } from "./file-drop.js";
 import { useNewIssueFiles } from "./new-issue-files.js";
 import { NewIssueProperties, PropertyPill } from "./new-issue-properties.js";
+import { useIsNarrow } from "../views/hooks.js";
 import { Picker } from "./picker.js";
 import { FieldLabel } from "./sections.js";
 import { SimilarHint } from "./similar-hint.js";
@@ -214,7 +215,8 @@ export function NewIssueDialog(props: {
   const [createMore, setCreateMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const isPhone = useIsMobile();
+  // Known at the first draw, so it isn't drawn for a computer first.
+  const isPhone = useIsNarrow(MOBILE_BREAKPOINT);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const ids = useId();
   const titleInput = useRef<HTMLInputElement>(null);
