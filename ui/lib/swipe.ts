@@ -16,6 +16,14 @@ export type Side = "left" | "right";
 const HOLD_MS = 450;
 /** Movement up to here is a finger's tremble, in pixels. */
 const SLOP = 10;
+/**
+ * Up to here a finger that goes sideways trembles. A phone's browser tells of
+ * one from its eighth pixel on, and what we let pass then is its scroll until
+ * the finger is lifted. That still glides when the swipe is done, and the next
+ * tap only halts it: the sidebar needed two taps to go. So a step at a slant is
+ * kept from it too, until it is sure; the browser can still scroll after that.
+ */
+const SIDE_SLOP = 6;
 /** How far a finger goes sideways until it is a swipe, in pixels. */
 const DISTANCE = 56;
 
@@ -24,11 +32,13 @@ export function followFinger(options?: { untilRelease?: boolean }) {
   const untilRelease = options?.untilRelease ?? false;
   let from: { x: number; y: number; at: number } | null = null;
   let side: Side | null = null;
+  let leans: Side | null = null;
   let dx = 0;
   return {
     start(x: number, y: number, at: number) {
       from = { x, y, at };
       side = null;
+      leans = null;
       dx = 0;
     },
     move(x: number, y: number, at: number): Side | null {
@@ -37,8 +47,14 @@ export function followFinger(options?: { untilRelease?: boolean }) {
       if (!side) {
         const across = Math.abs(dx);
         const along = Math.abs(y - from.y);
-        if (Math.max(across, along) <= SLOP) return null;
-        if (across <= along * 1.5 || at - from.at >= HOLD_MS) {
+        const goesSide = across > along * 1.5;
+        leans = null;
+        if (Math.max(across, along) <= (goesSide ? SIDE_SLOP : SLOP)) {
+          if (across > SIDE_SLOP && across >= along)
+            leans = dx > 0 ? "right" : "left";
+          return null;
+        }
+        if (!goesSide || at - from.at >= HOLD_MS) {
           from = null;
           dx = 0;
           return null;
@@ -70,9 +86,12 @@ export function followFinger(options?: { untilRelease?: boolean }) {
      * for that long the touch is no scroll.
      */
     side: () => side,
+    /** The side it may still turn out to go to, at a slant so far. */
+    leans: () => leans,
     stop() {
       from = null;
       side = null;
+      leans = null;
       dx = 0;
     },
   };
@@ -173,6 +192,7 @@ export function useSwipe(
           touch.clientY,
           event.timeStamp,
         );
+        if (finger.leans() === to && event.cancelable) event.preventDefault();
         if (finger.side() === to) {
           if (event.cancelable) event.preventDefault();
           if (follow && !reduced.current) {
