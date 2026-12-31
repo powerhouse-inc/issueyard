@@ -3,6 +3,11 @@
  * `extensions.code`, and nothing reveals what the caller can't read.
  */
 import { GraphQLError } from "graphql";
+import catalog from "../../packages/agent-client/src/errors.json" with { type: "json" };
+
+/** The sentence people read for a code, or undefined for one without. */
+export const sentenceOf = (code: string | undefined): string | undefined =>
+  catalog.errors.find((entry) => entry.code === code)?.sentence.en;
 
 export function fail(
   code: string,

@@ -4,7 +4,7 @@
  * older than the last release, whose parts have other names.
  */
 export const NOT_LOADED =
-  "What shows this file couldn't be loaded. Look at your connection and try again. If that doesn't help, reload the page: there may be a new version.";
+  "Check your connection and try again. If that doesn't help, reload the page: there may be a new version.";
 
 export const notLoaded = (why: unknown): Error => {
   console.warn("[issueyard] A part didn't load:", why);

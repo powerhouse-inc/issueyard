@@ -7,6 +7,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { t } from "../../ui/strings/index.js";
 import { createWorkspaceRouter } from "./router.js";
 
 const PAGES = join(import.meta.dirname, "../../ui/routes/_app/$workspace");
@@ -37,7 +38,10 @@ vi.mock("../../ui/shell/shell.js", () => ({
     createElement("main", null, children),
 }));
 vi.mock("../../ui/screens/file/open-file.js", () => ({
-  OpenFileRoute: ({ fileId }: { fileId: string }) => fileId,
+  OpenFileRoute: ({ fileId }: { fileId: string }) => {
+    if (fileId === "broken") throw new Error("x is not a function");
+    return fileId;
+  },
 }));
 
 it("scrolls the page inside the drive and starts the next page at the top", async () => {
@@ -54,5 +58,20 @@ it("scrolls the page inside the drive and starts the next page at the top", asyn
   } finally {
     view.unmount();
     router.history.destroy();
+  }
+});
+
+it("says in plain words that a page broke, never the error itself", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  window.history.replaceState(null, "", "/d/web-team#/file/broken");
+  const router = createWorkspaceRouter("d1", "web-team");
+  const view = render(createElement(RouterProvider, { router }));
+  try {
+    expect(await view.findByText(t("pageFailed.title"))).toBeTruthy();
+    expect(view.container.textContent).not.toContain("is not a function");
+  } finally {
+    view.unmount();
+    router.history.destroy();
+    vi.restoreAllMocks();
   }
 });

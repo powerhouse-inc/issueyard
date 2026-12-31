@@ -52,6 +52,10 @@ export const en = {
   "notFound.title": "Page not found",
   "notFound.body": "Nothing lives at this address.",
   "notFound.home": "Go home",
+  "pageFailed.title": "We couldn't show this page",
+  "pageFailed.body":
+    "Reload it to try again. If it keeps failing, tell whoever looks after your workspace.",
+  "pageFailed.reload": "Reload",
 
   "onboarding.where.label": "Where your account lives",
   "onboarding.where.thisDevice": "This device only",

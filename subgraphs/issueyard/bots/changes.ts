@@ -31,7 +31,6 @@ import type {
   RosterIds,
 } from "../../../document-models/shared/policy.js";
 import { ACTOR_LABEL_MAX } from "../../../document-models/shared/rules.js";
-import { sentence } from "../../../processors/agent-gateway/errors.js";
 import { postingDenial } from "../../../processors/agent-gateway/index.js";
 import type {
   AgentRecord,
@@ -43,6 +42,7 @@ import {
   workspaceMoving,
 } from "../../../processors/shared/index.js";
 import type { Role } from "../admin.js";
+import { sentenceOf } from "../errors.js";
 import { givenFor } from "./given.js";
 import { savedIn, savedOf } from "./saved.js";
 import {
@@ -516,9 +516,10 @@ export async function send(
   if (taken.some(isTaken)) throw onlyAPart();
   const refused = taken.find((one) => !isTaken(one));
   console.error("[issueyard] a bot's change wasn't taken", refused ?? job);
+  const why = sentenceOf(refused?.code);
   throw new Refusal(
-    refused?.code
-      ? `Issueyard didn't take it. ${sentence(refused.code)}`
+    why
+      ? `Issueyard didn't take it. ${why}`
       : "Issueyard didn't take it. Look there before you ask again.",
   );
 }

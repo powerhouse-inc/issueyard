@@ -64,6 +64,7 @@ import { hashHistory } from "./hash-history.js";
 import { SignInNoticeProvider } from "../../ui/lib/sign-in-notice.js";
 import { ContentSkeleton } from "../../ui/shell/content-skeleton.js";
 import { NotFound } from "../../ui/shell/not-found.js";
+import { PageFailed } from "../../ui/shell/page-failed.js";
 import { Shell } from "../../ui/shell/shell.js";
 
 /** Places a page of `ui/routes/` in the tree, as the generated route tree does. */
@@ -245,5 +246,6 @@ export function createWorkspaceRouter(driveId: string, slug: string) {
     history: hashHistory(),
     defaultPendingComponent: ContentSkeleton,
     defaultNotFoundComponent: NotFound,
+    defaultErrorComponent: PageFailed,
   });
 }
