@@ -91,21 +91,27 @@ type Predict = (document: PHDocument, actions: readonly Action[]) => PHDocument;
 const reach = (document: PHDocument) =>
   Object.values(document.header.revision).reduce((sum, n) => sum + n, 0);
 
+/** What a document says, in an order that doesn't depend on the answer. */
+const content = ({ header: { name, meta }, state }: PHDocument) =>
+  JSON.stringify([
+    name,
+    meta,
+    Object.entries(state).sort(([a], [b]) => (a < b ? -1 : 1)),
+  ]);
+
+/** A document, with when it was asked for and when it came. */
+type Answer = { document: PHDocument; asked: number; came: number };
+
 type Held = {
   /** As the Switchboard answered it. */
-  answered: PHDocument;
+  answered: Answer;
   /** What was read while a change was on its way: it may hold it or not. */
-  aside?: PHDocument;
+  aside?: Answer;
   /** The changes that aren't confirmed yet, in order. */
   waiting: (readonly Action[])[];
   /** `answered` with what is waiting on top. */
   shown: PHDocument;
 };
-
-const newest = (...documents: (PHDocument | undefined)[]) =>
-  documents
-    .filter((document) => document !== undefined)
-    .reduce((a, b) => (reach(b) > reach(a) ? b : a));
 
 export class HeldDocuments {
   /** What Connect's document cache reads from. */
@@ -123,6 +129,8 @@ export class HeldDocuments {
   /** Held, but the Switchboard refused them later. */
   readonly #doubted = new Map<string, Error>();
   #ended = false;
+  /** Counts what is asked for and what comes, to tell what was first. */
+  #time = 0;
 
   constructor(
     server: ServerReads,
@@ -150,56 +158,89 @@ export class HeldDocuments {
 
   /** The same without the changes that are still on their way. */
   answered(id: string): PHDocument | undefined {
-    return this.#held.get(id)?.answered;
+    return this.#held.get(id)?.answered.document;
   }
 
   ids(): string[] {
     return [...this.#held.keys()];
   }
 
-  /** Keeps a document the Switchboard answered, unless a newer one is here. */
-  take(document: PHDocument): void {
+  /** Call it before asking the Switchboard, and hand it on with the answer. */
+  asking(): number {
+    return ++this.#time;
+  }
+
+  /**
+   * The newer of two answers. With the same revision their content can differ:
+   * the Switchboard (Powerhouse 6.3.20) reads the content first and asks for
+   * the revision after, so a change in between is counted and missing. What was
+   * asked for after the other one came is right then. If the two overlapped,
+   * nobody can tell: it stays with `here`, and asks once more.
+   */
+  #newer(here: Answer, there: Answer): Answer {
+    const further = reach(there.document) - reach(here.document);
+    if (further !== 0) return further > 0 ? there : here;
+    if (content(there.document) === content(here.document)) return here;
+    if (there.asked > here.came) return there;
+    if (here.asked <= there.came)
+      this.refresh([here.document.header.id]).catch(() => undefined);
+    return here;
+  }
+
+  /**
+   * Keeps a document the Switchboard answered, unless a newer one is here.
+   * `asked` is what `asking()` said before it was asked for.
+   */
+  take(document: PHDocument, asked: number): void {
     if (this.#ended) return;
     const { id } = document.header;
+    const answer = { document, asked, came: ++this.#time };
     const held = this.#held.get(id);
     this.#doubted.delete(id);
     const wasWithheld = this.#withheld.delete(id);
     if (!held) {
-      this.#held.set(id, { answered: document, waiting: [], shown: document });
+      this.#held.set(id, { answered: answer, waiting: [], shown: document });
       if (wasWithheld) this.onShown(document, true);
     } else if (held.waiting.length > 0)
-      held.aside = newest(held.aside ?? document, document);
-    else if (reach(document) > reach(held.answered)) {
-      held.answered = held.shown = document;
+      held.aside = held.aside ? this.#newer(held.aside, answer) : answer;
+    else if (this.#newer(held.answered, answer) === answer) {
+      held.answered = answer;
+      held.shown = document;
       this.onShown(document, true);
     }
   }
 
   /**
    * Shows a change that is sent now. Call the answer once it is known how that
-   * went: with the document as the Switchboard has it then, or with nothing
-   * when the change didn't arrive.
+   * went: with the document as the Switchboard has it then, and what `asking()`
+   * said before (0 if it was only worked out here), or with nothing when the
+   * change didn't arrive.
    */
   expect(
     id: string,
     actions: readonly Action[],
-  ): (answer?: PHDocument) => void {
+  ): (document?: PHDocument, asked?: number) => void {
     const held = this.#held.get(id);
     held?.waiting.push(actions);
     if (held) {
       held.shown = this.#predict(held.shown, actions);
       this.onShown(held.shown, false);
     }
-    return (answer) => {
+    return (document, asked = 0) => {
       if (!held || this.#held.get(id) !== held) {
-        if (answer) this.take(answer);
+        if (document) this.take(document, asked);
         return;
       }
       held.waiting = held.waiting.filter((one) => one !== actions);
       const before = held.answered;
-      held.answered = newest(before, held.aside, answer);
+      // The document after the change comes first: it surely holds it.
+      for (const answer of [
+        document && { document, asked, came: ++this.#time },
+        held.aside,
+      ])
+        if (answer) held.answered = this.#newer(held.answered, answer);
       held.aside = undefined;
-      held.shown = held.waiting.reduce(this.#predict, held.answered);
+      held.shown = held.waiting.reduce(this.#predict, held.answered.document);
       this.onShown(held.shown, held.answered !== before);
     };
   }
@@ -211,6 +252,7 @@ export class HeldDocuments {
   async refresh(ids: string[]): Promise<boolean> {
     const known = ids.filter((id) => this.#held.has(id));
     for (const id of ids) this.#withheld.delete(id);
+    const asked = this.asking();
     const found = await readMany(this.#server, known);
     if (this.#ended) return never();
     let relist = known.length < ids.length;
@@ -218,7 +260,7 @@ export class HeldDocuments {
       if (answer instanceof Error) {
         this.#doubted.set(id, answer);
         relist = true;
-      } else this.take(answer);
+      } else this.take(answer, asked);
     return relist;
   }
 
@@ -299,11 +341,12 @@ export class HeldDocuments {
   async #load(ids: string[]): Promise<void> {
     for (let wait = RETRY_FIRST_MS; ; wait = Math.min(wait * 2, RETRY_MAX_MS)) {
       try {
+        const asked = this.asking();
         const found = await readMany(this.#server, ids);
         if (this.#ended) return never();
         for (const [id, answer] of found)
           if (answer instanceof Error) this.#withheld.set(id, answer);
-          else this.take(answer);
+          else this.take(answer, asked);
         return;
       } catch (error) {
         if (this.#ended) return never();

@@ -148,11 +148,12 @@ export function serverClient(options: {
       assertSamePerson();
       const since = held.answered(documentId)?.header.revision;
       const change = { documentId, branch, actions, since };
+      const asked = held.asking();
       const { receipt, document } = await sendChange(server, change);
       // Without the document the one here is as near as it gets.
       const before = held.answered(documentId);
       const after = document ?? (before && predict(before, actions));
-      settle(after);
+      settle(after, document && asked);
       return settled(receipt, () => after ?? server.get(documentId));
     };
     const turn = (turns.get(documentId) ?? Promise.resolve()).then(send);
@@ -180,22 +181,26 @@ export function serverClient(options: {
   };
 
   /** What was just read, with the changes on top that are still on their way. */
-  const taken = <T extends PHDocument>(document: T): T => {
-    held.take(document);
+  const taken = <T extends PHDocument>(document: T, asked: number): T => {
+    held.take(document, asked);
     return (held.shown(document.header.id) as T | undefined) ?? document;
   };
-  const get: DriveClient["get"] = async <T extends PHDocument>(id: string) =>
-    taken(await server.get<T>(id));
+  const get: DriveClient["get"] = async <T extends PHDocument>(id: string) => {
+    const asked = held.asking();
+    return taken(await server.get<T>(id), asked);
+  };
   const getMany: DriveClient["getMany"] = async <T extends PHDocument>(
     ids: string[],
   ) => {
+    const asked = held.asking();
     const documents = await server.getMany<T>(ids);
-    return documents.map(taken);
+    return documents.map((document) => taken(document, asked));
   };
   const find: DriveClient["find"] = async (search, view, paging, signal) => {
+    const asked = held.asking();
     const page = await server.find(search, view, paging, signal);
     // Held, so that it is kept fresh: the account is found this way.
-    for (const document of page.results) held.take(document);
+    for (const document of page.results) held.take(document, asked);
     return page;
   };
   const getOperations = server.getOperations.bind(server);
