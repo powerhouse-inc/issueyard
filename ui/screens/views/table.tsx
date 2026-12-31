@@ -220,9 +220,6 @@ export const Table = memo(function Table() {
       void view.list.loadMore(next.group.key, next.group.subKey);
   };
 
-  const setTable = (patch: Partial<TableDisplay>) =>
-    view.setDisplay({ ...view.display, table: { ...display, ...patch } });
-
   // On a row of a selection, a change in a cell covers the selection.
   const { selection, rowOf } = view;
   const chosen = useMemo(
@@ -256,32 +253,7 @@ export const Table = memo(function Table() {
         { "--iy-longest-key": JSON.stringify(longestKey) } as CSSProperties
       }
     >
-      {!phone && (
-        <div
-          role="row"
-          className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
-          style={{ gridTemplateColumns: template }}
-        >
-          <span />
-          <HeaderCell
-            column="title"
-            label={t("views.property.title")}
-            onWidth={(w) =>
-              setTable({ columnWidths: { ...display.columnWidths, title: w } })
-            }
-          />
-          {properties.map((p) => (
-            <HeaderCell
-              key={p}
-              column={p}
-              label={t(`views.property.${p}`)}
-              onWidth={(w) =>
-                setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
-              }
-            />
-          ))}
-        </div>
-      )}
+      {!phone && <HeaderRow template={template} />}
       {stickyGroup && (
         <div
           className={cn(
@@ -346,6 +318,40 @@ function groupAt(items: Item[], index: number): LoadedGroup | undefined {
   }
   return undefined;
 }
+
+/** Reads the view itself, so a step of the scroll doesn't draw it again. */
+const HeaderRow = memo(function HeaderRow(props: { template: string }) {
+  const view = useView();
+  const display = view.display.table;
+  const setTable = (patch: Partial<TableDisplay>) =>
+    view.setDisplay({ ...view.display, table: { ...display, ...patch } });
+  return (
+    <div
+      role="row"
+      className="sticky top-0 z-10 grid h-8 pointer-coarse:h-10 min-w-fit items-center border-b bg-background text-xs text-muted-foreground"
+      style={{ gridTemplateColumns: props.template }}
+    >
+      <span />
+      <HeaderCell
+        column="title"
+        label={t("views.property.title")}
+        onWidth={(w) =>
+          setTable({ columnWidths: { ...display.columnWidths, title: w } })
+        }
+      />
+      {display.properties.map((p) => (
+        <HeaderCell
+          key={p}
+          column={p}
+          label={t(`views.property.${p}`)}
+          onWidth={(w) =>
+            setTable({ columnWidths: { ...display.columnWidths, [p]: w } })
+          }
+        />
+      ))}
+    </div>
+  );
+});
 
 function HeaderCell(props: {
   column: Property | "title";
