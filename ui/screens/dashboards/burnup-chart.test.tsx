@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BurnupResult } from "./api.js";
 import { BurnupFigure } from "./burnup-chart.js";
 import { t } from "../../strings/index.js";
 
-afterEach(cleanup);
+// The app writes the year of a day outside the current one.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 4, 12) });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const result: BurnupResult = {
   measure: "COUNT",

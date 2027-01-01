@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   IY,
   workspace,
@@ -606,6 +606,14 @@ describe("breakdown rows", () => {
 });
 
 describe("throughput", () => {
+  // The app writes the year of a day outside the current one.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 4, 12) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("labels each week, hatches the current one and averages the complete weeks", async () => {
     const api = new FakeDashboardsApi();
     api.weeks = [
