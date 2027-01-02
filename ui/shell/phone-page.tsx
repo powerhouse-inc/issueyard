@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useSidebar } from "../components/ui/sidebar.js";
 import { useBack } from "../lib/back.js";
 import { useBehindBody, useStanding } from "../lib/slide.js";
+import { clearEdge } from "../lib/phone-edge.js";
 import { useSwipe } from "../lib/swipe.js";
 
 /**
@@ -20,6 +21,7 @@ export function PhonePage(props: { children: ReactNode }) {
   const { behind, standing } = useStanding(covered);
   useBack(standing > 0, () => setOpenMobile(false), standing);
   useBehindBody();
+  useEffect(() => clearEdge, []);
   return (
     <div
       {...swipe}
