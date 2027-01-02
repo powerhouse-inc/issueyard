@@ -1140,6 +1140,46 @@
   }
 }
 
+@supports (-webkit-touch-callout: none) {
+  /* Safari zooms on focus below 16px. Include body portals in our own
+     Connect and the separate .iy-app portal in a drive. Keep larger titles. */
+  :is(.iy-host, .iy-app)
+    :is(
+      input:not(
+        [type="hidden"],
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"],
+        [type="file"],
+        [type="button"],
+        [type="submit"],
+        [type="reset"],
+        [type="image"]
+      ),
+      textarea,
+      select,
+      [contenteditable]:not([contenteditable="false"])
+    ):not(.text-lg, .text-xl) {
+    font-size: 16px !important;
+  }
+
+  .iy-host [data-slot="command-input"] {
+    padding-block: 0;
+  }
+
+  /* An opaque top bar keeps Safari's soft edge off the heading. */
+  .iy-page-header {
+    position: sticky;
+    top: 0;
+    background-color: var(--background);
+  }
+
+  :is(.iy-host, .iy-app) [data-slot="issue-panel"] header {
+    background-color: var(--card) !important;
+  }
+}
+
 /* The unchecked track and checkbox outline use the host's input color,
    which is nearly the same as the light background. */
 

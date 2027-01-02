@@ -15,7 +15,7 @@ import { NewIssueButton } from "../screens/issue/new-issue-button.js";
 export function Header() {
   const drives = useDrives();
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+    <header className="iy-page-header flex h-12 shrink-0 items-center gap-2 border-b px-4">
       {drives && <HeaderItems />}
     </header>
   );

@@ -220,7 +220,7 @@ function Viewer(props: {
         if (!typed) back();
       }}
     >
-      <header className="flex shrink-0 items-center gap-1 border-b py-1 ps-4 pe-2 max-md:ps-3 max-md:pt-[max(4px,env(safe-area-inset-top))] max-md:pe-1">
+      <header className="iy-page-header flex shrink-0 items-center gap-1 border-b py-1 ps-4 pe-2 max-md:ps-3 max-md:pt-[max(4px,env(safe-area-inset-top))] max-md:pe-1">
         {files.length > 0 && (
           <Tool
             label={t("files.back", {

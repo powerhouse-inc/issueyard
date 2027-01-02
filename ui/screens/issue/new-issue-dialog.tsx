@@ -573,7 +573,7 @@ export function NewIssueDialog(props: {
         {...takesFiles(files.add)}
       >
         {isPhone && (
-          <div className="flex shrink-0 flex-col gap-2 border-b px-2 pt-[max(8px,env(safe-area-inset-top))] pb-2">
+          <div className="iy-page-header flex shrink-0 flex-col gap-2 border-b px-2 pt-[max(8px,env(safe-area-inset-top))] pb-2">
             <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
               <DialogClose asChild>
                 <Button
